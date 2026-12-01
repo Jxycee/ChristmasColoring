@@ -1,0 +1,6 @@
+{
+  "name": "Hearth & Hue",
+  "description": "An iPad-first cozy coloring book studio with Apple Pencil pressure sensitivity, custom brushes, wet color blending, 100 seasonal coloring pages, photo-to-line-art conversion, and high-resolution project export.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

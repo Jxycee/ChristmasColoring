@@ -1,0 +1,389 @@
+import React, { useMemo, useState } from 'react';
+import type { User } from 'firebase/auth';
+import {
+  Check,
+  Cloud,
+  Download,
+  HardDrive,
+  LogIn,
+  Paintbrush,
+  Pencil,
+  Search,
+  Trash2,
+  X,
+} from 'lucide-react';
+import type { SavedProject } from '../types';
+import {
+  STOCK_COLORING_PAGES,
+  findStockPageById,
+  getStockPagePreviewUrl,
+} from '../data/stockPages';
+import { renderRasterLineArtToOverlay } from '../lib/lineArtConverter';
+
+interface GalleryViewProps {
+  user: User | null;
+  projects: SavedProject[];
+  onOpenProject: (project: SavedProject) => void;
+  onRenameProject: (project: SavedProject, newTitle: string) => Promise<void>;
+  onDeleteProject: (project: SavedProject) => Promise<void>;
+  onBrowseLibrary: () => void;
+  onSignIn: () => void;
+}
+
+function formatDate(ms: number): string {
+  try {
+    return new Intl.DateTimeFormat('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+    }).format(new Date(ms));
+  } catch {
+    return 'Saved';
+  }
+}
+
+async function loadImage(src: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => resolve(img);
+    img.onerror = reject;
+    img.src = src;
+  });
+}
+
+/**
+ * Composites high-resolution PNG (2400x3200) directly from a saved project's paint layer + crisp line art.
+ */
+async function exportSavedProjectHighRes(
+  project: SavedProject,
+  format: 'png' | 'jpeg' = 'png'
+): Promise<void> {
+  const width = 2400;
+  const height = 3200;
+  const out = document.createElement('canvas');
+  out.width = width;
+  out.height = height;
+  const ctx = out.getContext('2d');
+  if (!ctx) return;
+
+  // Warm cotton paper base
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, width, height);
+
+  // Layer 1: Paint strokes
+  if (project.paintLayerDataUrl) {
+    try {
+      const paintImg = await loadImage(project.paintLayerDataUrl);
+      ctx.drawImage(paintImg, 0, 0, width, height);
+    } catch {
+      // Fallback if paint layer is blank
+    }
+  }
+
+  // Layer 2: Crisp high-resolution line art overlay
+  if (project.sourceType === 'stock' && project.stockPageId) {
+    const stock = findStockPageById(project.stockPageId);
+    if (stock) {
+      const lineCanvas = document.createElement('canvas');
+      lineCanvas.width = width;
+      lineCanvas.height = height;
+      const rasterImg = await loadImage(getStockPagePreviewUrl(stock));
+      renderRasterLineArtToOverlay(rasterImg, lineCanvas);
+      ctx.drawImage(lineCanvas, 0, 0, width, height);
+    }
+  } else if (project.sourceType === 'custom' && project.customLineArtDataUrl) {
+    try {
+      const customImg = await loadImage(project.customLineArtDataUrl);
+      ctx.drawImage(customImg, 0, 0, width, height);
+    } catch {
+      // ignore
+    }
+  }
+
+  const mime = format === 'jpeg' ? 'image/jpeg' : 'image/png';
+  const dataUrl = out.toDataURL(mime, 0.95);
+  const link = document.createElement('a');
+  link.href = dataUrl;
+  link.download = `${project.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-highres.${format === 'jpeg' ? 'jpg' : 'png'}`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+}
+
+export const GalleryView: React.FC<GalleryViewProps> = ({
+  user,
+  projects,
+  onOpenProject,
+  onRenameProject,
+  onDeleteProject,
+  onBrowseLibrary,
+  onSignIn,
+}) => {
+  const [search, setSearch] = useState('');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [draftTitle, setDraftTitle] = useState('');
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [exportingId, setExportingId] = useState<string | null>(null);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return projects;
+    return projects.filter(
+      (p) =>
+        p.title.toLowerCase().includes(q) || p.category.toLowerCase().includes(q)
+    );
+  }, [projects, search]);
+
+  const handleConfirmRename = async (project: SavedProject) => {
+    if (draftTitle.trim()) {
+      await onRenameProject(project, draftTitle.trim());
+    }
+    setEditingId(null);
+  };
+
+  const handleHighResDownload = async (project: SavedProject) => {
+    setExportingId(project.id);
+    try {
+      await exportSavedProjectHighRes(project, 'png');
+    } finally {
+      setExportingId(null);
+    }
+  };
+
+  return (
+    <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 border-b border-[#E6E2DA] mb-6">
+        <div>
+          <h1 className="font-display text-3xl sm:text-4xl font-semibold text-[#1F1D1B] tracking-tight">
+            Saved Projects Gallery
+          </h1>
+          <p className="text-sm text-[#5C574F] mt-1.5 tabular-nums">
+            {projects.length} saved {projects.length === 1 ? 'project' : 'projects'} · Reopen any
+            artwork to keep coloring or export a 2400×3200 high-resolution print file
+          </p>
+        </div>
+
+        <div className="relative w-full sm:w-72">
+          <Search className="w-4 h-4 text-[#7A746B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search saved artworks…"
+            aria-label="Search saved artworks"
+            className="w-full min-h-[44px] pl-10 pr-4 py-2 rounded-xl border border-[#DFDBD2] bg-white text-sm text-[#1F1D1B] placeholder:text-[#8E877D] focus:outline-none focus:ring-2 focus:ring-[#1E4D3B]/30 focus:border-[#1E4D3B]"
+          />
+        </div>
+      </div>
+
+      {!user && (
+        <div className="mb-8 rounded-2xl border border-[#E6E2DA] bg-white p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <p className="text-sm font-semibold text-[#1F1D1B]">
+              Projects are saved on this device
+            </p>
+            <p className="text-xs text-[#6B655D] mt-0.5">
+              Sign in with Google to automatically back up and sync your coloring projects across
+              your iPad and other devices.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onSignIn}
+            className="min-h-[44px] px-4 py-2 rounded-xl bg-[#1E4D3B] text-white text-sm font-medium hover:bg-[#173D2E] transition-colors inline-flex items-center justify-center gap-2 shrink-0 cursor-pointer"
+          >
+            <LogIn className="w-4 h-4" />
+            <span>Sign In to Sync</span>
+          </button>
+        </div>
+      )}
+
+      {filtered.length === 0 ? (
+        <div className="bg-white rounded-2xl border border-[#E6E2DA] p-12 text-center">
+          <h2 className="font-display text-2xl font-semibold text-[#1F1D1B] mb-2">
+            {projects.length === 0 ? 'Your gallery is ready for its first artwork' : 'No matching projects'}
+          </h2>
+          <p className="text-sm text-[#5C574F] max-w-md mx-auto mb-6">
+            {projects.length === 0
+              ? `Open any coloring page from our ${STOCK_COLORING_PAGES.length}-page Jaycee & Liz library or upload your own coloring image, then tap Save inside the studio.`
+              : 'Try a different search term to locate your saved coloring page.'}
+          </p>
+          <button
+            type="button"
+            onClick={onBrowseLibrary}
+            className="min-h-[48px] px-6 py-3 rounded-xl bg-[#1E4D3B] text-white text-sm font-semibold hover:bg-[#173D2E] transition-colors cursor-pointer"
+          >
+            Browse Coloring Library
+          </button>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+          {filtered.map((project) => {
+            const isEditing = editingId === project.id;
+            const isConfirmDelete = deletingId === project.id;
+            const isExporting = exportingId === project.id;
+
+            return (
+              <article
+                key={project.id}
+                className="bg-white rounded-2xl border border-[#E6E2DA] overflow-hidden flex flex-col"
+              >
+                <button
+                  type="button"
+                  onClick={() => onOpenProject(project)}
+                  className="aspect-[3/4] bg-[#F5F2EC] p-3 overflow-hidden cursor-pointer group"
+                >
+                  {project.thumbnailDataUrl ? (
+                    <img
+                      src={project.thumbnailDataUrl}
+                      alt={project.title}
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-contain rounded-lg bg-white transition-transform duration-200 group-hover:scale-[1.02]"
+                    />
+                  ) : (
+                    <div className="w-full h-full rounded-lg bg-white border border-[#ECE8E0] flex items-center justify-center text-xs text-[#7A746B]">
+                      Artwork Preview
+                    </div>
+                  )}
+                </button>
+
+                <div className="p-4 border-t border-[#F0ECE4] space-y-3 flex-1 flex flex-col justify-between">
+                  <div>
+                    {isEditing ? (
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="text"
+                          maxLength={120}
+                          value={draftTitle}
+                          onChange={(e) => setDraftTitle(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') void handleConfirmRename(project);
+                            if (e.key === 'Escape') setEditingId(null);
+                          }}
+                          autoFocus
+                          className="flex-1 min-h-[38px] px-2.5 py-1 rounded-lg border border-[#1E4D3B] text-sm text-[#1F1D1B] focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => void handleConfirmRename(project)}
+                          aria-label="Save title"
+                          className="min-w-[38px] min-h-[38px] rounded-lg bg-[#1E4D3B] text-white flex items-center justify-center cursor-pointer"
+                        >
+                          <Check className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingId(null)}
+                          aria-label="Cancel rename"
+                          className="min-w-[38px] min-h-[38px] rounded-lg border border-[#DFDBD2] text-[#5C574F] flex items-center justify-center cursor-pointer"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="flex items-start justify-between gap-2">
+                        <h2 className="text-base font-semibold text-[#1F1D1B] truncate">
+                          {project.title}
+                        </h2>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingId(project.id);
+                            setDraftTitle(project.title);
+                          }}
+                          aria-label={`Rename ${project.title}`}
+                          className="p-1.5 rounded-lg text-[#7A746B] hover:text-[#1F1D1B] hover:bg-[#F3F0EA] cursor-pointer shrink-0"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    )}
+
+                    <div className="flex items-center gap-2 text-xs text-[#6B655D] mt-1">
+                      <span>{project.category}</span>
+                      <span aria-hidden="true">·</span>
+                      <span className="tabular-nums">{formatDate(project.updatedAtMs)}</span>
+                      <span aria-hidden="true">·</span>
+                      <span className="inline-flex items-center gap-1">
+                        {project.syncedToCloud ? (
+                          <>
+                            <Cloud className="w-3 h-3 text-[#1E4D3B]" />
+                            Cloud
+                          </>
+                        ) : (
+                          <>
+                            <HardDrive className="w-3 h-3" />
+                            Device
+                          </>
+                        )}
+                      </span>
+                    </div>
+                  </div>
+
+                  {isConfirmDelete ? (
+                    <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#F0ECE4]">
+                      <span className="text-xs font-medium text-[#B5384B]">
+                        Delete permanently?
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setDeletingId(null)}
+                          className="min-h-[36px] px-3 rounded-lg border border-[#DFDBD2] text-xs font-medium text-[#5C574F] cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await onDeleteProject(project);
+                            setDeletingId(null);
+                          }}
+                          className="min-h-[36px] px-3 rounded-lg bg-[#B5384B] text-white text-xs font-semibold cursor-pointer"
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-2 pt-2 border-t border-[#F0ECE4]">
+                      <button
+                        type="button"
+                        onClick={() => onOpenProject(project)}
+                        className="flex-1 min-h-[42px] px-3 py-2 rounded-xl bg-[#1E4D3B] text-white text-xs font-semibold hover:bg-[#173D2E] transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <Paintbrush className="w-3.5 h-3.5" />
+                        <span>Continue</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={isExporting}
+                        onClick={() => void handleHighResDownload(project)}
+                        title="Export High-Resolution 2400x3200 PNG"
+                        className="min-h-[42px] px-3 py-2 rounded-xl border border-[#DFDBD2] bg-white text-[#1F1D1B] text-xs font-medium hover:bg-[#F3F0EA] transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        <span>{isExporting ? 'Exporting…' : 'HD PNG'}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setDeletingId(project.id)}
+                        aria-label={`Delete ${project.title}`}
+                        className="min-w-[42px] min-h-[42px] rounded-xl border border-[#DFDBD2] text-[#7A746B] hover:text-[#B5384B] hover:border-[#B5384B]/40 flex items-center justify-center transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+    </main>
+  );
+};

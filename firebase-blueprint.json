@@ -1,0 +1,132 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user profile metadata linked to the authenticated Firebase user.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Authentication user UID."
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Display name shown in the studio header."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254,
+          "description": "User email address stored privately for the owner only."
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Profile avatar URL."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last profile update."
+        }
+      },
+      "required": ["uid", "displayName", "email", "photoURL", "createdAt", "updatedAt"]
+    },
+    "ColoringProject": {
+      "title": "ColoringProject",
+      "description": "A user's saved coloring artwork project synced across sessions.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the user who owns this project."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Editable title of the coloring project."
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Theme category of the artwork."
+        },
+        "sourceType": {
+          "type": "string",
+          "enum": ["stock", "custom", "blank"],
+          "description": "Whether the project came from the stock library, a custom photo upload, or blank paper."
+        },
+        "stockPageId": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Reference ID of a stock coloring page when sourceType is stock."
+        },
+        "lineStyle": {
+          "type": "string",
+          "enum": ["fine", "bold", "standard"],
+          "description": "Line art weight preset."
+        },
+        "thumbnailDataUrl": {
+          "type": "string",
+          "maxLength": 160000,
+          "description": "Compressed preview thumbnail data URL for gallery cards."
+        },
+        "paintLayerDataUrl": {
+          "type": "string",
+          "maxLength": 450000,
+          "description": "Compressed paint layer data URL for resuming artwork."
+        },
+        "customLineArtDataUrl": {
+          "type": "string",
+          "maxLength": 260000,
+          "description": "Line art data URL for custom uploaded images (empty string for stock/blank)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the project was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the project was last saved."
+        }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "category",
+        "sourceType",
+        "stockPageId",
+        "lineStyle",
+        "thumbnailDataUrl",
+        "paintLayerDataUrl",
+        "customLineArtDataUrl",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only user profile documents."
+    },
+    "/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/ColoringProject" },
+      "description": "User-owned saved coloring book projects."
+    }
+  }
+}

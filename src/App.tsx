@@ -1,0 +1,291 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { onAuthStateChanged, type User } from 'firebase/auth';
+import { auth, signInWithGoogle, signOutUser } from './lib/firebase';
+import {
+  deleteProjectHybrid,
+  loadLocalProjects,
+  renameProjectHybrid,
+  subscribeUserCloudProjects,
+  syncUserProfileToCloud,
+} from './lib/storage';
+import type {
+  AppView,
+  LineStyle,
+  SavedProject,
+  StockColoringPage,
+  StudioSession,
+} from './types';
+import { STOCK_COLORING_PAGES } from './data/stockPages';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { TopNav } from './components/TopNav';
+import { HomeView } from './components/HomeView';
+import { LibraryView } from './components/LibraryView';
+import { GalleryView } from './components/GalleryView';
+import { CustomArtView } from './components/CustomArtView';
+import { ColoringStudio } from './components/ColoringStudio';
+import { PagePreviewModal } from './components/PagePreviewModal';
+
+function StudioAppShell() {
+  const [view, setView] = useState<AppView>('home');
+  const [user, setUser] = useState<User | null>(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [authMessage, setAuthMessage] = useState('');
+
+  const [localProjects, setLocalProjects] = useState<SavedProject[]>([]);
+  const [cloudProjects, setCloudProjects] = useState<SavedProject[]>([]);
+
+  const [previewPage, setPreviewPage] = useState<StockColoringPage | null>(null);
+  const [activeSession, setActiveSession] = useState<StudioSession | null>(null);
+
+  // Load device IndexedDB projects immediately on mount
+  const refreshLocalProjects = useCallback(async () => {
+    const rows = await loadLocalProjects();
+    setLocalProjects(rows);
+  }, []);
+
+  useEffect(() => {
+    void refreshLocalProjects();
+  }, [refreshLocalProjects]);
+
+  // Listen to Firebase Auth state & subscribe to user's Firestore projects only when signed in
+  useEffect(() => {
+    let unsubCloud: (() => void) | null = null;
+
+    const unsubAuth = onAuthStateChanged(auth, (currentUser) => {
+      setUser(currentUser);
+      setAuthLoading(false);
+
+      if (unsubCloud) {
+        unsubCloud();
+        unsubCloud = null;
+      }
+
+      if (currentUser) {
+        void syncUserProfileToCloud(currentUser).catch((err) => {
+          console.warn('Profile sync skipped:', err);
+        });
+        unsubCloud = subscribeUserCloudProjects(currentUser.uid, (projects) => {
+          setCloudProjects(projects);
+        });
+      } else {
+        setCloudProjects([]);
+      }
+    });
+
+    return () => {
+      unsubAuth();
+      if (unsubCloud) unsubCloud();
+    };
+  }, []);
+
+  // Merge cloud + local projects (preferring whichever version is newer, keeping full-res local paint layer if identical timestamp)
+  const mergedProjects = useMemo(() => {
+    const map = new Map<string, SavedProject>();
+    for (const p of localProjects) {
+      map.set(p.id, p);
+    }
+    for (const cp of cloudProjects) {
+      const existing = map.get(cp.id);
+      if (!existing || cp.updatedAtMs > existing.updatedAtMs) {
+        map.set(cp.id, cp);
+      } else {
+        map.set(cp.id, { ...existing, syncedToCloud: true });
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => b.updatedAtMs - a.updatedAtMs);
+  }, [localProjects, cloudProjects]);
+
+  const handleSignIn = async () => {
+    setAuthMessage('');
+    try {
+      await signInWithGoogle();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Sign-in cancelled.';
+      if (!msg.includes('popup-closed-by-user')) {
+        setAuthMessage('Could not complete Google Sign-In. Please allow popups and try again.');
+      }
+    }
+  };
+
+  const handleSignOut = async () => {
+    setAuthMessage('');
+    await signOutUser();
+  };
+
+  const handleStartStockPage = (page: StockColoringPage) => {
+    setPreviewPage(null);
+    setActiveSession({
+      title: page.title,
+      category: page.category,
+      sourceType: 'stock',
+      stockPageId: page.id,
+      lineStyle: page.lineStyle,
+      customLineArtDataUrl: '',
+    });
+    setView('studio');
+  };
+
+  const handleStartBlankCanvas = () => {
+    setActiveSession({
+      title: 'Untitled Sketch',
+      category: 'Freehand Sketch',
+      sourceType: 'blank',
+      stockPageId: '',
+      lineStyle: 'standard',
+      customLineArtDataUrl: '',
+    });
+    setView('studio');
+  };
+
+  const handleStartCustomColoring = (payload: {
+    title: string;
+    lineStyle: LineStyle;
+    transparentOverlayDataUrl: string;
+    previewWhiteDataUrl: string;
+  }) => {
+    setActiveSession({
+      title: payload.title,
+      category:
+        payload.lineStyle === 'standard' ? 'Uploaded Coloring Page' : 'Custom Photo Art',
+      sourceType: 'custom',
+      stockPageId: '',
+      lineStyle: payload.lineStyle,
+      customLineArtDataUrl: payload.transparentOverlayDataUrl,
+    });
+    setView('studio');
+  };
+
+  const handleOpenSavedProject = (project: SavedProject) => {
+    setActiveSession({
+      projectId: project.id,
+      title: project.title,
+      category: project.category,
+      sourceType: project.sourceType,
+      stockPageId: project.stockPageId,
+      lineStyle: project.lineStyle,
+      customLineArtDataUrl: project.customLineArtDataUrl,
+      initialPaintLayerDataUrl: project.paintLayerDataUrl,
+    });
+    setView('studio');
+  };
+
+  const handleProjectSaved = () => {
+    void refreshLocalProjects();
+  };
+
+  const handleRenameProject = async (project: SavedProject, newTitle: string) => {
+    await renameProjectHybrid(project, newTitle, user);
+    await refreshLocalProjects();
+  };
+
+  const handleDeleteProject = async (project: SavedProject) => {
+    await deleteProjectHybrid(project, user);
+    await refreshLocalProjects();
+  };
+
+  // Fullscreen distraction-free Coloring Studio
+  if (view === 'studio' && activeSession) {
+    return (
+      <ColoringStudio
+        session={activeSession}
+        user={user}
+        onExit={() => {
+          setView('home');
+          void refreshLocalProjects();
+        }}
+        onProjectSaved={handleProjectSaved}
+      />
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-[#FAF9F7] text-[#1F1D1B] flex flex-col">
+      <TopNav
+        activeView={view}
+        onNavigate={setView}
+        user={user}
+        authLoading={authLoading}
+        onSignIn={() => void handleSignIn()}
+        onSignOut={() => void handleSignOut()}
+      />
+
+      {authMessage && (
+        <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 pt-4">
+          <div className="rounded-xl border border-[#B5384B]/30 bg-[#B5384B]/5 px-4 py-3 text-xs text-[#B5384B] flex items-center justify-between">
+            <span>{authMessage}</span>
+            <button
+              type="button"
+              onClick={() => setAuthMessage('')}
+              className="font-semibold underline cursor-pointer"
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div className="flex-1">
+        {view === 'home' && (
+          <HomeView
+            user={user}
+            recentProjects={mergedProjects}
+            totalSavedCount={mergedProjects.length}
+            onNavigate={setView}
+            onOpenProject={handleOpenSavedProject}
+            onPreviewStockPage={setPreviewPage}
+            onStartBlankCanvas={handleStartBlankCanvas}
+            onSignIn={() => void handleSignIn()}
+            onSignOut={() => void handleSignOut()}
+          />
+        )}
+
+        {view === 'library' && (
+          <LibraryView
+            onPreviewPage={setPreviewPage}
+            onQuickColorPage={handleStartStockPage}
+          />
+        )}
+
+        {view === 'gallery' && (
+          <GalleryView
+            user={user}
+            projects={mergedProjects}
+            onOpenProject={handleOpenSavedProject}
+            onRenameProject={handleRenameProject}
+            onDeleteProject={handleDeleteProject}
+            onBrowseLibrary={() => setView('library')}
+            onSignIn={() => void handleSignIn()}
+          />
+        )}
+
+        {view === 'custom' && (
+          <CustomArtView onStartCustomColoring={handleStartCustomColoring} />
+        )}
+      </div>
+
+      <footer className="border-t border-[#ECE8E0] py-6 px-4 sm:px-6 lg:px-8 mt-10">
+        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#7A746B]">
+          <span>Hearth &amp; Hue Coloring Studio · Jaycee &amp; Liz Collection</span>
+          <span>
+            Apple Pencil Pressure &amp; Tilt Supported · {STOCK_COLORING_PAGES.length} Hand-Inked
+            Pages
+          </span>
+        </div>
+      </footer>
+
+      <PagePreviewModal
+        page={previewPage}
+        onClose={() => setPreviewPage(null)}
+        onStartColoring={handleStartStockPage}
+      />
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <ErrorBoundary>
+      <StudioAppShell />
+    </ErrorBoundary>
+  );
+}
