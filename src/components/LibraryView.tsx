@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Eye, Search, X } from 'lucide-react';
 import type { ColoringCategory, StockColoringPage } from '../types';
 import {
@@ -8,6 +8,7 @@ import {
 } from '../data/stockPages';
 
 interface LibraryViewProps {
+  initialCategory?: ColoringCategory | 'All';
   onPreviewPage: (page: StockColoringPage) => void;
   onQuickColorPage: (page: StockColoringPage) => void;
 }
@@ -15,13 +16,21 @@ interface LibraryViewProps {
 const PAGE_BATCH_SIZE = 24;
 
 export const LibraryView: React.FC<LibraryViewProps> = ({
+  initialCategory = 'All',
   onPreviewPage,
   onQuickColorPage,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState<ColoringCategory | 'All'>('All');
+  const [selectedCategory, setSelectedCategory] = useState<ColoringCategory | 'All'>(
+    initialCategory
+  );
   const [lineFilter, setLineFilter] = useState<'all' | 'bold' | 'fine'>('all');
   const [visibleCount, setVisibleCount] = useState(PAGE_BATCH_SIZE);
+
+  useEffect(() => {
+    setSelectedCategory(initialCategory);
+    setVisibleCount(PAGE_BATCH_SIZE);
+  }, [initialCategory]);
 
   const filteredPages = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -72,7 +81,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 setSearchQuery(e.target.value);
                 setVisibleCount(PAGE_BATCH_SIZE);
               }}
-              placeholder="Search gingerbread, couples, fireplace…"
+              placeholder="Search couples, dachshunds, hamsters, 2000s…"
               aria-label="Search coloring pages"
               className="w-full min-h-[44px] pl-10 pr-9 py-2 rounded-xl border border-[#DFDBD2] bg-white text-sm text-[#1F1D1B] placeholder:text-[#8E877D] focus:outline-none focus:ring-2 focus:ring-[#1E4D3B]/30 focus:border-[#1E4D3B]"
             />

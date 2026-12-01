@@ -10,12 +10,17 @@ import {
   Eraser,
   Highlighter,
   Maximize2,
+  Minimize2,
   PaintBucket,
+  Paintbrush,
   Palette,
+  PenLine,
   PenTool,
   Pencil,
   Pipette,
   Redo2,
+  RotateCcw,
+  RotateCw,
   Save,
   Sparkles,
   Trash2,
@@ -44,7 +49,32 @@ import {
   type StrokePoint,
 } from '../lib/brushEngine';
 import { renderRasterLineArtToOverlay } from '../lib/lineArtConverter';
-import { saveProjectHybrid } from '../lib/storage';
+import {
+  generateSafeProjectId,
+  loadLocalProjectHistory,
+  saveLocalProjectHistory,
+  saveProjectHybrid,
+  type SaveProjectInput,
+} from '../lib/storage';
+import {
+  createEmptyHistoryStack,
+  extractPersistedHistoryWindow,
+  hydrateHistoryStack,
+  MAX_IN_MEMORY_HISTORY,
+  MAX_PERSISTED_REDO,
+  MAX_PERSISTED_UNDO,
+  pushToHistoryStack,
+  stepRedoInStack,
+  stepUndoInStack,
+  type HistoryStackState,
+} from '../lib/historyStack';
+import {
+  mapClientPointToRotatedCanvas,
+  normalizeAngleDeg,
+  shortestAngleDeltaDeg,
+  snapAngleNearCardinals,
+} from '../lib/canvasTransform';
+import { buildAutoShadeStrip } from '../lib/colorHarmonies';
 
 interface ColoringStudioProps {
   session: StudioSession;
@@ -53,18 +83,26 @@ interface ColoringStudioProps {
   onProjectSaved: (project: SavedProject) => void;
 }
 
+interface HistoryEntry {
+  imageData: ImageData;
+  dataUrl?: string;
+}
+
 const CANVAS_W = 900;
 const CANVAS_H = 1200;
-const MAX_HISTORY = 30;
+const CLOUD_AUTOSAVE_DEBOUNCE_MS = 1800;
+const TITLE_AUTOSAVE_DEBOUNCE_MS = 650;
 
 const BRUSH_ICONS: Record<BrushType, React.FC<{ className?: string }>> = {
   marker: Highlighter,
   pencil: Pencil,
   pen: PenTool,
-  crayon: Sparkles,
+  crayon: Paintbrush,
   oil: Brush,
   watercolor: Droplets,
   pastel: Palette,
+  gelpen: PenLine,
+  glitter: Sparkles,
   blender: Blend,
   fill: PaintBucket,
   eraser: Eraser,
@@ -90,22 +128,41 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
   const paintCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const lineArtCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const viewportRef = useRef<HTMLDivElement | null>(null);
+  const encodeCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const thumbCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const engineStateRef = useRef(createBrushEngineState());
 
-  // Undo / Redo ImageData history stack
-  const historyRef = useRef<ImageData[]>([]);
-  const historyIdxRef = useRef<number>(-1);
+  // Undo / Redo ImageData history stack (persists up to 10 undo & 10 redo snapshots)
+  const historyStackRef = useRef<HistoryStackState<HistoryEntry>>(
+    createEmptyHistoryStack<HistoryEntry>()
+  );
   const [canUndo, setCanUndo] = useState(false);
   const [canRedo, setCanRedo] = useState(false);
 
-  // Studio project metadata
-  const [projectId, setProjectId] = useState<string | undefined>(session.projectId);
+  // Studio project metadata & autosave synchronization refs
+  const projectIdRef = useRef<string | undefined>(session.projectId);
+  const createdAtMsRef = useRef<number>(Date.now());
+  const titleRef = useRef<string>(session.title);
+  const userRef = useRef<User | null>(user);
+  const sessionRef = useRef<StudioSession>(session);
+  const onProjectSavedRef = useRef(onProjectSaved);
+  const hasUserEditedRef = useRef<boolean>(Boolean(session.projectId));
+  const localSaveChainRef = useRef<Promise<void>>(Promise.resolve());
+  const cloudSyncTimerRef = useRef<number | null>(null);
+  const titleAutosaveTimerRef = useRef<number | null>(null);
+  const noticeTimerRef = useRef<number | null>(null);
+  const pendingCloudPayloadRef = useRef<SaveProjectInput | null>(null);
+
   const [title, setTitle] = useState(session.title);
   const [saving, setSaving] = useState(false);
   const [saveNotice, setSaveNotice] = useState<string>('');
   const [pageLoading, setPageLoading] = useState(true);
   const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [showExportModal, setShowExportModal] = useState(false);
+
+  userRef.current = user;
+  sessionRef.current = session;
+  onProjectSavedRef.current = onProjectSaved;
 
   // Brush & Color state
   const [brush, setBrush] = useState<BrushSettings>({
@@ -118,6 +175,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
     pressureSensitivity: true,
   });
   const [activePaletteId, setActivePaletteId] = useState(COLOR_PALETTES[0].id);
+  const [shadeAnchorColor, setShadeAnchorColor] = useState<string>('#9E2A3B');
   const [recentColors, setRecentColors] = useState<string[]>([
     '#9E2A3B',
     '#234E3C',
@@ -127,15 +185,22 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
     '#87A7BE',
   ]);
   const [showPaletteDrawer, setShowPaletteDrawer] = useState(true);
+  const [focusMode, setFocusMode] = useState(false);
 
   // iPad & Apple Pencil Ergonomics
   const [applePencilOnly, setApplePencilOnly] = useState(false);
   const [paperTextureOn, setPaperTextureOn] = useState(true);
   const [livePressure, setLivePressure] = useState<number>(0);
 
-  // Viewport Zoom & Pan state
+  // Viewport Zoom, Pan & Two-Finger Rotation state
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [rotation, setRotation] = useState(0);
+  const zoomRef = useRef(1);
+  const rotationRef = useRef(0);
+  zoomRef.current = zoom;
+  rotationRef.current = rotation;
+
   const activePointersRef = useRef<Map<number, { x: number; y: number; type: string }>>(
     new Map()
   );
@@ -148,6 +213,9 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
     midY: number;
     panX: number;
     panY: number;
+    angleRad: number;
+    rotation: number;
+    rotationUnlocked: boolean;
   } | null>(null);
   const multiTapRef = useRef<{
     maxFingers: number;
@@ -170,49 +238,293 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
     [activePaletteId]
   );
 
-  const syncHistoryFlags = useCallback(() => {
-    setCanUndo(historyIdxRef.current > 0);
-    setCanRedo(historyIdxRef.current < historyRef.current.length - 1);
+  const autoShadeStrip = useMemo(
+    () => buildAutoShadeStrip(shadeAnchorColor),
+    [shadeAnchorColor]
+  );
+
+  const showSaveFeedback = useCallback((message: string, durationMs = 1800) => {
+    setSaveNotice(message);
+    if (noticeTimerRef.current !== null) {
+      window.clearTimeout(noticeTimerRef.current);
+    }
+    noticeTimerRef.current = window.setTimeout(() => {
+      setSaveNotice('');
+      noticeTimerRef.current = null;
+    }, durationMs);
   }, []);
 
-  const pushHistorySnapshot = useCallback(() => {
-    const canvas = paintCanvasRef.current;
-    const ctx = canvas?.getContext('2d', { willReadFrequently: true });
-    if (!canvas || !ctx) return;
-    const snap = ctx.getImageData(0, 0, canvas.width, canvas.height);
-    const nextHistory = historyRef.current.slice(0, historyIdxRef.current + 1);
-    nextHistory.push(snap);
-    if (nextHistory.length > MAX_HISTORY) {
-      nextHistory.shift();
+  const getEncodeCanvas = useCallback((): HTMLCanvasElement => {
+    if (!encodeCanvasRef.current) {
+      const c = document.createElement('canvas');
+      c.width = CANVAS_W;
+      c.height = CANVAS_H;
+      encodeCanvasRef.current = c;
     }
-    historyRef.current = nextHistory;
-    historyIdxRef.current = nextHistory.length - 1;
-    syncHistoryFlags();
-  }, [syncHistoryFlags]);
+    return encodeCanvasRef.current;
+  }, []);
+
+  const ensureEntryDataUrl = useCallback(
+    (entry: HistoryEntry): string => {
+      if (entry.dataUrl) return entry.dataUrl;
+      const c = getEncodeCanvas();
+      const ctx = c.getContext('2d');
+      if (!ctx) return '';
+      ctx.putImageData(entry.imageData, 0, 0);
+      const url = c.toDataURL('image/png');
+      entry.dataUrl = url;
+      return url;
+    },
+    [getEncodeCanvas]
+  );
+
+  const decodeSnapshotToEntry = useCallback(
+    async (dataUrl: string): Promise<HistoryEntry | null> => {
+      if (!dataUrl) return null;
+      try {
+        const img = await loadHtmlImage(dataUrl);
+        const c = getEncodeCanvas();
+        const ctx = c.getContext('2d', { willReadFrequently: true });
+        if (!ctx) return null;
+        ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
+        ctx.drawImage(img, 0, 0, CANVAS_W, CANVAS_H);
+        return {
+          imageData: ctx.getImageData(0, 0, CANVAS_W, CANVAS_H),
+          dataUrl,
+        };
+      } catch {
+        return null;
+      }
+    },
+    [getEncodeCanvas]
+  );
+
+  const buildFastThumbnailDataUrl = useCallback((): string => {
+    if (!thumbCanvasRef.current) {
+      const c = document.createElement('canvas');
+      c.width = 420;
+      c.height = 560;
+      thumbCanvasRef.current = c;
+    }
+    const out = thumbCanvasRef.current;
+    const ctx = out.getContext('2d');
+    if (!ctx) return '';
+    ctx.fillStyle = '#FCFBF8';
+    ctx.fillRect(0, 0, out.width, out.height);
+    if (paintCanvasRef.current) {
+      ctx.drawImage(paintCanvasRef.current, 0, 0, out.width, out.height);
+    }
+    if (lineArtCanvasRef.current) {
+      ctx.drawImage(lineArtCanvasRef.current, 0, 0, out.width, out.height);
+    }
+    return out.toDataURL('image/jpeg', 0.78);
+  }, []);
+
+  const flushPendingCloudSync = useCallback(() => {
+    if (cloudSyncTimerRef.current !== null) {
+      window.clearTimeout(cloudSyncTimerRef.current);
+      cloudSyncTimerRef.current = null;
+    }
+    const latestPayload = pendingCloudPayloadRef.current;
+    const activeUser = userRef.current;
+    if (!latestPayload || !activeUser || !activeUser.emailVerified) return;
+    pendingCloudPayloadRef.current = null;
+
+    localSaveChainRef.current = localSaveChainRef.current
+      .catch(() => {})
+      .then(async () => {
+        const synced = await saveProjectHybrid(latestPayload, activeUser, {
+          syncCloud: true,
+          createdAtMs: createdAtMsRef.current,
+        });
+        onProjectSavedRef.current(synced);
+      })
+      .catch((err) => {
+        console.warn('Cloud autosave sync skipped:', err);
+      });
+  }, []);
+
+  const persistCurrentState = useCallback(
+    (
+      options: { syncCloudNow?: boolean; showToast?: boolean; isManual?: boolean } = {}
+    ): Promise<void> => {
+      const paintCanvas = paintCanvasRef.current;
+      if (!paintCanvas) return Promise.resolve();
+
+      const { syncCloudNow = false, showToast = true, isManual = false } = options;
+
+      // Synchronously assign a stable projectId on first step so rapid strokes never fork records
+      if (!projectIdRef.current) {
+        projectIdRef.current = generateSafeProjectId();
+      }
+      hasUserEditedRef.current = true;
+
+      const targetId = projectIdRef.current;
+      const currentSession = sessionRef.current;
+      const currentTitle = titleRef.current.trim() || 'Untitled Sketch';
+
+      // Extract current state + up to 10 undo + up to 10 redo snapshots synchronously
+      const historyWindow = extractPersistedHistoryWindow(
+        historyStackRef.current,
+        MAX_PERSISTED_UNDO,
+        MAX_PERSISTED_REDO
+      );
+
+      const paintLayerDataUrl = historyWindow.currentEntry?.dataUrl
+        ? historyWindow.currentEntry.dataUrl
+        : paintCanvas.toDataURL('image/png');
+      if (historyWindow.currentEntry && !historyWindow.currentEntry.dataUrl) {
+        historyWindow.currentEntry.dataUrl = paintLayerDataUrl;
+      }
+
+      const undoSnapshots = historyWindow.undoEntries
+        .map((entry) => ensureEntryDataUrl(entry))
+        .filter(Boolean);
+      const redoSnapshots = historyWindow.redoEntries
+        .map((entry) => ensureEntryDataUrl(entry))
+        .filter(Boolean);
+
+      const thumbnailDataUrl = buildFastThumbnailDataUrl();
+
+      const payload: SaveProjectInput = {
+        id: targetId,
+        title: currentTitle,
+        category: currentSession.category,
+        sourceType: currentSession.sourceType,
+        stockPageId: currentSession.stockPageId,
+        lineStyle: currentSession.lineStyle,
+        thumbnailDataUrl,
+        paintLayerDataUrl,
+        customLineArtDataUrl: currentSession.customLineArtDataUrl,
+      };
+
+      pendingCloudPayloadRef.current = payload;
+
+      if (cloudSyncTimerRef.current !== null) {
+        window.clearTimeout(cloudSyncTimerRef.current);
+        cloudSyncTimerRef.current = null;
+      }
+
+      if (isManual) {
+        setSaving(true);
+      }
+
+      const task = localSaveChainRef.current
+        .catch(() => {})
+        .then(async () => {
+          const activeUser = userRef.current;
+          const saved = await saveProjectHybrid(payload, activeUser, {
+            syncCloud: syncCloudNow,
+            createdAtMs: createdAtMsRef.current,
+          });
+          await saveLocalProjectHistory(targetId, undoSnapshots, redoSnapshots);
+
+          if (syncCloudNow && activeUser && activeUser.emailVerified) {
+            pendingCloudPayloadRef.current = null;
+          }
+
+          onProjectSavedRef.current(saved);
+
+          if (showToast) {
+            if (isManual) {
+              showSaveFeedback(
+                saved.syncedToCloud ? 'Saved to Cloud' : 'Saved to Device',
+                2600
+              );
+            } else {
+              showSaveFeedback('Autosaved', 1500);
+            }
+          }
+        })
+        .catch((err) => {
+          console.error('Save error:', err);
+          if (isManual) {
+            showSaveFeedback('Save failed', 2600);
+          }
+        })
+        .finally(() => {
+          if (isManual) {
+            setSaving(false);
+          }
+        });
+
+      localSaveChainRef.current = task;
+
+      // Debounce cloud writes so rapid coloring strokes stay instant while still syncing to Firestore
+      if (!syncCloudNow && userRef.current && userRef.current.emailVerified) {
+        cloudSyncTimerRef.current = window.setTimeout(() => {
+          cloudSyncTimerRef.current = null;
+          flushPendingCloudSync();
+        }, CLOUD_AUTOSAVE_DEBOUNCE_MS);
+      }
+
+      return task;
+    },
+    [buildFastThumbnailDataUrl, ensureEntryDataUrl, flushPendingCloudSync, showSaveFeedback]
+  );
+
+  const syncHistoryFlags = useCallback(() => {
+    const { entries, index } = historyStackRef.current;
+    setCanUndo(index > 0);
+    setCanRedo(index >= 0 && index < entries.length - 1);
+  }, []);
+
+  const pushHistorySnapshot = useCallback(
+    (autosave = true) => {
+      const canvas = paintCanvasRef.current;
+      const ctx = canvas?.getContext('2d', { willReadFrequently: true });
+      if (!canvas || !ctx) return;
+
+      const entry: HistoryEntry = {
+        imageData: ctx.getImageData(0, 0, canvas.width, canvas.height),
+      };
+      historyStackRef.current = pushToHistoryStack(
+        historyStackRef.current,
+        entry,
+        MAX_IN_MEMORY_HISTORY
+      );
+      syncHistoryFlags();
+
+      if (autosave) {
+        void persistCurrentState({ syncCloudNow: false, showToast: true });
+      }
+    },
+    [persistCurrentState, syncHistoryFlags]
+  );
 
   const handleUndo = useCallback(() => {
-    if (historyIdxRef.current <= 0) return;
+    const nextState = stepUndoInStack(historyStackRef.current);
+    if (nextState.index === historyStackRef.current.index) return;
     const canvas = paintCanvasRef.current;
     const ctx = canvas?.getContext('2d', { willReadFrequently: true });
     if (!canvas || !ctx) return;
-    historyIdxRef.current -= 1;
-    ctx.putImageData(historyRef.current[historyIdxRef.current], 0, 0);
+
+    historyStackRef.current = nextState;
+    ctx.putImageData(nextState.entries[nextState.index].imageData, 0, 0);
     syncHistoryFlags();
-  }, [syncHistoryFlags]);
+    void persistCurrentState({ syncCloudNow: false, showToast: true });
+  }, [persistCurrentState, syncHistoryFlags]);
 
   const handleRedo = useCallback(() => {
-    if (historyIdxRef.current >= historyRef.current.length - 1) return;
+    const nextState = stepRedoInStack(historyStackRef.current);
+    if (nextState.index === historyStackRef.current.index) return;
     const canvas = paintCanvasRef.current;
     const ctx = canvas?.getContext('2d', { willReadFrequently: true });
     if (!canvas || !ctx) return;
-    historyIdxRef.current += 1;
-    ctx.putImageData(historyRef.current[historyIdxRef.current], 0, 0);
-    syncHistoryFlags();
-  }, [syncHistoryFlags]);
 
-  // Keyboard shortcuts (Cmd/Ctrl+Z, Cmd/Ctrl+Shift+Z)
+    historyStackRef.current = nextState;
+    ctx.putImageData(nextState.entries[nextState.index].imageData, 0, 0);
+    syncHistoryFlags();
+    void persistCurrentState({ syncCloudNow: false, showToast: true });
+  }, [persistCurrentState, syncHistoryFlags]);
+
+  // Keyboard shortcuts (Cmd/Ctrl+Z, Cmd/Ctrl+Shift+Z, Escape exits Focus Mode)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setFocusMode(false);
+        return;
+      }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault();
         if (e.shiftKey) {
@@ -226,12 +538,56 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [handleUndo, handleRedo]);
 
-  // Initialize Line Art Layer & Optional Saved Paint Layer
+  // Flush pending autosave / cloud sync if Safari hides or closes the tab
+  useEffect(() => {
+    const flushIfPending = () => {
+      if (titleAutosaveTimerRef.current !== null) {
+        window.clearTimeout(titleAutosaveTimerRef.current);
+        titleAutosaveTimerRef.current = null;
+        if (hasUserEditedRef.current) {
+          void persistCurrentState({ syncCloudNow: true, showToast: false });
+          return;
+        }
+      }
+      flushPendingCloudSync();
+    };
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        flushIfPending();
+      }
+    };
+
+    window.addEventListener('pagehide', flushIfPending);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      window.removeEventListener('pagehide', flushIfPending);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      if (titleAutosaveTimerRef.current !== null) {
+        window.clearTimeout(titleAutosaveTimerRef.current);
+        titleAutosaveTimerRef.current = null;
+      }
+      if (noticeTimerRef.current !== null) {
+        window.clearTimeout(noticeTimerRef.current);
+        noticeTimerRef.current = null;
+      }
+      flushPendingCloudSync();
+    };
+  }, [flushPendingCloudSync, persistCurrentState]);
+
+  // Initialize Line Art Layer, Optional Saved Paint Layer, and Persisted 10-Undo / 10-Redo History
   useEffect(() => {
     let cancelled = false;
 
     const initLayers = async () => {
       setPageLoading(true);
+      projectIdRef.current = session.projectId;
+      createdAtMsRef.current = Date.now();
+      titleRef.current = session.title;
+      setTitle(session.title);
+      hasUserEditedRef.current = Boolean(session.projectId);
+      pendingCloudPayloadRef.current = null;
+
       const paintCanvas = paintCanvasRef.current;
       const lineCanvas = lineArtCanvasRef.current;
       if (!paintCanvas || !lineCanvas) return;
@@ -271,10 +627,41 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
         }
       }
 
+      if (cancelled) return;
+
+      const currentEntry: HistoryEntry = {
+        imageData: pCtx.getImageData(0, 0, CANVAS_W, CANVAS_H),
+      };
+
+      const restoredUndo: HistoryEntry[] = [];
+      const restoredRedo: HistoryEntry[] = [];
+
+      // Restore up to 10 undo & 10 redo snapshots from local IndexedDB if available
+      if (session.projectId) {
+        const persistedHistory = await loadLocalProjectHistory(session.projectId);
+        if (!cancelled && persistedHistory) {
+          for (const url of persistedHistory.undoSnapshots.slice(-MAX_PERSISTED_UNDO)) {
+            const entry = await decodeSnapshotToEntry(url);
+            if (cancelled) return;
+            if (entry) restoredUndo.push(entry);
+          }
+          for (const url of persistedHistory.redoSnapshots.slice(0, MAX_PERSISTED_REDO)) {
+            const entry = await decodeSnapshotToEntry(url);
+            if (cancelled) return;
+            if (entry) restoredRedo.push(entry);
+          }
+        }
+      }
+
       if (!cancelled) {
-        historyRef.current = [];
-        historyIdxRef.current = -1;
-        pushHistorySnapshot();
+        historyStackRef.current = hydrateHistoryStack(
+          restoredUndo,
+          currentEntry,
+          restoredRedo,
+          MAX_PERSISTED_UNDO,
+          MAX_PERSISTED_REDO
+        );
+        syncHistoryFlags();
         setPageLoading(false);
       }
     };
@@ -283,22 +670,37 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [session, pushHistorySnapshot]);
+  }, [session, decodeSnapshotToEntry, syncHistoryFlags]);
 
   const selectBrushType = (type: BrushType) => {
     const preset = BRUSH_PRESETS.find((b) => b.id === type);
     if (!preset) return;
-    setBrush((prev) => ({
-      ...prev,
-      type,
-      size: preset.defaultSize,
-      opacity: preset.defaultOpacity,
-      flow: preset.defaultFlow,
-    }));
+    setBrush((prev) => {
+      let nextColor = prev.color;
+      if (type === 'gelpen') {
+        nextColor = '#FFFFFF';
+      } else if (type === 'glitter' && prev.color.toUpperCase() === '#FFFFFF') {
+        nextColor = '#E2B24A';
+      }
+      return {
+        ...prev,
+        type,
+        size: preset.defaultSize,
+        opacity: preset.defaultOpacity,
+        flow: preset.defaultFlow,
+        color: nextColor,
+      };
+    });
+    if (type === 'glitter' && brush.color.toUpperCase() === '#FFFFFF') {
+      setShadeAnchorColor('#E2B24A');
+    }
   };
 
-  const selectColor = (hex: string) => {
+  const selectColor = (hex: string, options: { keepShadeAnchor?: boolean } = {}) => {
     const upper = hex.toUpperCase();
+    if (!options.keepShadeAnchor) {
+      setShadeAnchorColor(upper);
+    }
     setBrush((prev) => ({
       ...prev,
       color: upper,
@@ -313,11 +715,23 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
   const clientToCanvasPoint = (e: PointerEvent | React.PointerEvent): StrokePoint => {
     const canvas = paintCanvasRef.current!;
     const rect = canvas.getBoundingClientRect();
-    const scaleX = canvas.width / Math.max(1, rect.width);
-    const scaleY = canvas.height / Math.max(1, rect.height);
+    const mapped = mapClientPointToRotatedCanvas({
+      clientX: e.clientX,
+      clientY: e.clientY,
+      rectLeft: rect.left,
+      rectTop: rect.top,
+      rectWidth: rect.width,
+      rectHeight: rect.height,
+      offsetWidth: canvas.offsetWidth,
+      offsetHeight: canvas.offsetHeight,
+      canvasWidth: canvas.width,
+      canvasHeight: canvas.height,
+      zoom: zoomRef.current,
+      rotationDeg: rotationRef.current,
+    });
     return {
-      x: (e.clientX - rect.left) * scaleX,
-      y: (e.clientY - rect.top) * scaleY,
+      x: mapped.x,
+      y: mapped.y,
       pressure: e.pressure,
       tiltX: e.tiltX || 0,
       tiltY: e.tiltY || 0,
@@ -326,6 +740,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (pageLoading) return;
     const canvas = paintCanvasRef.current;
     const lineCanvas = lineArtCanvasRef.current;
     if (!canvas || !lineCanvas) return;
@@ -337,7 +752,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
       type: e.pointerType,
     });
 
-    // Multi-touch pinch zoom / pan & 2-finger Undo / 3-finger Redo detection
+    // Multi-touch pinch zoom / pan / rotate & 2-finger Undo / 3-finger Redo detection
     if (activePointersRef.current.size >= 2) {
       drawingPointerIdRef.current = null;
       lastStrokePointRef.current = null;
@@ -345,13 +760,17 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
 
       const pts = Array.from(activePointersRef.current.values());
       const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      const angleRad = Math.atan2(pts[1].y - pts[0].y, pts[1].x - pts[0].x);
       pinchStartRef.current = {
         dist: Math.max(10, dist),
-        zoom,
+        zoom: zoomRef.current,
         midX: (pts[0].x + pts[1].x) / 2,
         midY: (pts[0].y + pts[1].y) / 2,
         panX: pan.x,
         panY: pan.y,
+        angleRad,
+        rotation: rotationRef.current,
+        rotationUnlocked: Math.abs(rotationRef.current) > 0.5,
       };
       multiTapRef.current = {
         maxFingers: Math.max(
@@ -409,18 +828,28 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
       });
     }
 
-    // Handle 2-finger Pinch Zoom & Pan
+    // Handle 2-finger Pinch Zoom, Pan & Smooth Canvas Rotation
     if (activePointersRef.current.size >= 2 && pinchStartRef.current) {
       const pts = Array.from(activePointersRef.current.values());
       const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
       const midX = (pts[0].x + pts[1].x) / 2;
       const midY = (pts[0].y + pts[1].y) / 2;
+      const currentAngleRad = Math.atan2(pts[1].y - pts[0].y, pts[1].x - pts[0].x);
+      const rawDeltaDeg = shortestAngleDeltaDeg(
+        pinchStartRef.current.angleRad,
+        currentAngleRad
+      );
 
       if (
         Math.abs(dist - pinchStartRef.current.dist) > 12 ||
-        Math.hypot(midX - pinchStartRef.current.midX, midY - pinchStartRef.current.midY) > 12
+        Math.hypot(midX - pinchStartRef.current.midX, midY - pinchStartRef.current.midY) > 12 ||
+        Math.abs(rawDeltaDeg) > 6
       ) {
         if (multiTapRef.current) multiTapRef.current.moved = true;
+      }
+
+      if (!pinchStartRef.current.rotationUnlocked && Math.abs(rawDeltaDeg) > 6) {
+        pinchStartRef.current.rotationUnlocked = true;
       }
 
       const nextZoom = Math.max(
@@ -432,6 +861,14 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
         x: pinchStartRef.current.panX + (midX - pinchStartRef.current.midX),
         y: pinchStartRef.current.panY + (midY - pinchStartRef.current.midY),
       });
+
+      if (pinchStartRef.current.rotationUnlocked) {
+        const nextRot = snapAngleNearCardinals(
+          pinchStartRef.current.rotation + rawDeltaDeg,
+          3.5
+        );
+        setRotation(nextRot);
+      }
       return;
     }
 
@@ -545,46 +982,43 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
   );
 
   const handleSaveProject = async () => {
-    const paintCanvas = paintCanvasRef.current;
-    if (!paintCanvas || saving) return;
-    setSaving(true);
-    setSaveNotice('');
+    if (saving) return;
+    await persistCurrentState({
+      syncCloudNow: true,
+      showToast: true,
+      isManual: true,
+    });
+  };
 
-    try {
-      const thumbnailDataUrl = await buildCompositedDataUrl(
-        420,
-        560,
-        'image/jpeg',
-        0.78,
-        true
-      );
-      const paintLayerDataUrl = paintCanvas.toDataURL('image/png');
+  const handleTitleChange = (nextTitle: string) => {
+    setTitle(nextTitle);
+    titleRef.current = nextTitle;
+    if (!hasUserEditedRef.current) return;
 
-      const saved = await saveProjectHybrid(
-        {
-          id: projectId,
-          title: title.trim() || 'Untitled Sketch',
-          category: session.category,
-          sourceType: session.sourceType,
-          stockPageId: session.stockPageId,
-          lineStyle: session.lineStyle,
-          thumbnailDataUrl,
-          paintLayerDataUrl,
-          customLineArtDataUrl: session.customLineArtDataUrl,
-        },
-        user
-      );
-
-      setProjectId(saved.id);
-      onProjectSaved(saved);
-      setSaveNotice(saved.syncedToCloud ? 'Saved to Cloud' : 'Saved to Device');
-      window.setTimeout(() => setSaveNotice(''), 2600);
-    } catch (err) {
-      console.error('Save error:', err);
-      setSaveNotice('Save failed');
-    } finally {
-      setSaving(false);
+    if (titleAutosaveTimerRef.current !== null) {
+      window.clearTimeout(titleAutosaveTimerRef.current);
     }
+    titleAutosaveTimerRef.current = window.setTimeout(() => {
+      titleAutosaveTimerRef.current = null;
+      void persistCurrentState({ syncCloudNow: false, showToast: true });
+    }, TITLE_AUTOSAVE_DEBOUNCE_MS);
+  };
+
+  const handleExitStudio = async () => {
+    if (titleAutosaveTimerRef.current !== null) {
+      window.clearTimeout(titleAutosaveTimerRef.current);
+      titleAutosaveTimerRef.current = null;
+      if (hasUserEditedRef.current) {
+        await persistCurrentState({ syncCloudNow: false, showToast: false });
+      }
+    }
+    try {
+      await localSaveChainRef.current;
+    } catch {
+      // Ignore error on exit flush
+    }
+    flushPendingCloudSync();
+    onExit();
   };
 
   const handleHighResExport = async () => {
@@ -626,17 +1060,23 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
   const handleResetView = () => {
     setZoom(1);
     setPan({ x: 0, y: 0 });
+    setRotation(0);
+  };
+
+  const handleNudgeRotation = (deltaDeg: number) => {
+    setRotation((prev) => snapAngleNearCardinals(normalizeAngleDeg(prev + deltaDeg), 2));
   };
 
   return (
     <div className="h-[100dvh] w-full flex flex-col bg-[#ECE8E0] overflow-hidden select-none">
-      {/* Studio Top Bar */}
+      {/* Studio Top Bar (Hidden in Focus Mode) */}
+      {!focusMode && (
       <header className="h-14 sm:h-16 bg-[#FAF9F7] border-b border-[#DFDBD2] px-3 sm:px-5 flex items-center justify-between gap-2 shrink-0 z-20">
         {/* Left: Back + Editable Title */}
         <div className="flex items-center gap-2 min-w-0">
           <button
             type="button"
-            onClick={onExit}
+            onClick={() => void handleExitStudio()}
             aria-label="Back to Home"
             className="min-w-[44px] min-h-[44px] rounded-xl border border-[#DFDBD2] bg-white text-[#1F1D1B] hover:bg-[#F3F0EA] flex items-center justify-center transition-colors cursor-pointer shrink-0"
           >
@@ -647,13 +1087,13 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
             type="text"
             value={title}
             maxLength={120}
-            onChange={(e) => setTitle(e.target.value)}
+            onChange={(e) => handleTitleChange(e.target.value)}
             aria-label="Artwork title"
-            className="min-w-0 w-32 sm:w-52 md:w-64 min-h-[40px] px-2.5 py-1 rounded-lg bg-transparent hover:bg-white focus:bg-white border border-transparent focus:border-[#1E4D3B] font-display text-base sm:text-lg font-semibold text-[#1F1D1B] truncate focus:outline-none"
+            className="min-w-0 w-28 sm:w-44 md:w-56 min-h-[40px] px-2.5 py-1 rounded-lg bg-transparent hover:bg-white focus:bg-white border border-transparent focus:border-[#1E4D3B] font-display text-base sm:text-lg font-semibold text-[#1F1D1B] truncate focus:outline-none"
           />
         </div>
 
-        {/* Center: Undo, Redo, Zoom & Apple Pencil Only Toggle */}
+        {/* Center: Undo, Redo, Zoom, Rotation & Apple Pencil Only Toggle */}
         <div className="flex items-center gap-1.5 sm:gap-2">
           <div className="flex items-center bg-[#EFECE6] p-1 rounded-xl">
             <button
@@ -683,32 +1123,54 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
               type="button"
               onClick={() => setZoom((z) => Math.max(0.65, Number((z - 0.25).toFixed(2))))}
               aria-label="Zoom out"
-              className="min-w-[36px] min-h-[36px] rounded-lg flex items-center justify-center text-[#1F1D1B] hover:bg-white cursor-pointer"
+              className="min-w-[34px] min-h-[36px] rounded-lg flex items-center justify-center text-[#1F1D1B] hover:bg-white cursor-pointer"
             >
               <ZoomOut className="w-4 h-4" />
             </button>
             <button
               type="button"
               onClick={handleResetView}
-              title="Reset zoom and center"
-              className="min-h-[36px] px-2 text-xs font-medium text-[#1F1D1B] tabular-nums hover:bg-white rounded-lg cursor-pointer"
+              title="Reset zoom, rotation, and center"
+              className="min-h-[36px] px-2 text-xs font-medium text-[#1F1D1B] tabular-nums hover:bg-white rounded-lg cursor-pointer whitespace-nowrap"
             >
               {Math.round(zoom * 100)}%
+              {Math.abs(rotation) >= 1 ? ` · ${Math.round(rotation)}°` : ''}
             </button>
             <button
               type="button"
               onClick={() => setZoom((z) => Math.min(4, Number((z + 0.25).toFixed(2))))}
               aria-label="Zoom in"
-              className="min-w-[36px] min-h-[36px] rounded-lg flex items-center justify-center text-[#1F1D1B] hover:bg-white cursor-pointer"
+              className="min-w-[34px] min-h-[36px] rounded-lg flex items-center justify-center text-[#1F1D1B] hover:bg-white cursor-pointer"
             >
               <ZoomIn className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="hidden lg:flex items-center bg-[#EFECE6] p-1 rounded-xl">
+            <button
+              type="button"
+              onClick={() => handleNudgeRotation(-15)}
+              title="Rotate page left (or twist with two fingers)"
+              aria-label="Rotate left"
+              className="min-w-[34px] min-h-[36px] rounded-lg flex items-center justify-center text-[#1F1D1B] hover:bg-white cursor-pointer"
+            >
+              <RotateCcw className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => handleNudgeRotation(15)}
+              title="Rotate page right (or twist with two fingers)"
+              aria-label="Rotate right"
+              className="min-w-[34px] min-h-[36px] rounded-lg flex items-center justify-center text-[#1F1D1B] hover:bg-white cursor-pointer"
+            >
+              <RotateCw className="w-4 h-4" />
             </button>
           </div>
 
           <button
             type="button"
             onClick={() => setApplePencilOnly((v) => !v)}
-            title="Palm Rejection: Only Apple Pencil draws; fingers only pinch-zoom and pan"
+            title="Palm Rejection: Only Apple Pencil draws; fingers only pinch-zoom, rotate, and pan"
             className={`hidden sm:inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 rounded-xl border text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
               applePencilOnly
                 ? 'bg-[#1E4D3B] text-white border-[#1E4D3B]'
@@ -720,14 +1182,25 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
           </button>
         </div>
 
-        {/* Right: Palette Drawer Toggle, Save & Export */}
+        {/* Right: Focus Mode, Save, Export & Palette Drawer Toggle */}
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           {saveNotice && (
-            <span className="hidden lg:inline-flex items-center gap-1 text-xs font-medium text-[#1E4D3B] mr-1">
+            <span className="hidden sm:inline-flex items-center gap-1 text-xs font-medium text-[#1E4D3B] mr-1 whitespace-nowrap">
               <Check className="w-3.5 h-3.5" />
               {saveNotice}
             </span>
           )}
+
+          <button
+            type="button"
+            onClick={() => setFocusMode(true)}
+            title="Focus Mode — Hide toolbars for full-screen coloring"
+            aria-label="Enter Focus Mode"
+            className="min-w-[42px] min-h-[42px] px-2.5 py-2 rounded-xl border border-[#DFDBD2] bg-white text-[#5C574F] hover:text-[#1F1D1B] hover:bg-[#F3F0EA] transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+          >
+            <Maximize2 className="w-4 h-4" />
+            <span className="hidden xl:inline text-xs font-medium">Focus</span>
+          </button>
 
           <button
             type="button"
@@ -765,10 +1238,12 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
           </button>
         </div>
       </header>
+      )}
 
       {/* Main Workspace Area */}
       <div className="flex-1 flex min-h-0 relative overflow-hidden">
-        {/* Left Tactile Brush Rail */}
+        {/* Left Tactile Brush Rail (Hidden in Focus Mode) */}
+        {!focusMode && (
         <aside
           aria-label="Brushes and Tools"
           className="w-[74px] sm:w-[88px] bg-[#FAF9F7] border-r border-[#DFDBD2] py-3 px-2 flex flex-col items-center gap-1.5 overflow-y-auto studio-scroll shrink-0 z-10"
@@ -800,7 +1275,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
             <button
               type="button"
               onClick={handleResetView}
-              title="Fit page to screen"
+              title="Reset zoom, rotation, and center page"
               className="w-full min-h-[44px] rounded-xl text-[#5C574F] hover:bg-[#EFECE6] hover:text-[#1F1D1B] flex flex-col items-center justify-center gap-1 cursor-pointer"
             >
               <Maximize2 className="w-4 h-4" />
@@ -817,14 +1292,59 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
             </button>
           </div>
         </aside>
+        )}
 
         {/* Center Drafting Board & Multi-Layer Canvas */}
         <div
           ref={viewportRef}
           className="flex-1 relative flex items-center justify-center overflow-hidden p-3 sm:p-6"
         >
-          {/* Floating Compact Brush Slider Bar at Bottom of Canvas */}
-          <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 bg-[#FAF9F7]/95 backdrop-blur-md border border-[#DFDBD2] rounded-2xl shadow-lg px-4 py-2.5 flex items-center gap-4 sm:gap-6 max-w-[95%] overflow-x-auto studio-scroll">
+          {/* Discreet Floating Controls when Focus Mode is active */}
+          {focusMode && (
+            <div className="absolute top-3 right-3 z-30 bg-[#FAF9F7]/94 backdrop-blur-md border border-[#DFDBD2] rounded-xl shadow-md p-1.5 flex items-center gap-1">
+              <button
+                type="button"
+                onClick={handleUndo}
+                disabled={!canUndo}
+                aria-label="Undo"
+                title="Undo"
+                className="min-w-[40px] min-h-[40px] rounded-lg flex items-center justify-center text-[#1F1D1B] hover:bg-white disabled:opacity-35 cursor-pointer"
+              >
+                <Undo2 className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={handleRedo}
+                disabled={!canRedo}
+                aria-label="Redo"
+                title="Redo"
+                className="min-w-[40px] min-h-[40px] rounded-lg flex items-center justify-center text-[#1F1D1B] hover:bg-white disabled:opacity-35 cursor-pointer"
+              >
+                <Redo2 className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={handleResetView}
+                aria-label="Fit and level page"
+                title="Reset zoom and rotation"
+                className="min-w-[40px] min-h-[40px] rounded-lg flex items-center justify-center text-[#5C574F] hover:bg-white hover:text-[#1F1D1B] cursor-pointer"
+              >
+                <RotateCcw className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setFocusMode(false)}
+                className="min-h-[40px] px-3 rounded-lg bg-[#1E4D3B] text-white text-xs font-semibold hover:bg-[#173D2E] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              >
+                <Minimize2 className="w-3.5 h-3.5" />
+                <span>Show Tools</span>
+              </button>
+            </div>
+          )}
+
+          {/* Floating Compact Brush Slider Bar at Bottom of Canvas (Hidden in Focus Mode) */}
+          {!focusMode && (
+          <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 bg-[#FAF9F7]/95 backdrop-blur-md border border-[#DFDBD2] rounded-2xl shadow-lg px-4 py-2.5 flex items-center gap-4 sm:gap-5 max-w-[95%] overflow-x-auto studio-scroll">
             <div className="flex items-center gap-2 shrink-0">
               <span
                 className="w-6 h-6 rounded-full border border-black/15 shrink-0"
@@ -933,15 +1453,42 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
                 )}
               </>
             )}
-          </div>
 
-          {/* Paper Canvas Container with Pinch-Zoom Transform */}
+            {/* Quick 5-step Shade Strip when palette drawer is tucked away */}
+            {!showPaletteDrawer && activePreset.supportsColor && (
+              <div className="flex items-center gap-1.5 pl-3 border-l border-[#E6E2DA] shrink-0">
+                {autoShadeStrip.map((step) => {
+                  const isActiveShade = brush.color.toUpperCase() === step.hex.toUpperCase();
+                  return (
+                    <button
+                      key={step.label}
+                      type="button"
+                      onClick={() => selectColor(step.hex, { keepShadeAnchor: true })}
+                      title={`${step.label} (${step.hex})`}
+                      aria-label={`Select ${step.label} shade`}
+                      className={`w-6 h-6 rounded-full border transition-transform cursor-pointer ${
+                        isActiveShade
+                          ? 'scale-110 ring-2 ring-[#1E4D3B] ring-offset-1 border-black/25'
+                          : 'border-black/15 hover:scale-105'
+                      }`}
+                      style={{ backgroundColor: step.hex }}
+                    />
+                  );
+                })}
+              </div>
+            )}
+          </div>
+          )}
+
+          {/* Paper Canvas Container with Pinch-Zoom & Two-Finger Rotation Transform */}
           <div
             style={{
-              transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`,
+              transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom}) rotate(${rotation}deg)`,
               transformOrigin: 'center center',
             }}
-            className="relative aspect-[3/4] h-[calc(100%-64px)] max-h-[820px] max-w-full rounded-lg shadow-[0_14px_40px_rgba(31,29,27,0.14)] overflow-hidden border border-[#DCD6CB]"
+            className={`relative aspect-[3/4] ${
+              focusMode ? 'h-[calc(100%-16px)] max-h-[960px]' : 'h-[calc(100%-64px)] max-h-[820px]'
+            } max-w-full rounded-lg shadow-[0_14px_40px_rgba(31,29,27,0.14)] overflow-hidden border border-[#DCD6CB]`}
           >
             {/* Layer 0: Cotton Paper Surface */}
             <div
@@ -985,8 +1532,8 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
           </div>
         </div>
 
-        {/* Right Collapsible Color Studio Drawer */}
-        {showPaletteDrawer && (
+        {/* Right Collapsible Color Studio Drawer (Hidden in Focus Mode) */}
+        {!focusMode && showPaletteDrawer && (
           <aside
             aria-label="Color Palettes"
             className="w-72 sm:w-80 bg-[#FAF9F7] border-l border-[#DFDBD2] p-4 flex flex-col gap-5 overflow-y-auto studio-scroll shrink-0 z-10"
@@ -1032,8 +1579,42 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
                 </label>
               </div>
 
+              {/* Auto Light-to-Dark Shading Strip (5 matching highlight -> shadow tones) */}
+              <div className="pt-2.5 border-t border-[#F0ECE4]">
+                <div className="flex items-center justify-between mb-2">
+                  <p className="text-[11px] font-medium text-[#6B655D]">Shading Strip</p>
+                  <span className="text-[10px] text-[#8E877D]">Highlight → Shadow</span>
+                </div>
+                <div className="grid grid-cols-5 gap-1.5">
+                  {autoShadeStrip.map((step) => {
+                    const activeShade = brush.color.toUpperCase() === step.hex.toUpperCase();
+                    return (
+                      <button
+                        key={step.label}
+                        type="button"
+                        onClick={() => selectColor(step.hex, { keepShadeAnchor: true })}
+                        title={`${step.label} (${step.hex})`}
+                        className="flex flex-col items-center gap-1 group cursor-pointer"
+                      >
+                        <span
+                          className={`w-full h-8 rounded-lg border transition-transform ${
+                            activeShade
+                              ? 'scale-[1.04] ring-2 ring-[#1E4D3B] ring-offset-1 border-black/25'
+                              : 'border-black/15 group-hover:scale-[1.04]'
+                          }`}
+                          style={{ backgroundColor: step.hex }}
+                        />
+                        <span className="text-[9px] font-medium text-[#6B655D] leading-none">
+                          {step.label === 'Highlight' ? 'Hi' : step.label}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               {/* Recent Swatches */}
-              <div>
+              <div className="pt-2.5 border-t border-[#F0ECE4]">
                 <p className="text-[11px] font-medium text-[#6B655D] mb-2">Recent Colors</p>
                 <div className="flex items-center gap-1.5 flex-wrap">
                   {recentColors.map((hex) => (

@@ -25,10 +25,20 @@ const MAX_PAINT_LAYER_LEN = 450000;
 const MAX_CUSTOM_LINE_ART_LEN = 260000;
 const ID_REGEX = /^[a-zA-Z0-9_-]{1,128}$/;
 
-// Local IndexedDB store for instant offline iPad support & full-res artwork caching
+// Local IndexedDB store for instant offline iPad support, full-res artwork caching & undo/redo history
 const DB_NAME = 'hearth_and_hue_studio_db';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE_PROJECTS = 'projects';
+const STORE_HISTORY = 'project_history';
+const MAX_LOCAL_UNDO_SNAPSHOTS = 10;
+const MAX_LOCAL_REDO_SNAPSHOTS = 10;
+
+export interface PersistedProjectHistory {
+  projectId: string;
+  undoSnapshots: string[];
+  redoSnapshots: string[];
+  updatedAtMs: number;
+}
 
 function openLocalDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -37,6 +47,9 @@ function openLocalDb(): Promise<IDBDatabase> {
       const database = req.result;
       if (!database.objectStoreNames.contains(STORE_PROJECTS)) {
         database.createObjectStore(STORE_PROJECTS, { keyPath: 'id' });
+      }
+      if (!database.objectStoreNames.contains(STORE_HISTORY)) {
+        database.createObjectStore(STORE_HISTORY, { keyPath: 'projectId' });
       }
     };
     req.onsuccess = () => resolve(req.result);
@@ -81,13 +94,92 @@ export async function deleteLocalProject(projectId: string): Promise<void> {
   try {
     const database = await openLocalDb();
     await new Promise<void>((resolve, reject) => {
-      const tx = database.transaction(STORE_PROJECTS, 'readwrite');
+      const stores = database.objectStoreNames.contains(STORE_HISTORY)
+        ? [STORE_PROJECTS, STORE_HISTORY]
+        : [STORE_PROJECTS];
+      const tx = database.transaction(stores, 'readwrite');
       tx.objectStore(STORE_PROJECTS).delete(projectId);
+      if (database.objectStoreNames.contains(STORE_HISTORY)) {
+        tx.objectStore(STORE_HISTORY).delete(projectId);
+      }
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });
   } catch (err) {
     console.warn('Local IndexedDB delete skipped:', err);
+  }
+}
+
+export async function saveLocalProjectHistory(
+  projectId: string,
+  undoSnapshots: string[],
+  redoSnapshots: string[]
+): Promise<void> {
+  if (!projectId) return;
+  try {
+    const database = await openLocalDb();
+    const record: PersistedProjectHistory = {
+      projectId,
+      undoSnapshots: undoSnapshots.filter(Boolean).slice(-MAX_LOCAL_UNDO_SNAPSHOTS),
+      redoSnapshots: redoSnapshots.filter(Boolean).slice(0, MAX_LOCAL_REDO_SNAPSHOTS),
+      updatedAtMs: Date.now(),
+    };
+    await new Promise<void>((resolve, reject) => {
+      const tx = database.transaction(STORE_HISTORY, 'readwrite');
+      tx.objectStore(STORE_HISTORY).put(record);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch (err) {
+    console.warn('Local IndexedDB history write skipped:', err);
+  }
+}
+
+export async function loadLocalProjectHistory(
+  projectId: string
+): Promise<PersistedProjectHistory | null> {
+  if (!projectId) return null;
+  try {
+    const database = await openLocalDb();
+    return await new Promise<PersistedProjectHistory | null>((resolve, reject) => {
+      const tx = database.transaction(STORE_HISTORY, 'readonly');
+      const req = tx.objectStore(STORE_HISTORY).get(projectId);
+      req.onsuccess = () => {
+        const rec = req.result as PersistedProjectHistory | undefined;
+        if (!rec) {
+          resolve(null);
+          return;
+        }
+        resolve({
+          projectId: rec.projectId,
+          undoSnapshots: Array.isArray(rec.undoSnapshots)
+            ? rec.undoSnapshots.slice(-MAX_LOCAL_UNDO_SNAPSHOTS)
+            : [],
+          redoSnapshots: Array.isArray(rec.redoSnapshots)
+            ? rec.redoSnapshots.slice(0, MAX_LOCAL_REDO_SNAPSHOTS)
+            : [],
+          updatedAtMs: typeof rec.updatedAtMs === 'number' ? rec.updatedAtMs : Date.now(),
+        });
+      };
+      req.onerror = () => reject(req.error);
+    });
+  } catch {
+    return null;
+  }
+}
+
+export async function deleteLocalProjectHistory(projectId: string): Promise<void> {
+  if (!projectId) return;
+  try {
+    const database = await openLocalDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = database.transaction(STORE_HISTORY, 'readwrite');
+      tx.objectStore(STORE_HISTORY).delete(projectId);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch (err) {
+    console.warn('Local IndexedDB history delete skipped:', err);
   }
 }
 
@@ -239,15 +331,25 @@ export interface SaveProjectInput {
   customLineArtDataUrl: string;
 }
 
+export interface SaveProjectOptions {
+  /** When false, saves immediately to local IndexedDB without writing to Firestore yet. Defaults to true. */
+  syncCloud?: boolean;
+  /** Optional original creation timestamp to preserve across autosaves. */
+  createdAtMs?: number;
+}
+
 export async function saveProjectHybrid(
   input: SaveProjectInput,
-  user: User | null
+  user: User | null,
+  options: SaveProjectOptions = {}
 ): Promise<SavedProject> {
+  const { syncCloud = true, createdAtMs } = options;
   const id = input.id && ID_REGEX.test(input.id) ? input.id : generateSafeProjectId();
   const title = (input.title.trim() || 'Untitled Sketch').slice(0, MAX_TITLE_LEN);
   const category = (input.category.trim() || 'Christmas').slice(0, MAX_CATEGORY_LEN);
   const stockPageId = (input.stockPageId || '').slice(0, MAX_STOCK_ID_LEN);
   const now = Date.now();
+  const canSyncCloud = Boolean(syncCloud && user && user.emailVerified);
 
   // Save full-fidelity version to local IndexedDB immediately
   const localProject: SavedProject = {
@@ -261,14 +363,14 @@ export async function saveProjectHybrid(
     thumbnailDataUrl: input.thumbnailDataUrl,
     paintLayerDataUrl: input.paintLayerDataUrl,
     customLineArtDataUrl: input.customLineArtDataUrl,
-    createdAtMs: now,
+    createdAtMs: createdAtMs ?? now,
     updatedAtMs: now,
-    syncedToCloud: Boolean(user && user.emailVerified),
+    syncedToCloud: false,
   };
   await saveLocalProject(localProject);
 
-  // Sync compressed payload to Firestore if signed in with verified Google account
-  if (user && user.emailVerified) {
+  // Sync compressed payload to Firestore if requested and signed in with verified Google account
+  if (canSyncCloud && user) {
     const path = `projects/${id}`;
     const ref = doc(db, 'projects', id);
     const thumbSafe = await fitDataUrlToLimit(
@@ -313,6 +415,9 @@ export async function saveProjectHybrid(
           updatedAt: serverTimestamp(),
         });
       }
+      localProject.syncedToCloud = true;
+      localProject.updatedAtMs = Date.now();
+      await saveLocalProject(localProject);
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, path);
     }

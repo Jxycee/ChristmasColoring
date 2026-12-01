@@ -28,7 +28,7 @@ export const TopNav: React.FC<TopNavProps> = ({
   onSignOut,
 }) => {
   return (
-    <header className="sticky top-0 z-30 bg-[#FAF9F7]/92 backdrop-blur-md border-b border-[#E6E2DA]">
+    <header className="sticky top-0 z-30 bg-[#FAF9F7]/96 backdrop-blur-md border-b border-[#DFDBD2] shadow-[0_1px_12px_rgba(31,29,27,0.05)]">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-8">
         {/* Zone 1: Single-element Brand Wordmark */}
         <button
@@ -51,10 +51,10 @@ export const TopNav: React.FC<TopNavProps> = ({
                 key={item.id}
                 type="button"
                 onClick={() => onNavigate(item.id)}
-                className={`relative py-2 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                className={`relative py-2 whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E4D3B] rounded-sm ${
                   isActive
                     ? 'text-[#1E4D3B] font-semibold'
-                    : 'text-[#5C574F] hover:text-[#1F1D1B]'
+                    : 'text-[#4B4640] hover:text-[#1F1D1B]'
                 }`}
               >
                 {item.label}

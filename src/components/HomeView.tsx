@@ -1,17 +1,23 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import type { User } from 'firebase/auth';
 import {
+  ArrowRight,
   BookOpen,
+  Clock,
   FolderHeart,
   ImagePlus,
   LogIn,
   LogOut,
   Palette,
-  ArrowRight,
-  Clock,
 } from 'lucide-react';
-import type { AppView, SavedProject, StockColoringPage } from '../types';
+import type {
+  AppView,
+  ColoringCategory,
+  SavedProject,
+  StockColoringPage,
+} from '../types';
 import {
+  COLORING_CATEGORIES,
   HERO_STUDIO_IMAGE,
   STOCK_COLORING_PAGES,
   getStockPagePreviewUrl,
@@ -22,6 +28,7 @@ interface HomeViewProps {
   recentProjects: SavedProject[];
   totalSavedCount: number;
   onNavigate: (view: AppView) => void;
+  onOpenCategory: (category: ColoringCategory) => void;
   onOpenProject: (project: SavedProject) => void;
   onPreviewStockPage: (page: StockColoringPage) => void;
   onStartBlankCanvas: () => void;
@@ -47,305 +54,416 @@ export const HomeView: React.FC<HomeViewProps> = ({
   recentProjects,
   totalSavedCount,
   onNavigate,
+  onOpenCategory,
   onOpenProject,
   onPreviewStockPage,
   onStartBlankCanvas,
   onSignIn,
   onSignOut,
 }) => {
-  const featuredHighlights = STOCK_COLORING_PAGES.slice(0, 5);
+  const collectionPreviews = useMemo(() => {
+    return COLORING_CATEGORIES.map((category) => {
+      const pages = STOCK_COLORING_PAGES.filter((p) => p.category === category);
+      const cover = pages.find((p) => p.featured) || pages[0];
+      return {
+        category,
+        count: pages.length,
+        cover,
+      };
+    });
+  }, []);
+
+  const featuredHighlights = useMemo(() => {
+    const featured = STOCK_COLORING_PAGES.filter((p) => p.featured);
+    // Pick a balanced spread across themes for the 5-card signature row
+    const picks: StockColoringPage[] = [];
+    const seenCats = new Set<ColoringCategory>();
+    for (const page of featured) {
+      if (!seenCats.has(page.category)) {
+        picks.push(page);
+        seenCats.add(page.category);
+      }
+      if (picks.length === 5) break;
+    }
+    return picks.length === 5 ? picks : STOCK_COLORING_PAGES.slice(0, 5);
+  }, []);
+
   const topThreeRecents = recentProjects.slice(0, 3);
-  const starterSuggestions = STOCK_COLORING_PAGES.slice(0, 3);
+  const starterSuggestions = useMemo(() => {
+    const firstCouple = STOCK_COLORING_PAGES.find((p) => p.category === 'Cute Couples');
+    const firstWeenie = STOCK_COLORING_PAGES.find((p) => p.category === 'Weenie Dogs');
+    const firstFall = STOCK_COLORING_PAGES.find((p) => p.category === '2000s Fall');
+    const picked = [firstCouple, firstWeenie, firstFall].filter(
+      (p): p is StockColoringPage => Boolean(p)
+    );
+    return picked.length === 3 ? picked : STOCK_COLORING_PAGES.slice(0, 3);
+  }, []);
 
   return (
-    <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-12">
-      {/* Editorial Studio Welcome Split */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
-        <div className="lg:col-span-6 flex flex-col justify-center py-2">
-          <p className="text-sm font-medium text-[#1E4D3B] mb-3">
-            iPad &amp; Apple Pencil Coloring Studio
-          </p>
-          <h1 className="font-display text-4xl sm:text-5xl font-semibold text-[#1F1D1B] tracking-tight leading-[1.1] mb-4">
-            A calm corner to color, blend, and unwind.
-          </h1>
-          <p className="text-base text-[#5C574F] leading-relaxed max-w-xl mb-8">
-            Explore {STOCK_COLORING_PAGES.length} hand-inked Jaycee &amp; Liz holiday, baking, and
-            cozy winter coloring pages—or upload any coloring sheet directly with no edits for
-            pressure-sensitive markers, pencils, oils, and smooth blending.
-          </p>
-          <div className="flex flex-wrap items-center gap-4">
+    <main className="w-full pb-12">
+      {/* Full-Art Atmospheric Editorial Hero (Non-distracting scrim + luminous tab clarity) */}
+      <section className="relative w-full overflow-hidden bg-[#221E1A]">
+        {/* Full-bleed Studio Desk Artwork */}
+        <div className="absolute inset-0">
+          <img
+            src={HERO_STUDIO_IMAGE}
+            alt="Sunlit coloring studio desk with botanical sketchbook, alcohol markers, colored pencils, and a ceramic mug of cocoa"
+            referrerPolicy="no-referrer"
+            className="w-full h-full object-cover object-center scale-[1.01]"
+          />
+          {/* Measured left-to-right contrast scrim for effortless reading without hiding the art */}
+          <div
+            aria-hidden="true"
+            className="absolute inset-0"
+            style={{
+              background:
+                'linear-gradient(102deg, rgba(24,20,17,0.82) 0%, rgba(24,20,17,0.64) 40%, rgba(24,20,17,0.28) 72%, rgba(24,20,17,0.14) 100%)',
+            }}
+          />
+          {/* Soft bottom veil melting the artwork smoothly into the warm studio canvas */}
+          <div
+            aria-hidden="true"
+            className="absolute inset-x-0 bottom-0 h-36 sm:h-44"
+            style={{
+              background:
+                'linear-gradient(to top, #FAF9F7 0%, rgba(250,249,247,0.72) 38%, rgba(250,249,247,0) 100%)',
+            }}
+          />
+        </div>
+
+        {/* Hero Typography & Primary Action */}
+        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-14 pb-28 sm:pt-20 sm:pb-36 lg:pt-24 lg:pb-40">
+          <div className="max-w-2xl">
+            <p className="text-sm font-medium tracking-wide text-[#EFE6D7] mb-3.5">
+              Jaycee &amp; Liz’s Coloring Studio
+            </p>
+            <h1 className="font-display text-4xl sm:text-5xl lg:text-[54px] font-semibold text-white tracking-tight leading-[1.08] [text-wrap:balance] drop-shadow-[0_2px_14px_rgba(0,0,0,0.28)] mb-4">
+              A calm corner to color, blend, and unwind.
+            </h1>
+            <p className="text-base sm:text-[17px] text-[#F5EFE6]/92 leading-relaxed max-w-xl mb-8 drop-shadow-[0_1px_8px_rgba(0,0,0,0.25)]">
+              Explore {STOCK_COLORING_PAGES.length} hand-inked pages across holiday baking, cozy
+              winter, dachshunds, hamsters, and nostalgic 2000s scenes—with automatic step saving
+              and pressure-sensitive Apple Pencil blending.
+            </p>
+
+            <div className="flex flex-wrap items-center gap-3.5">
+              <button
+                type="button"
+                onClick={() => onNavigate('library')}
+                className="min-h-[48px] px-6 py-3 rounded-xl bg-[#FAF9F7] text-[#1E4D3B] text-sm font-semibold hover:bg-white active:scale-[0.99] transition-all inline-flex items-center gap-2.5 shadow-[0_6px_20px_rgba(0,0,0,0.2)] cursor-pointer whitespace-nowrap"
+              >
+                <BookOpen className="w-4 h-4" />
+                <span>Browse {STOCK_COLORING_PAGES.length} Coloring Pages</span>
+              </button>
+              <button
+                type="button"
+                onClick={onStartBlankCanvas}
+                className="min-h-[48px] px-5 py-3 rounded-xl border border-white/35 bg-[#1F1D1B]/35 backdrop-blur-md text-white text-sm font-medium hover:bg-[#1F1D1B]/52 transition-colors inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
+              >
+                <Palette className="w-4 h-4 text-[#EFE6D7]" />
+                <span>Blank Sketchpad</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Main Content Container */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
+        {/* Elevated Warm-Parchment Studio Destinations Strip (Anchored seamlessly over hero fade) */}
+        <section
+          aria-label="Studio Shortcuts"
+          className="-mt-16 sm:-mt-20 relative z-20"
+        >
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <button
               type="button"
               onClick={() => onNavigate('library')}
-              className="min-h-[48px] px-6 py-3 rounded-xl bg-[#1E4D3B] text-white text-sm font-semibold hover:bg-[#173D2E] active:scale-[0.99] transition-all inline-flex items-center gap-2.5 cursor-pointer"
+              className="group text-left bg-[#FAF9F7]/96 backdrop-blur-md rounded-2xl border border-[#DFDBD2] p-5 sm:p-6 hover:border-[#1E4D3B]/45 hover:bg-white transition-all shadow-[0_10px_28px_rgba(31,29,27,0.07)] cursor-pointer flex flex-col justify-between min-h-[138px]"
             >
-              <BookOpen className="w-4 h-4" />
-              <span>Browse {STOCK_COLORING_PAGES.length} Detailed Pages</span>
+              <div className="w-11 h-11 rounded-xl bg-[#1E4D3B]/10 text-[#1E4D3B] flex items-center justify-center mb-3.5">
+                <BookOpen className="w-5 h-5" />
+              </div>
+              <div>
+                <h2 className="text-base font-semibold text-[#1F1D1B] group-hover:text-[#1E4D3B] transition-colors">
+                  Coloring Library
+                </h2>
+                <p className="text-xs text-[#5C574F] mt-1 tabular-nums">
+                  {STOCK_COLORING_PAGES.length} hand-inked pages · {COLORING_CATEGORIES.length} collections
+                </p>
+              </div>
             </button>
-            <button
-              type="button"
-              onClick={onStartBlankCanvas}
-              className="min-h-[48px] px-5 py-3 rounded-xl border border-[#DFDBD2] bg-white text-[#1F1D1B] text-sm font-medium hover:bg-[#F3F0EA] transition-colors inline-flex items-center gap-2 cursor-pointer"
-            >
-              <Palette className="w-4 h-4 text-[#1E4D3B]" />
-              <span>Blank Sketchpad</span>
-            </button>
-          </div>
-        </div>
 
-        <div className="lg:col-span-6">
-          <div className="relative w-full h-full min-h-[260px] sm:min-h-[340px] rounded-3xl overflow-hidden border border-[#E6E2DA] bg-[#EFECE6]">
-            <img
-              src={HERO_STUDIO_IMAGE}
-              alt="Sunlit coloring studio desk with alcohol markers, colored pencils, and a ceramic mug of cocoa"
-              referrerPolicy="no-referrer"
-              className="w-full h-full object-cover"
-            />
-          </div>
-        </div>
-      </section>
-
-      {/* Primary Home Navigation Icons (Large iPad-friendly touch destinations) */}
-      <section aria-labelledby="quick-nav-heading">
-        <div className="flex items-baseline justify-between mb-5">
-          <h2
-            id="quick-nav-heading"
-            className="font-display text-2xl font-semibold text-[#1F1D1B]"
-          >
-            Studio Shortcuts
-          </h2>
-          <p className="text-xs text-[#6B655D]">Tap any tile to begin</p>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <button
-            type="button"
-            onClick={() => onNavigate('library')}
-            className="group text-left bg-white rounded-2xl border border-[#E6E2DA] p-6 hover:border-[#1E4D3B]/40 hover:shadow-sm transition-all cursor-pointer flex flex-col justify-between min-h-[148px]"
-          >
-            <div className="w-12 h-12 rounded-xl bg-[#1E4D3B]/10 text-[#1E4D3B] flex items-center justify-center mb-4">
-              <BookOpen className="w-6 h-6" />
-            </div>
-            <div>
-              <h3 className="text-base font-semibold text-[#1F1D1B] group-hover:text-[#1E4D3B] transition-colors">
-                Coloring Library
-              </h3>
-              <p className="text-xs text-[#6B655D] mt-1 tabular-nums">
-                {STOCK_COLORING_PAGES.length} detailed pages · Search &amp; preview
-              </p>
-            </div>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onNavigate('gallery')}
-            className="group text-left bg-white rounded-2xl border border-[#E6E2DA] p-6 hover:border-[#1E4D3B]/40 hover:shadow-sm transition-all cursor-pointer flex flex-col justify-between min-h-[148px]"
-          >
-            <div className="w-12 h-12 rounded-xl bg-[#B5384B]/10 text-[#B5384B] flex items-center justify-center mb-4">
-              <FolderHeart className="w-6 h-6" />
-            </div>
-            <div>
-              <h3 className="text-base font-semibold text-[#1F1D1B] group-hover:text-[#1E4D3B] transition-colors">
-                Saved Projects
-              </h3>
-              <p className="text-xs text-[#6B655D] mt-1 tabular-nums">
-                {totalSavedCount} {totalSavedCount === 1 ? 'artwork' : 'artworks'} · High-res export
-              </p>
-            </div>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onNavigate('custom')}
-            className="group text-left bg-white rounded-2xl border border-[#E6E2DA] p-6 hover:border-[#1E4D3B]/40 hover:shadow-sm transition-all cursor-pointer flex flex-col justify-between min-h-[148px]"
-          >
-            <div className="w-12 h-12 rounded-xl bg-[#8E6B3A]/12 text-[#7A592D] flex items-center justify-center mb-4">
-              <ImagePlus className="w-6 h-6" />
-            </div>
-            <div>
-              <h3 className="text-base font-semibold text-[#1F1D1B] group-hover:text-[#1E4D3B] transition-colors">
-                Upload &amp; Custom Art
-              </h3>
-              <p className="text-xs text-[#6B655D] mt-1">
-                Direct coloring sheets or photo-to-line
-              </p>
-            </div>
-          </button>
-
-          <button
-            type="button"
-            onClick={user ? onSignOut : onSignIn}
-            className="group text-left bg-white rounded-2xl border border-[#E6E2DA] p-6 hover:border-[#1E4D3B]/40 hover:shadow-sm transition-all cursor-pointer flex flex-col justify-between min-h-[148px]"
-          >
-            <div className="w-12 h-12 rounded-xl bg-[#2E3846]/10 text-[#2E3846] flex items-center justify-center mb-4">
-              {user ? <LogOut className="w-6 h-6" /> : <LogIn className="w-6 h-6" />}
-            </div>
-            <div>
-              <h3 className="text-base font-semibold text-[#1F1D1B] group-hover:text-[#1E4D3B] transition-colors">
-                {user ? 'Sign Out' : 'Sign In & Sync'}
-              </h3>
-              <p className="text-xs text-[#6B655D] mt-1 truncate">
-                {user
-                  ? `${user.displayName || user.email} · Cloud sync active`
-                  : 'Keep saved pages synced across iPad'}
-              </p>
-            </div>
-          </button>
-        </div>
-      </section>
-
-      {/* 3 Last Recent Sketches */}
-      <section aria-labelledby="recent-sketches-heading">
-        <div className="flex items-center justify-between mb-5">
-          <div>
-            <h2
-              id="recent-sketches-heading"
-              className="font-display text-2xl font-semibold text-[#1F1D1B]"
-            >
-              3 Recent Sketches
-            </h2>
-            <p className="text-xs text-[#6B655D] mt-0.5">
-              {topThreeRecents.length > 0
-                ? 'Pick up right where your Apple Pencil left off'
-                : 'Your latest sketches will appear here — tap a starter page below to begin'}
-            </p>
-          </div>
-          {totalSavedCount > 0 && (
             <button
               type="button"
               onClick={() => onNavigate('gallery')}
+              className="group text-left bg-[#FAF9F7]/96 backdrop-blur-md rounded-2xl border border-[#DFDBD2] p-5 sm:p-6 hover:border-[#1E4D3B]/45 hover:bg-white transition-all shadow-[0_10px_28px_rgba(31,29,27,0.07)] cursor-pointer flex flex-col justify-between min-h-[138px]"
+            >
+              <div className="w-11 h-11 rounded-xl bg-[#B5384B]/10 text-[#B5384B] flex items-center justify-center mb-3.5">
+                <FolderHeart className="w-5 h-5" />
+              </div>
+              <div>
+                <h2 className="text-base font-semibold text-[#1F1D1B] group-hover:text-[#1E4D3B] transition-colors">
+                  Saved Projects
+                </h2>
+                <p className="text-xs text-[#5C574F] mt-1 tabular-nums">
+                  {totalSavedCount} {totalSavedCount === 1 ? 'artwork' : 'artworks'} · Autosaved history
+                </p>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onNavigate('custom')}
+              className="group text-left bg-[#FAF9F7]/96 backdrop-blur-md rounded-2xl border border-[#DFDBD2] p-5 sm:p-6 hover:border-[#1E4D3B]/45 hover:bg-white transition-all shadow-[0_10px_28px_rgba(31,29,27,0.07)] cursor-pointer flex flex-col justify-between min-h-[138px]"
+            >
+              <div className="w-11 h-11 rounded-xl bg-[#8E6B3A]/12 text-[#7A592D] flex items-center justify-center mb-3.5">
+                <ImagePlus className="w-5 h-5" />
+              </div>
+              <div>
+                <h2 className="text-base font-semibold text-[#1F1D1B] group-hover:text-[#1E4D3B] transition-colors">
+                  Upload &amp; Custom Art
+                </h2>
+                <p className="text-xs text-[#5C574F] mt-1">
+                  Direct coloring sheets or photo-to-line
+                </p>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={user ? onSignOut : onSignIn}
+              className="group text-left bg-[#FAF9F7]/96 backdrop-blur-md rounded-2xl border border-[#DFDBD2] p-5 sm:p-6 hover:border-[#1E4D3B]/45 hover:bg-white transition-all shadow-[0_10px_28px_rgba(31,29,27,0.07)] cursor-pointer flex flex-col justify-between min-h-[138px]"
+            >
+              <div className="w-11 h-11 rounded-xl bg-[#2E3846]/10 text-[#2E3846] flex items-center justify-center mb-3.5">
+                {user ? <LogOut className="w-5 h-5" /> : <LogIn className="w-5 h-5" />}
+              </div>
+              <div>
+                <h2 className="text-base font-semibold text-[#1F1D1B] group-hover:text-[#1E4D3B] transition-colors">
+                  {user ? 'Sign Out' : 'Sign In & Sync'}
+                </h2>
+                <p className="text-xs text-[#5C574F] mt-1 truncate">
+                  {user
+                    ? `${user.displayName || user.email} · Cloud sync active`
+                    : 'Keep saved pages synced across iPad'}
+                </p>
+              </div>
+            </button>
+          </div>
+        </section>
+
+        {/* Browse by Collection (Direct entry to all 8 themed collections) */}
+        <section aria-labelledby="collections-heading">
+          <div className="flex items-center justify-between mb-5">
+            <div>
+              <h2
+                id="collections-heading"
+                className="font-display text-2xl font-semibold text-[#1F1D1B]"
+              >
+                Explore Collections
+              </h2>
+              <p className="text-xs text-[#6B655D] mt-0.5">
+                Jump straight into any theme across all {STOCK_COLORING_PAGES.length} pages
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('library')}
               className="min-h-[44px] px-3 text-sm font-medium text-[#1E4D3B] hover:underline inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
-              <span>View Gallery</span>
+              <span>All Pages</span>
               <ArrowRight className="w-4 h-4" />
             </button>
-          )}
-        </div>
+          </div>
 
-        {topThreeRecents.length > 0 ? (
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
-            {topThreeRecents.map((project) => (
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+            {collectionPreviews.map(({ category, count, cover }) => (
               <button
-                key={project.id}
+                key={category}
                 type="button"
-                onClick={() => onOpenProject(project)}
-                className="group text-left bg-white rounded-2xl border border-[#E6E2DA] overflow-hidden hover:border-[#1E4D3B]/45 transition-all cursor-pointer"
+                onClick={() => onOpenCategory(category)}
+                className="group text-left bg-white rounded-2xl border border-[#E6E2DA] overflow-hidden hover:border-[#1E4D3B]/45 transition-all cursor-pointer flex items-center gap-3.5 p-3"
               >
-                <div className="aspect-[3/4] bg-[#F5F2EC] p-3 flex items-center justify-center overflow-hidden">
-                  {project.thumbnailDataUrl ? (
+                <div className="w-16 h-20 rounded-xl bg-[#F5F2EC] p-1 shrink-0 overflow-hidden border border-[#ECE8E0]">
+                  {cover ? (
                     <img
-                      src={project.thumbnailDataUrl}
-                      alt={project.title}
+                      src={getStockPagePreviewUrl(cover)}
+                      alt={category}
+                      loading="lazy"
                       referrerPolicy="no-referrer"
-                      className="w-full h-full object-contain rounded-lg bg-white transition-transform duration-200 group-hover:scale-[1.02]"
+                      className="w-full h-full object-contain rounded-lg bg-white transition-transform duration-200 group-hover:scale-105"
                     />
                   ) : (
-                    <div className="w-full h-full rounded-lg bg-white border border-[#ECE8E0] flex items-center justify-center text-xs text-[#7A746B]">
-                      Saved Sketch
-                    </div>
+                    <div className="w-full h-full rounded-lg bg-white" />
                   )}
                 </div>
-                <div className="p-4 border-t border-[#F0ECE4]">
-                  <h3 className="font-medium text-base text-[#1F1D1B] truncate group-hover:text-[#1E4D3B] transition-colors">
-                    {project.title}
+                <div className="min-w-0 flex-1 pr-1">
+                  <h3 className="text-sm font-semibold text-[#1F1D1B] truncate group-hover:text-[#1E4D3B] transition-colors">
+                    {category}
                   </h3>
-                  <div className="flex items-center gap-2 text-xs text-[#6B655D] mt-1">
-                    <span>{project.category}</span>
-                    <span aria-hidden="true">·</span>
-                    <span className="inline-flex items-center gap-1 tabular-nums">
-                      <Clock className="w-3 h-3" />
-                      {formatShortDate(project.updatedAtMs)}
-                    </span>
-                  </div>
+                  <p className="text-xs text-[#6B655D] mt-1 tabular-nums">
+                    {count} {count === 1 ? 'page' : 'pages'}
+                  </p>
                 </div>
               </button>
             ))}
           </div>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
-            {starterSuggestions.map((page) => (
+        </section>
+
+        {/* 3 Recent Sketches */}
+        <section aria-labelledby="recent-sketches-heading" className="pt-2 border-t border-[#ECE8E0]">
+          <div className="flex items-center justify-between mb-5 pt-6">
+            <div>
+              <h2
+                id="recent-sketches-heading"
+                className="font-display text-2xl font-semibold text-[#1F1D1B]"
+              >
+                Recent Sketches
+              </h2>
+              <p className="text-xs text-[#6B655D] mt-0.5">
+                {topThreeRecents.length > 0
+                  ? 'Pick up right where your Apple Pencil left off with saved undo history'
+                  : 'Your latest sketches appear here automatically — tap a starter page below to begin'}
+              </p>
+            </div>
+            {totalSavedCount > 0 && (
+              <button
+                type="button"
+                onClick={() => onNavigate('gallery')}
+                className="min-h-[44px] px-3 text-sm font-medium text-[#1E4D3B] hover:underline inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              >
+                <span>View Gallery</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+
+          {topThreeRecents.length > 0 ? (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
+              {topThreeRecents.map((project) => (
+                <button
+                  key={project.id}
+                  type="button"
+                  onClick={() => onOpenProject(project)}
+                  className="group text-left bg-white rounded-2xl border border-[#E6E2DA] overflow-hidden hover:border-[#1E4D3B]/45 transition-all cursor-pointer"
+                >
+                  <div className="aspect-[3/4] bg-[#F5F2EC] p-3 flex items-center justify-center overflow-hidden">
+                    {project.thumbnailDataUrl ? (
+                      <img
+                        src={project.thumbnailDataUrl}
+                        alt={project.title}
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-contain rounded-lg bg-white transition-transform duration-200 group-hover:scale-[1.02]"
+                      />
+                    ) : (
+                      <div className="w-full h-full rounded-lg bg-white border border-[#ECE8E0] flex items-center justify-center text-xs text-[#7A746B]">
+                        Saved Sketch
+                      </div>
+                    )}
+                  </div>
+                  <div className="p-4 border-t border-[#F0ECE4]">
+                    <h3 className="font-medium text-base text-[#1F1D1B] truncate group-hover:text-[#1E4D3B] transition-colors">
+                      {project.title}
+                    </h3>
+                    <div className="flex items-center gap-2 text-xs text-[#6B655D] mt-1">
+                      <span>{project.category}</span>
+                      <span aria-hidden="true">·</span>
+                      <span className="inline-flex items-center gap-1 tabular-nums">
+                        <Clock className="w-3 h-3" />
+                        {formatShortDate(project.updatedAtMs)}
+                      </span>
+                    </div>
+                  </div>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
+              {starterSuggestions.map((page) => (
+                <button
+                  key={page.id}
+                  type="button"
+                  onClick={() => onPreviewStockPage(page)}
+                  className="group text-left bg-white rounded-2xl border border-[#E6E2DA] overflow-hidden hover:border-[#1E4D3B]/45 transition-all cursor-pointer"
+                >
+                  <div className="aspect-[3/4] bg-[#F5F2EC] p-3 flex items-center justify-center overflow-hidden">
+                    <img
+                      src={getStockPagePreviewUrl(page)}
+                      alt={page.title}
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-contain rounded-lg bg-white transition-transform duration-200 group-hover:scale-[1.02]"
+                    />
+                  </div>
+                  <div className="p-4 border-t border-[#F0ECE4]">
+                    <h3 className="font-medium text-base text-[#1F1D1B] truncate group-hover:text-[#1E4D3B] transition-colors">
+                      {page.title}
+                    </h3>
+                    <p className="text-xs text-[#6B655D] mt-1">
+                      {page.category}
+                      <span aria-hidden="true" className="mx-1.5">·</span>
+                      Ready to color
+                    </p>
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* Signature Highlights Across Collections */}
+        <section aria-labelledby="featured-collection-heading" className="pt-2 border-t border-[#ECE8E0]">
+          <div className="flex items-center justify-between mb-5 pt-6">
+            <div>
+              <h2
+                id="featured-collection-heading"
+                className="font-display text-2xl font-semibold text-[#1F1D1B]"
+              >
+                Studio Highlights
+              </h2>
+              <p className="text-xs text-[#6B655D] mt-0.5">
+                Tap any illustration to preview full screen before coloring
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('library')}
+              className="min-h-[44px] px-3 text-sm font-medium text-[#1E4D3B] hover:underline inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            >
+              <span>All {STOCK_COLORING_PAGES.length} Pages</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+            {featuredHighlights.map((page) => (
               <button
                 key={page.id}
                 type="button"
                 onClick={() => onPreviewStockPage(page)}
                 className="group text-left bg-white rounded-2xl border border-[#E6E2DA] overflow-hidden hover:border-[#1E4D3B]/45 transition-all cursor-pointer"
               >
-                <div className="aspect-[3/4] bg-[#F5F2EC] p-3 flex items-center justify-center overflow-hidden">
+                <div className="aspect-[3/4] bg-[#F5F2EC] p-2.5 overflow-hidden">
                   <img
                     src={getStockPagePreviewUrl(page)}
                     alt={page.title}
+                    loading="lazy"
                     referrerPolicy="no-referrer"
-                    className="w-full h-full object-contain rounded-lg bg-white transition-transform duration-200 group-hover:scale-[1.02]"
+                    className="w-full h-full object-contain rounded-lg bg-white transition-transform duration-200 group-hover:scale-[1.03]"
                   />
                 </div>
-                <div className="p-4 border-t border-[#F0ECE4]">
-                  <h3 className="font-medium text-base text-[#1F1D1B] truncate group-hover:text-[#1E4D3B] transition-colors">
+                <div className="p-3.5 border-t border-[#F0ECE4]">
+                  <h3 className="text-sm font-medium text-[#1F1D1B] truncate group-hover:text-[#1E4D3B]">
                     {page.title}
                   </h3>
-                  <p className="text-xs text-[#6B655D] mt-1">
+                  <p className="text-xs text-[#6B655D] mt-0.5 truncate">
                     {page.category}
-                    <span aria-hidden="true" className="mx-1.5">·</span>
-                    Ready to color
                   </p>
                 </div>
               </button>
             ))}
           </div>
-        )}
-      </section>
-
-      {/* Featured Seasonal Collection Strip */}
-      <section aria-labelledby="featured-collection-heading" className="pt-2 border-t border-[#ECE8E0]">
-        <div className="flex items-center justify-between mb-5 pt-6">
-          <div>
-            <h2
-              id="featured-collection-heading"
-              className="font-display text-2xl font-semibold text-[#1F1D1B]"
-            >
-              Signature Holiday Pages
-            </h2>
-            <p className="text-xs text-[#6B655D] mt-0.5">
-              Tap any illustration to preview full screen before coloring
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => onNavigate('library')}
-            className="min-h-[44px] px-3 text-sm font-medium text-[#1E4D3B] hover:underline inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-          >
-            <span>All {STOCK_COLORING_PAGES.length} Pages</span>
-            <ArrowRight className="w-4 h-4" />
-          </button>
-        </div>
-
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
-          {featuredHighlights.map((page) => (
-            <button
-              key={page.id}
-              type="button"
-              onClick={() => onPreviewStockPage(page)}
-              className="group text-left bg-white rounded-2xl border border-[#E6E2DA] overflow-hidden hover:border-[#1E4D3B]/45 transition-all cursor-pointer"
-            >
-              <div className="aspect-[3/4] bg-[#F5F2EC] p-2.5 overflow-hidden">
-                <img
-                  src={getStockPagePreviewUrl(page)}
-                  alt={page.title}
-                  referrerPolicy="no-referrer"
-                  className="w-full h-full object-contain rounded-lg bg-white transition-transform duration-200 group-hover:scale-[1.03]"
-                />
-              </div>
-              <div className="p-3.5 border-t border-[#F0ECE4]">
-                <h3 className="text-sm font-medium text-[#1F1D1B] truncate group-hover:text-[#1E4D3B]">
-                  {page.title}
-                </h3>
-                <p className="text-xs text-[#6B655D] mt-0.5 truncate">
-                  {page.category}
-                </p>
-              </div>
-            </button>
-          ))}
-        </div>
-      </section>
+        </section>
+      </div>
     </main>
   );
 };

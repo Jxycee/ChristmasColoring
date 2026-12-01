@@ -4,7 +4,11 @@ export type ColoringCategory =
   | 'Cute Couples'
   | 'Holiday Baking'
   | 'Christmas'
-  | 'Cozy Winter';
+  | 'Cozy Winter'
+  | 'Weenie Dogs'
+  | 'Cozy Hamsters'
+  | '2000s Fall'
+  | '2000s Halloween';
 
 export type LineStyle = 'bold' | 'fine' | 'standard';
 
@@ -16,6 +20,8 @@ export type BrushType =
   | 'oil'
   | 'watercolor'
   | 'pastel'
+  | 'gelpen'
+  | 'glitter'
   | 'blender'
   | 'fill'
   | 'eraser'

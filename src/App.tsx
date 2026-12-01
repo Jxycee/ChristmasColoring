@@ -10,6 +10,7 @@ import {
 } from './lib/storage';
 import type {
   AppView,
+  ColoringCategory,
   LineStyle,
   SavedProject,
   StockColoringPage,
@@ -36,6 +37,19 @@ function StudioAppShell() {
 
   const [previewPage, setPreviewPage] = useState<StockColoringPage | null>(null);
   const [activeSession, setActiveSession] = useState<StudioSession | null>(null);
+  const [libraryCategory, setLibraryCategory] = useState<ColoringCategory | 'All'>('All');
+
+  const handleNavigate = useCallback((nextView: AppView) => {
+    if (nextView === 'library') {
+      setLibraryCategory('All');
+    }
+    setView(nextView);
+  }, []);
+
+  const handleOpenCategory = useCallback((category: ColoringCategory) => {
+    setLibraryCategory(category);
+    setView('library');
+  }, []);
 
   // Load device IndexedDB projects immediately on mount
   const refreshLocalProjects = useCallback(async () => {
@@ -202,7 +216,7 @@ function StudioAppShell() {
     <div className="min-h-screen bg-[#FAF9F7] text-[#1F1D1B] flex flex-col">
       <TopNav
         activeView={view}
-        onNavigate={setView}
+        onNavigate={handleNavigate}
         user={user}
         authLoading={authLoading}
         onSignIn={() => void handleSignIn()}
@@ -230,7 +244,8 @@ function StudioAppShell() {
             user={user}
             recentProjects={mergedProjects}
             totalSavedCount={mergedProjects.length}
-            onNavigate={setView}
+            onNavigate={handleNavigate}
+            onOpenCategory={handleOpenCategory}
             onOpenProject={handleOpenSavedProject}
             onPreviewStockPage={setPreviewPage}
             onStartBlankCanvas={handleStartBlankCanvas}
@@ -241,6 +256,7 @@ function StudioAppShell() {
 
         {view === 'library' && (
           <LibraryView
+            initialCategory={libraryCategory}
             onPreviewPage={setPreviewPage}
             onQuickColorPage={handleStartStockPage}
           />
@@ -253,7 +269,7 @@ function StudioAppShell() {
             onOpenProject={handleOpenSavedProject}
             onRenameProject={handleRenameProject}
             onDeleteProject={handleDeleteProject}
-            onBrowseLibrary={() => setView('library')}
+            onBrowseLibrary={() => handleNavigate('library')}
             onSignIn={() => void handleSignIn()}
           />
         )}
