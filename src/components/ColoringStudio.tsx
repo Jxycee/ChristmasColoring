@@ -6,8 +6,11 @@ import {
   Brush,
   Check,
   Download,
+  Droplet,
   Droplets,
   Eraser,
+  Flame,
+  Gem,
   Highlighter,
   Maximize2,
   Minimize2,
@@ -23,6 +26,7 @@ import {
   RotateCw,
   Save,
   Sparkles,
+  Sun,
   Trash2,
   Undo2,
   X,
@@ -93,6 +97,27 @@ const CANVAS_H = 1200;
 const CLOUD_AUTOSAVE_DEBOUNCE_MS = 1800;
 const TITLE_AUTOSAVE_DEBOUNCE_MS = 650;
 
+const ButterflyIcon: React.FC<{ className?: string }> = ({ className }) => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.9"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={className}
+    aria-hidden="true"
+  >
+    <path d="M12 6v13" />
+    <path d="M12 8C9.2 3.5 3.5 3.5 3 8.5c-.4 3.4 3.5 5 9 3.2" />
+    <path d="M12 8c2.8-4.5 8.5-4.5 9 .5.4 3.4-3.5 5-9 3.2" />
+    <path d="M12 12c-4.5.6-7.2 3.6-5.2 6.8 1.4 2.2 4.3.7 5.2-2.6" />
+    <path d="M12 12c4.5.6 7.2 3.6 5.2 6.8-1.4 2.2-4.3.7-5.2-2.6" />
+    <path d="M10.5 5.5 9 3.5" />
+    <path d="M13.5 5.5 15 3.5" />
+  </svg>
+);
+
 const BRUSH_ICONS: Record<BrushType, React.FC<{ className?: string }>> = {
   marker: Highlighter,
   pencil: Pencil,
@@ -102,12 +127,26 @@ const BRUSH_ICONS: Record<BrushType, React.FC<{ className?: string }>> = {
   watercolor: Droplets,
   pastel: Palette,
   gelpen: PenLine,
-  glitter: Sparkles,
+  glitter: Gem,
+  sparkles: Sparkles,
+  glow: Sun,
+  fire: Flame,
+  water: Droplet,
+  butterflies: ButterflyIcon,
   blender: Blend,
   fill: PaintBucket,
   eraser: Eraser,
   eyedropper: Pipette,
 };
+
+function isColorVeryDark(hex: string): boolean {
+  const clean = hex.replace('#', '');
+  if (clean.length !== 6) return false;
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  return 0.299 * r + 0.587 * g + 0.114 * b < 55;
+}
 
 function loadHtmlImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -675,24 +714,39 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
   const selectBrushType = (type: BrushType) => {
     const preset = BRUSH_PRESETS.find((b) => b.id === type);
     if (!preset) return;
-    setBrush((prev) => {
-      let nextColor = prev.color;
-      if (type === 'gelpen') {
-        nextColor = '#FFFFFF';
-      } else if (type === 'glitter' && prev.color.toUpperCase() === '#FFFFFF') {
-        nextColor = '#E2B24A';
-      }
-      return {
-        ...prev,
-        type,
-        size: preset.defaultSize,
-        opacity: preset.defaultOpacity,
-        flow: preset.defaultFlow,
-        color: nextColor,
-      };
-    });
-    if (type === 'glitter' && brush.color.toUpperCase() === '#FFFFFF') {
-      setShadeAnchorColor('#E2B24A');
+
+    const currentUpper = brush.color.toUpperCase();
+    let suggestedColor: string | null = null;
+    if (type === 'gelpen') {
+      suggestedColor = '#FFFFFF';
+    } else if (type === 'glitter' && (currentUpper === '#FFFFFF' || isColorVeryDark(currentUpper))) {
+      suggestedColor = '#F2C94C';
+    } else if (type === 'sparkles' && isColorVeryDark(currentUpper)) {
+      suggestedColor = '#FFE27A';
+    } else if (type === 'glow' && isColorVeryDark(currentUpper)) {
+      suggestedColor = '#FFD166';
+    } else if (type === 'fire' && brush.type !== 'fire') {
+      suggestedColor = '#FF7B29';
+    } else if (type === 'water' && brush.type !== 'water') {
+      suggestedColor = '#7DD3FC';
+    } else if (
+      type === 'butterflies' &&
+      (currentUpper === '#FFFFFF' || isColorVeryDark(currentUpper))
+    ) {
+      suggestedColor = '#F48FB1';
+    }
+
+    setBrush((prev) => ({
+      ...prev,
+      type,
+      size: preset.defaultSize,
+      opacity: preset.defaultOpacity,
+      flow: preset.defaultFlow,
+      color: suggestedColor ?? prev.color,
+    }));
+
+    if (suggestedColor && suggestedColor !== '#FFFFFF') {
+      setShadeAnchorColor(suggestedColor);
     }
   };
 
@@ -1246,28 +1300,53 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
         {!focusMode && (
         <aside
           aria-label="Brushes and Tools"
-          className="w-[74px] sm:w-[88px] bg-[#FAF9F7] border-r border-[#DFDBD2] py-3 px-2 flex flex-col items-center gap-1.5 overflow-y-auto studio-scroll shrink-0 z-10"
+          className="w-[76px] sm:w-[90px] bg-[#FAF9F7] border-r border-[#DFDBD2] py-2.5 px-2 flex flex-col items-center gap-1 overflow-y-auto studio-scroll shrink-0 z-10"
         >
-          {BRUSH_PRESETS.map((preset) => {
-            const Icon = BRUSH_ICONS[preset.id];
-            const active = brush.type === preset.id;
+          {(['draw', 'fx', 'tool'] as const).map((groupKey, groupIdx) => {
+            const groupPresets = BRUSH_PRESETS.filter((p) => p.group === groupKey);
+            const groupLabel =
+              groupKey === 'draw' ? 'Draw' : groupKey === 'fx' ? 'Light FX' : 'Tools';
             return (
-              <button
-                key={preset.id}
-                type="button"
-                onClick={() => selectBrushType(preset.id)}
-                title={`${preset.label} — ${preset.description}`}
-                className={`w-full min-h-[54px] rounded-xl px-1 py-1.5 flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${
-                  active
-                    ? 'bg-[#1E4D3B] text-white shadow-sm'
-                    : 'text-[#5C574F] hover:bg-[#EFECE6] hover:text-[#1F1D1B]'
+              <div
+                key={groupKey}
+                className={`w-full flex flex-col items-center gap-1 ${
+                  groupIdx > 0 ? 'pt-2 mt-1 border-t border-[#E6E2DA]' : ''
                 }`}
               >
-                <Icon className="w-4 h-4" />
-                <span className="text-[10px] font-medium leading-none tracking-tight">
-                  {preset.shortLabel}
+                <span
+                  className={`text-[9px] font-semibold uppercase tracking-[0.1em] leading-none mb-0.5 ${
+                    groupKey === 'fx' ? 'text-[#9C6E24]' : 'text-[#8A8378]'
+                  }`}
+                >
+                  {groupLabel}
                 </span>
-              </button>
+                {groupPresets.map((preset) => {
+                  const Icon = BRUSH_ICONS[preset.id];
+                  const active = brush.type === preset.id;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => selectBrushType(preset.id)}
+                      title={`${preset.label} — ${preset.description}`}
+                      className={`w-full min-h-[48px] rounded-xl px-1 py-1.5 flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${
+                        active
+                          ? preset.isLightFx
+                            ? 'bg-[#8F5B14] text-white shadow-sm'
+                            : 'bg-[#1E4D3B] text-white shadow-sm'
+                          : preset.isLightFx
+                          ? 'text-[#6A4A1C] hover:bg-[#F5EBD6]/75 hover:text-[#4D330C]'
+                          : 'text-[#5C574F] hover:bg-[#EFECE6] hover:text-[#1F1D1B]'
+                      }`}
+                    >
+                      <Icon className="w-4 h-4" />
+                      <span className="text-[10px] font-medium leading-none tracking-tight">
+                        {preset.shortLabel}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
             );
           })}
 
@@ -1347,7 +1426,11 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
           <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 bg-[#FAF9F7]/95 backdrop-blur-md border border-[#DFDBD2] rounded-2xl shadow-lg px-4 py-2.5 flex items-center gap-4 sm:gap-5 max-w-[95%] overflow-x-auto studio-scroll">
             <div className="flex items-center gap-2 shrink-0">
               <span
-                className="w-6 h-6 rounded-full border border-black/15 shrink-0"
+                className={`w-6 h-6 rounded-full border shrink-0 ${
+                  activePreset.isLightFx
+                    ? 'border-[#C8943A] ring-2 ring-[#F2D399]/70'
+                    : 'border-black/15'
+                }`}
                 style={{
                   backgroundColor:
                     brush.type === 'blender'
@@ -1366,6 +1449,8 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
                     ? `Pressure ${Math.round(livePressure * 100)}%`
                     : activePreset.isBlender
                     ? 'Drag slowly across colors'
+                    : activePreset.isLightFx
+                    ? 'Light FX · Highlights over color'
                     : brush.pressureSensitivity
                     ? 'Pressure reactive'
                     : 'Fixed stroke'}

@@ -1,4 +1,5 @@
 import type { BrushSettings } from '../types';
+import { isLightFxBrush, renderLightFxSegment } from './fxBrushes';
 
 export interface StrokePoint {
   x: number;
@@ -23,6 +24,11 @@ export interface BrushEngineState {
   oilG: number;
   oilB: number;
   oilInitialized: boolean;
+  /** Accurate stroke-distance accumulator for Light FX stamps (glitter, sparkles, fire, water, butterflies) */
+  fxDistCarry: number;
+  fxStampIndex: number;
+  fxHasStamped: boolean;
+  fxSeed: number;
 }
 
 export function createBrushEngineState(): BrushEngineState {
@@ -38,12 +44,20 @@ export function createBrushEngineState(): BrushEngineState {
     oilG: 0,
     oilB: 0,
     oilInitialized: false,
+    fxDistCarry: 0,
+    fxStampIndex: 0,
+    fxHasStamped: false,
+    fxSeed: Math.random() * 10000,
   };
 }
 
 export function resetBrushStrokeState(state: BrushEngineState): void {
   state.blendInitialized = false;
   state.oilInitialized = false;
+  state.fxDistCarry = 0;
+  state.fxStampIndex = 0;
+  state.fxHasStamped = false;
+  state.fxSeed = Math.random() * 10000;
 }
 
 export function hexToRgb(hex: string): { r: number; g: number; b: number } {
@@ -116,6 +130,20 @@ export function renderBrushSegment(
     return;
   }
 
+  // Luminous Light FX brushes (Diamond Glitter, Sparkles, Glow, Fire, Water, Butterflies)
+  if (isLightFxBrush(settings.type)) {
+    renderLightFxSegment(
+      ctx,
+      from,
+      to,
+      settings,
+      hexToRgb(settings.color),
+      resolvePressure,
+      state
+    );
+    return;
+  }
+
   // Spacing tuned per brush medium for smooth 120Hz Apple Pencil rendering
   const spacingRatio =
     settings.type === 'pen' || settings.type === 'gelpen'
@@ -124,8 +152,6 @@ export function renderBrushSegment(
       ? 0.16
       : settings.type === 'oil'
       ? 0.2
-      : settings.type === 'glitter'
-      ? 0.34
       : settings.type === 'watercolor'
       ? 0.26
       : settings.type === 'pastel'
@@ -325,76 +351,15 @@ export function renderBrushSegment(
         // Creamy, high-opacity highlight gel pen (sits brightly on top of markers/oils for glossy shine marks)
         ctx.globalCompositeOperation = 'source-over';
         const gelR = Math.max(0.9, baseRadius * (0.38 + pressure * 0.68));
-        const gelAlpha = Math.min(1, settings.opacity * (0.88 + pressure * 0.12));
-        // Subtle crisp anti-aliased edge + dense opaque core
-        const grad = ctx.createRadialGradient(x, y, gelR * 0.62, x, y, gelR * 1.05);
+        const gelAlpha = Math.min(1, settings.opacity * (0.9 + pressure * 0.1));
+        const grad = ctx.createRadialGradient(x, y, gelR * 0.65, x, y, gelR * 1.05);
         grad.addColorStop(0, `rgba(${rgb.r},${rgb.g},${rgb.b},${gelAlpha})`);
-        grad.addColorStop(0.82, `rgba(${rgb.r},${rgb.g},${rgb.b},${gelAlpha * 0.94})`);
+        grad.addColorStop(0.84, `rgba(${rgb.r},${rgb.g},${rgb.b},${gelAlpha * 0.96})`);
         grad.addColorStop(1, `rgba(${rgb.r},${rgb.g},${rgb.b},0)`);
         ctx.fillStyle = grad;
         ctx.beginPath();
         ctx.arc(x, y, gelR * 1.05, 0, Math.PI * 2);
         ctx.fill();
-        break;
-      }
-
-      case 'glitter': {
-        // Metallic shimmer & sparkling glitter flecks (soft metallic sheen + multi-tone flecks + micro star glints)
-        ctx.globalCompositeOperation = 'source-over';
-        const sheenAlpha = Math.min(0.22, alphaBase * 0.18 * (0.5 + pressure * 0.5));
-        const sheen = ctx.createRadialGradient(x, y, 0, x, y, radius * 1.1);
-        sheen.addColorStop(0, `rgba(${rgb.r},${rgb.g},${rgb.b},${sheenAlpha})`);
-        sheen.addColorStop(1, `rgba(${rgb.r},${rgb.g},${rgb.b},0)`);
-        ctx.fillStyle = sheen;
-        ctx.beginPath();
-        ctx.arc(x, y, radius * 1.1, 0, Math.PI * 2);
-        ctx.fill();
-
-        const sparkleCount = Math.max(6, Math.round(radius * 0.95));
-        const lightR = Math.min(255, Math.round(rgb.r + (255 - rgb.r) * 0.62));
-        const lightG = Math.min(255, Math.round(rgb.g + (255 - rgb.g) * 0.62));
-        const lightB = Math.min(255, Math.round(rgb.b + (255 - rgb.b) * 0.62));
-        const deepR = Math.round(rgb.r * 0.68);
-        const deepG = Math.round(rgb.g * 0.68);
-        const deepB = Math.round(rgb.b * 0.68);
-
-        for (let s = 0; s < sparkleCount; s++) {
-          const h1 = paperGrain(x * 0.73 + s * 6.1, y * 0.89 - s * 3.7);
-          const h2 = paperGrain(y * 0.67 + s * 4.3, x * 1.13 + s * 2.9);
-          const h3 = paperGrain(x + y + s * 9.7, s * 5.3 + 1.1);
-          const ang = h1 * Math.PI * 2;
-          const rDist = Math.sqrt(h2) * radius * 1.15;
-          const sx = x + Math.cos(ang) * rDist;
-          const sy = y + Math.sin(ang) * rDist;
-          const speckSize = 0.9 + h3 * Math.min(2.6, Math.max(1.2, radius * 0.14));
-
-          if (h3 > 0.87) {
-            // Crisp specular 4-point star glint
-            ctx.fillStyle = `rgba(255,253,245,${Math.min(1, settings.opacity * 0.96)})`;
-            const arm = speckSize * 2.1;
-            const thin = Math.max(0.7, speckSize * 0.36);
-            ctx.fillRect(sx - arm, sy - thin / 2, arm * 2, thin);
-            ctx.fillRect(sx - thin / 2, sy - arm, thin, arm * 2);
-          } else if (h3 > 0.56) {
-            // Bright metallic catchlight fleck
-            ctx.fillStyle = `rgba(${lightR},${lightG},${lightB},${Math.min(0.95, settings.opacity * 0.88)})`;
-            ctx.beginPath();
-            ctx.arc(sx, sy, speckSize * 0.75, 0, Math.PI * 2);
-            ctx.fill();
-          } else if (h3 > 0.26) {
-            // Saturated pigment foil fleck
-            ctx.fillStyle = `rgba(${rgb.r},${rgb.g},${rgb.b},${Math.min(0.9, settings.opacity * 0.82)})`;
-            ctx.beginPath();
-            ctx.arc(sx, sy, speckSize * 0.82, 0, Math.PI * 2);
-            ctx.fill();
-          } else {
-            // Deep metallic facet for foil depth
-            ctx.fillStyle = `rgba(${deepR},${deepG},${deepB},${Math.min(0.72, settings.opacity * 0.65)})`;
-            ctx.beginPath();
-            ctx.arc(sx, sy, speckSize * 0.65, 0, Math.PI * 2);
-            ctx.fill();
-          }
-        }
         break;
       }
 

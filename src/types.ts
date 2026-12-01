@@ -22,13 +22,21 @@ export type BrushType =
   | 'pastel'
   | 'gelpen'
   | 'glitter'
+  | 'sparkles'
+  | 'glow'
+  | 'fire'
+  | 'water'
+  | 'butterflies'
   | 'blender'
   | 'fill'
   | 'eraser'
   | 'eyedropper';
 
+export type BrushGroup = 'draw' | 'fx' | 'tool';
+
 export interface BrushPreset {
   id: BrushType;
+  group: BrushGroup;
   label: string;
   shortLabel: string;
   description: string;
@@ -39,6 +47,7 @@ export interface BrushPreset {
   defaultFlow: number;
   supportsColor: boolean;
   isBlender?: boolean;
+  isLightFx?: boolean;
 }
 
 export interface BrushSettings {
