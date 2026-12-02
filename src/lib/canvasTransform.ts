@@ -59,6 +59,9 @@ export function normalizeAngleDeg(deg: number): number {
   return a;
 }
 
+export const MIN_STUDIO_ZOOM = 0.65;
+export const MAX_STUDIO_ZOOM = 12.0;
+
 /**
  * Applies gentle magnetic snapping near cardinal angles (0, ±90, ±180) for effortless straight pages.
  */
@@ -72,3 +75,116 @@ export function snapAngleNearCardinals(deg: number, thresholdDeg = 3.5): number 
   }
   return Math.round(norm * 10) / 10;
 }
+
+/**
+ * Computes the updated (panX, panY) when zooming from `startZoom` to `nextZoom`
+ * (and optionally rotating from `startRotDeg` to `nextRotDeg`) around a focal screen point
+ * relative to the viewport center, plus any midpoint translation (deltaMidX, deltaMidY).
+ * Keeps the exact pixel beneath the user's fingers or cursor anchored even at 1200% zoom.
+ */
+export function computeFocalZoomPan(params: {
+  startZoom: number;
+  nextZoom: number;
+  startPanX: number;
+  startPanY: number;
+  startRotDeg: number;
+  nextRotDeg: number;
+  /** Focal point offset relative to viewport center at gesture start */
+  focalRelX: number;
+  focalRelY: number;
+  /** Midpoint drag delta since gesture start */
+  deltaMidX?: number;
+  deltaMidY?: number;
+}): { x: number; y: number } {
+  const scaleRatio = params.nextZoom / Math.max(0.01, params.startZoom);
+  const dRad = ((params.nextRotDeg - params.startRotDeg) * Math.PI) / 180;
+  const cos = Math.cos(dRad);
+  const sin = Math.sin(dRad);
+
+  // Vector from start canvas center to start focal point
+  const vx = params.focalRelX - params.startPanX;
+  const vy = params.focalRelY - params.startPanY;
+
+  // After scaling and rotating around canvas center, that same paper point sits at:
+  const svx = (vx * cos - vy * sin) * scaleRatio;
+  const svy = (vx * sin + vy * cos) * scaleRatio;
+
+  const targetFocalX = params.focalRelX + (params.deltaMidX ?? 0);
+  const targetFocalY = params.focalRelY + (params.deltaMidY ?? 0);
+
+  return {
+    x: targetFocalX - svx,
+    y: targetFocalY - svy,
+  };
+}
+
+/**
+ * Computes the normalized [0..1] paper center and viewport window extents shown on the Mini Navigator.
+ */
+export function computeMinimapViewport(params: {
+  viewportW: number;
+  viewportH: number;
+  paperBaseW: number;
+  paperBaseH: number;
+  zoom: number;
+  panX: number;
+  panY: number;
+  rotationDeg: number;
+}): {
+  centerU: number;
+  centerV: number;
+  boxWFrac: number;
+  boxHFrac: number;
+  rotDeg: number;
+} {
+  const baseW = Math.max(1, params.paperBaseW);
+  const baseH = Math.max(1, params.paperBaseH);
+  const z = Math.max(0.1, params.zoom);
+
+  // Viewport center in screen space relative to transformed canvas center is (-panX, -panY)
+  const rad = (-params.rotationDeg * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  const rx = -params.panX * cos - -params.panY * sin;
+  const ry = -params.panX * sin + -params.panY * cos;
+
+  const centerU = 0.5 + rx / (baseW * z);
+  const centerV = 0.5 + ry / (baseH * z);
+
+  return {
+    centerU,
+    centerV,
+    boxWFrac: params.viewportW / (baseW * z),
+    boxHFrac: params.viewportH / (baseH * z),
+    rotDeg: -params.rotationDeg,
+  };
+}
+
+/**
+ * Maps a normalized (u, v) click/drag point on the Mini Corner Navigator back to canvas (panX, panY)
+ * so dragging the minimap glides smoothly straight to that spot on the page.
+ */
+export function mapMinimapPointToPan(params: {
+  u: number;
+  v: number;
+  paperBaseW: number;
+  paperBaseH: number;
+  zoom: number;
+  rotationDeg: number;
+}): { x: number; y: number } {
+  const rx = (params.u - 0.5) * params.paperBaseW * params.zoom;
+  const ry = (params.v - 0.5) * params.paperBaseH * params.zoom;
+
+  const rad = (params.rotationDeg * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+
+  const sx = rx * cos - ry * sin;
+  const sy = rx * sin + ry * cos;
+
+  return {
+    x: -sx,
+    y: -sy,
+  };
+}
+

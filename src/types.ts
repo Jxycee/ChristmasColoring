@@ -12,6 +12,43 @@ export type ColoringCategory =
 
 export type LineStyle = 'bold' | 'fine' | 'standard';
 
+export type BrushCategory =
+  | 'classic'
+  | 'metals'
+  | 'nature'
+  | 'cozy'
+  | 'whimsy'
+  | 'fx'
+  | 'tool';
+
+export type AnimatedFxBrushType =
+  | 'glitter'
+  | 'sparkles'
+  | 'glow'
+  | 'fire'
+  | 'water'
+  | 'butterflies';
+
+export type SpecialtyBrushType =
+  | 'chrome'
+  | 'goldleaf'
+  | 'brushedmetal'
+  | 'foil'
+  | 'rust'
+  | 'grass'
+  | 'snow'
+  | 'fur'
+  | 'clouds'
+  | 'foliage'
+  | 'knit'
+  | 'woodgrain'
+  | 'lace'
+  | 'plaid'
+  | 'hearts'
+  | 'petals'
+  | 'bokeh'
+  | 'ribbon';
+
 export type BrushType =
   | 'marker'
   | 'pencil'
@@ -20,23 +57,17 @@ export type BrushType =
   | 'oil'
   | 'watercolor'
   | 'pastel'
+  | SpecialtyBrushType
   | 'gelpen'
-  | 'glitter'
-  | 'sparkles'
-  | 'glow'
-  | 'fire'
-  | 'water'
-  | 'butterflies'
+  | AnimatedFxBrushType
   | 'blender'
   | 'fill'
   | 'eraser'
   | 'eyedropper';
 
-export type BrushGroup = 'draw' | 'fx' | 'tool';
-
 export interface BrushPreset {
   id: BrushType;
-  group: BrushGroup;
+  category: BrushCategory;
   label: string;
   shortLabel: string;
   description: string;
@@ -46,8 +77,14 @@ export interface BrushPreset {
   defaultOpacity: number;
   defaultFlow: number;
   supportsColor: boolean;
+  /** Optional suggested color when switching to this brush from an incompatible shade */
+  suggestedColor?: string;
+  /** Always apply suggestedColor when switching into this brush (e.g. Gel Pen, Fire, Water, Rust, Chrome) */
+  forceSuggestedOnSelect?: boolean;
   isBlender?: boolean;
   isLightFx?: boolean;
+  isAnimatedFx?: boolean;
+  keywords?: string[];
 }
 
 export interface BrushSettings {
@@ -58,6 +95,27 @@ export interface BrushSettings {
   blendStrength: number;
   color: string;
   pressureSensitivity: boolean;
+}
+
+export interface FxStrokeNode {
+  x: number;
+  y: number;
+  /** Pressure in [0.1, 1.0] */
+  p: number;
+  /** Stroke tangent angle in radians */
+  a: number;
+  /** Deterministic per-node seed */
+  s: number;
+}
+
+export interface FxStroke {
+  id: string;
+  type: AnimatedFxBrushType;
+  color: string;
+  size: number;
+  opacity: number;
+  seed: number;
+  nodes: FxStrokeNode[];
 }
 
 export interface ColorPalette {
@@ -89,6 +147,8 @@ export interface SavedProject {
   thumbnailDataUrl: string;
   paintLayerDataUrl: string;
   customLineArtDataUrl: string;
+  /** Optional compact JSON of animated Light FX strokes */
+  fxLayerJson?: string;
   createdAtMs: number;
   updatedAtMs: number;
   syncedToCloud: boolean;
@@ -103,4 +163,5 @@ export interface StudioSession {
   lineStyle: LineStyle;
   customLineArtDataUrl: string;
   initialPaintLayerDataUrl?: string;
+  initialFxLayerJson?: string;
 }

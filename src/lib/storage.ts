@@ -23,6 +23,7 @@ const MAX_STOCK_ID_LEN = 80;
 const MAX_THUMBNAIL_LEN = 160000;
 const MAX_PAINT_LAYER_LEN = 450000;
 const MAX_CUSTOM_LINE_ART_LEN = 260000;
+const MAX_FX_LAYER_LEN = 180000;
 const ID_REGEX = /^[a-zA-Z0-9_-]{1,128}$/;
 
 // Local IndexedDB store for instant offline iPad support, full-res artwork caching & undo/redo history
@@ -37,6 +38,9 @@ export interface PersistedProjectHistory {
   projectId: string;
   undoSnapshots: string[];
   redoSnapshots: string[];
+  /** Optional parallel FX JSON snapshots synchronized 1:1 with undoSnapshots/redoSnapshots */
+  undoFxSnapshots?: string[];
+  redoFxSnapshots?: string[];
   updatedAtMs: number;
 }
 
@@ -113,7 +117,9 @@ export async function deleteLocalProject(projectId: string): Promise<void> {
 export async function saveLocalProjectHistory(
   projectId: string,
   undoSnapshots: string[],
-  redoSnapshots: string[]
+  redoSnapshots: string[],
+  undoFxSnapshots: string[] = [],
+  redoFxSnapshots: string[] = []
 ): Promise<void> {
   if (!projectId) return;
   try {
@@ -122,6 +128,8 @@ export async function saveLocalProjectHistory(
       projectId,
       undoSnapshots: undoSnapshots.filter(Boolean).slice(-MAX_LOCAL_UNDO_SNAPSHOTS),
       redoSnapshots: redoSnapshots.filter(Boolean).slice(0, MAX_LOCAL_REDO_SNAPSHOTS),
+      undoFxSnapshots: undoFxSnapshots.slice(-MAX_LOCAL_UNDO_SNAPSHOTS),
+      redoFxSnapshots: redoFxSnapshots.slice(0, MAX_LOCAL_REDO_SNAPSHOTS),
       updatedAtMs: Date.now(),
     };
     await new Promise<void>((resolve, reject) => {
@@ -157,6 +165,12 @@ export async function loadLocalProjectHistory(
             : [],
           redoSnapshots: Array.isArray(rec.redoSnapshots)
             ? rec.redoSnapshots.slice(0, MAX_LOCAL_REDO_SNAPSHOTS)
+            : [],
+          undoFxSnapshots: Array.isArray(rec.undoFxSnapshots)
+            ? rec.undoFxSnapshots.slice(-MAX_LOCAL_UNDO_SNAPSHOTS)
+            : [],
+          redoFxSnapshots: Array.isArray(rec.redoFxSnapshots)
+            ? rec.redoFxSnapshots.slice(0, MAX_LOCAL_REDO_SNAPSHOTS)
             : [],
           updatedAtMs: typeof rec.updatedAtMs === 'number' ? rec.updatedAtMs : Date.now(),
         });
@@ -305,6 +319,7 @@ export function subscribeUserCloudProjects(
           thumbnailDataUrl: String(d.thumbnailDataUrl || ''),
           paintLayerDataUrl: String(d.paintLayerDataUrl || ''),
           customLineArtDataUrl: String(d.customLineArtDataUrl || ''),
+          fxLayerJson: typeof d.fxLayerJson === 'string' ? d.fxLayerJson : '',
           createdAtMs: createdMs,
           updatedAtMs: updatedMs,
           syncedToCloud: true,
@@ -329,6 +344,7 @@ export interface SaveProjectInput {
   thumbnailDataUrl: string;
   paintLayerDataUrl: string;
   customLineArtDataUrl: string;
+  fxLayerJson?: string;
 }
 
 export interface SaveProjectOptions {
@@ -351,6 +367,11 @@ export async function saveProjectHybrid(
   const now = Date.now();
   const canSyncCloud = Boolean(syncCloud && user && user.emailVerified);
 
+  const fxLayerSafe =
+    typeof input.fxLayerJson === 'string' && input.fxLayerJson.length <= MAX_FX_LAYER_LEN
+      ? input.fxLayerJson
+      : '';
+
   // Save full-fidelity version to local IndexedDB immediately
   const localProject: SavedProject = {
     id,
@@ -363,6 +384,7 @@ export async function saveProjectHybrid(
     thumbnailDataUrl: input.thumbnailDataUrl,
     paintLayerDataUrl: input.paintLayerDataUrl,
     customLineArtDataUrl: input.customLineArtDataUrl,
+    fxLayerJson: input.fxLayerJson || '',
     createdAtMs: createdAtMs ?? now,
     updatedAtMs: now,
     syncedToCloud: false,
@@ -402,6 +424,7 @@ export async function saveProjectHybrid(
           thumbnailDataUrl: thumbSafe,
           paintLayerDataUrl: paintSafe,
           customLineArtDataUrl: customLineSafe,
+          fxLayerJson: fxLayerSafe,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
@@ -412,6 +435,7 @@ export async function saveProjectHybrid(
           lineStyle: input.lineStyle,
           thumbnailDataUrl: thumbSafe,
           paintLayerDataUrl: paintSafe,
+          fxLayerJson: fxLayerSafe,
           updatedAt: serverTimestamp(),
         });
       }

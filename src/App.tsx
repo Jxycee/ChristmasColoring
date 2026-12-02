@@ -179,6 +179,7 @@ function StudioAppShell() {
       lineStyle: project.lineStyle,
       customLineArtDataUrl: project.customLineArtDataUrl,
       initialPaintLayerDataUrl: project.paintLayerDataUrl,
+      initialFxLayerJson: project.fxLayerJson,
     });
     setView('studio');
   };

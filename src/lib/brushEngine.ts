@@ -1,5 +1,6 @@
 import type { BrushSettings } from '../types';
 import { isLightFxBrush, renderLightFxSegment } from './fxBrushes';
+import { isSpecialtyBrush, renderSpecialtyBrushSegment } from './specialtyBrushes';
 
 export interface StrokePoint {
   x: number;
@@ -24,7 +25,7 @@ export interface BrushEngineState {
   oilG: number;
   oilB: number;
   oilInitialized: boolean;
-  /** Accurate stroke-distance accumulator for Light FX stamps (glitter, sparkles, fire, water, butterflies) */
+  /** Accurate stroke-distance accumulator for Specialty & Light FX stamps */
   fxDistCarry: number;
   fxStampIndex: number;
   fxHasStamped: boolean;
@@ -130,7 +131,21 @@ export function renderBrushSegment(
     return;
   }
 
-  // Luminous Light FX brushes (Diamond Glitter, Sparkles, Glow, Fire, Water, Butterflies)
+  // Specialty material, nature, cozy texture & whimsical accent brushes (18 brushes)
+  if (isSpecialtyBrush(settings.type)) {
+    renderSpecialtyBrushSegment(
+      ctx,
+      from,
+      to,
+      settings,
+      hexToRgb(settings.color),
+      resolvePressure,
+      state
+    );
+    return;
+  }
+
+  // Static Light FX fallback (used for brush preview rendering or static baking)
   if (isLightFxBrush(settings.type)) {
     renderLightFxSegment(
       ctx,
@@ -635,14 +650,21 @@ export function floodFillRegion(
   }
 
   const visited = new Uint8Array(w * h);
+  const startIsTranslucentWash = targetA < 175;
   const matches = (idx: number): boolean => {
     if (visited[idx]) return false;
     const o = idx * 4;
     if (l[o + 3] > 115) return false; // Stop cleanly at black ink outline
+    const pa = p[o + 3];
+    // When filling blank paper or over a light translucent watercolor/pastel wash,
+    // glide smoothly across wash mottling right up to ink outlines & solid opaque shapes.
+    if (startIsTranslucentWash && pa < 185) {
+      return true;
+    }
     const dr = Math.abs(p[o] - targetR);
     const dg = Math.abs(p[o + 1] - targetG);
     const db = Math.abs(p[o + 2] - targetB);
-    const da = Math.abs(p[o + 3] - targetA);
+    const da = Math.abs(pa - targetA);
     return dr <= tolerance && dg <= tolerance && db <= tolerance && da <= tolerance + 20;
   };
 

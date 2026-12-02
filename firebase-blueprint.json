@@ -93,6 +93,11 @@
           "maxLength": 260000,
           "description": "Line art data URL for custom uploaded images (empty string for stock/blank)."
         },
+        "fxLayerJson": {
+          "type": "string",
+          "maxLength": 180000,
+          "description": "Optional compact JSON array of animated Light FX vector strokes."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
