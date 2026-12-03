@@ -178,24 +178,30 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
 
   return (
     <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 pb-[max(2.5rem,env(safe-area-inset-bottom))]">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 border-b border-[#E6E2DA] mb-6">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 border-b border-[#E6E2DA] dark:border-[#2C2926] mb-6">
         <div>
-          <h1 className="font-display text-3xl sm:text-4xl font-semibold text-[#1F1D1B] tracking-tight">
+          <h1 className="font-display text-3xl sm:text-4xl font-semibold text-[#1F1D1B] dark:text-[#F3F0EA] tracking-tight">
             Saved Projects Gallery
           </h1>
-          <p className="text-sm text-[#5C574F] mt-1.5 tabular-nums">
+          <p className="text-sm text-[#5C574F] dark:text-[#A39C92] mt-1.5 tabular-nums">
             {projects.length} saved {projects.length === 1 ? 'project' : 'projects'} · Reopen any
             artwork to keep coloring or export a 2400×3200 high-resolution print file
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-          <div className="inline-flex rounded-xl border border-[#DFDBD2] bg-white p-0.5 shrink-0" role="group" aria-label="Sort gallery">
+          <div
+            className="inline-flex rounded-xl border border-[#DFDBD2] dark:border-[#34302C] bg-white dark:bg-[#1E1D1B] p-0.5 shrink-0"
+            role="group"
+            aria-label="Sort gallery"
+          >
             <button
               type="button"
               onClick={() => setSortMode('book')}
               className={`min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                sortMode === 'book' ? 'bg-[#1E4D3B] text-white' : 'text-[#5C574F] hover:text-[#1F1D1B]'
+                sortMode === 'book'
+                  ? 'bg-[#1E4D3B] text-white'
+                  : 'text-[#5C574F] dark:text-[#A8A196] hover:text-[#1F1D1B] dark:hover:text-[#F3F0EA]'
               }`}
             >
               Book Order
@@ -204,21 +210,23 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
               type="button"
               onClick={() => setSortMode('recent')}
               className={`min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                sortMode === 'recent' ? 'bg-[#1E4D3B] text-white' : 'text-[#5C574F] hover:text-[#1F1D1B]'
+                sortMode === 'recent'
+                  ? 'bg-[#1E4D3B] text-white'
+                  : 'text-[#5C574F] dark:text-[#A8A196] hover:text-[#1F1D1B] dark:hover:text-[#F3F0EA]'
               }`}
             >
               Recent
             </button>
           </div>
           <div className="relative flex-1 sm:w-64">
-            <Search className="w-4 h-4 text-[#7A746B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-4 h-4 text-[#7A746B] dark:text-[#8E877D] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search saved artworks…"
               aria-label="Search saved artworks"
-              className="w-full min-h-[44px] pl-10 pr-4 py-2 rounded-xl border border-[#DFDBD2] bg-white text-sm text-[#1F1D1B] placeholder:text-[#8E877D] focus:outline-none focus:ring-2 focus:ring-[#1E4D3B]/30 focus:border-[#1E4D3B]"
+              className="w-full min-h-[44px] pl-10 pr-4 py-2 rounded-xl border border-[#DFDBD2] dark:border-[#34302C] bg-white dark:bg-[#1E1D1B] text-sm text-[#1F1D1B] dark:text-[#F3F0EA] placeholder:text-[#8E877D] dark:placeholder:text-[#7A746B] focus:outline-none focus:ring-2 focus:ring-[#1E4D3B]/30 dark:focus:ring-[#74C6A3]/30 focus:border-[#1E4D3B] dark:focus:border-[#74C6A3]"
             />
           </div>
           <div className="relative shrink-0">
@@ -228,9 +236,9 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
               aria-expanded={showVaultMenu}
               aria-haspopup="menu"
               title="Vault Backup & Restore"
-              className="min-h-[44px] min-w-[44px] px-3 py-2 rounded-xl border border-[#DFDBD2] bg-white text-xs font-semibold text-[#1F1D1B] hover:bg-[#F3F0EA] transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              className="min-h-[44px] min-w-[44px] px-3 py-2 rounded-xl border border-[#DFDBD2] dark:border-[#34302C] bg-white dark:bg-[#1E1D1B] text-xs font-semibold text-[#1F1D1B] dark:text-[#F3F0EA] hover:bg-[#F3F0EA] dark:hover:bg-[#2A2825] transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer"
             >
-              <HardDrive className="w-4 h-4 text-[#1E4D3B]" />
+              <HardDrive className="w-4 h-4 text-[#1E4D3B] dark:text-[#74C6A3]" />
               <span className="hidden sm:inline">Vault</span>
             </button>
             {showVaultMenu && (
@@ -242,7 +250,7 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
                 />
                 <div
                   role="menu"
-                  className="absolute right-0 mt-2 w-56 rounded-2xl border border-[#DFDBD2] bg-[#FAF9F7]/98 backdrop-blur-xl shadow-xl p-1.5 z-30 space-y-1"
+                  className="absolute right-0 mt-2 w-56 rounded-2xl border border-[#DFDBD2] dark:border-[#34302C] bg-[#FAF9F7]/98 dark:bg-[#1E1D1B]/98 backdrop-blur-xl shadow-xl dark:shadow-[0_14px_36px_rgba(0,0,0,0.6)] p-1.5 z-30 space-y-1"
                 >
                 <button
                   type="button"
@@ -259,16 +267,16 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
                     window.setTimeout(() => URL.revokeObjectURL(url), 4000);
                     setVaultNotice('Vault backup downloaded safely.');
                   }}
-                  className="w-full min-h-[44px] px-3 py-2 rounded-xl text-left text-xs font-semibold text-[#1F1D1B] hover:bg-[#EFECE5] inline-flex items-center gap-2 cursor-pointer"
+                  className="w-full min-h-[44px] px-3 py-2 rounded-xl text-left text-xs font-semibold text-[#1F1D1B] dark:text-[#F3F0EA] hover:bg-[#EFECE5] dark:hover:bg-[#2B2926] inline-flex items-center gap-2 cursor-pointer"
                 >
-                  <Download className="w-4 h-4 text-[#1E4D3B]" />
+                  <Download className="w-4 h-4 text-[#1E4D3B] dark:text-[#74C6A3]" />
                   <span>Backup Vault (.json)</span>
                 </button>
                 <label
                   role="menuitem"
-                  className="w-full min-h-[44px] px-3 py-2 rounded-xl text-left text-xs font-semibold text-[#1F1D1B] hover:bg-[#EFECE5] inline-flex items-center gap-2 cursor-pointer"
+                  className="w-full min-h-[44px] px-3 py-2 rounded-xl text-left text-xs font-semibold text-[#1F1D1B] dark:text-[#F3F0EA] hover:bg-[#EFECE5] dark:hover:bg-[#2B2926] inline-flex items-center gap-2 cursor-pointer"
                 >
-                  <HardDrive className="w-4 h-4 text-[#C89132]" />
+                  <HardDrive className="w-4 h-4 text-[#C89132] dark:text-[#F0C16B]" />
                   <span>Restore from Backup…</span>
                   <input
                     type="file"
@@ -297,7 +305,7 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
         </div>
       </div>
       {pendingRestore && (
-        <div className="mb-4 rounded-xl border border-[#C89132]/40 bg-[#FAF3E6] px-4 py-3 text-xs text-[#5B3D24] flex flex-wrap items-center justify-between gap-3">
+        <div className="mb-4 rounded-xl border border-[#C89132]/40 bg-[#FAF3E6] dark:bg-[#2E2416] px-4 py-3 text-xs text-[#5B3D24] dark:text-[#F3D8A8] flex flex-wrap items-center justify-between gap-3">
           <span>
             Ready to merge <strong>{pendingRestore.count}</strong> saved{' '}
             {pendingRestore.count === 1 ? 'artwork' : 'artworks'} from your backup into this device? Existing newer drawings will never be overwritten.
@@ -306,7 +314,7 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
             <button
               type="button"
               onClick={() => setPendingRestore(null)}
-              className="min-h-[40px] px-3 py-1.5 rounded-lg border border-[#DFDBD2] bg-white font-semibold text-[#1F1D1B] cursor-pointer"
+              className="min-h-[40px] px-3 py-1.5 rounded-lg border border-[#DFDBD2] dark:border-[#4A3C28] bg-white dark:bg-[#242220] font-semibold text-[#1F1D1B] dark:text-[#F3F0EA] cursor-pointer"
             >
               Cancel
             </button>
@@ -332,7 +340,7 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
       )}
 
       {vaultNotice && (
-        <div className="mb-4 rounded-xl border border-[#1E4D3B]/25 bg-[#1E4D3B]/5 px-4 py-2.5 text-xs text-[#1E4D3B] flex items-center justify-between">
+        <div className="mb-4 rounded-xl border border-[#1E4D3B]/25 dark:border-[#74C6A3]/30 bg-[#1E4D3B]/5 dark:bg-[#1E4D3B]/25 px-4 py-2.5 text-xs text-[#1E4D3B] dark:text-[#A5DFC4] flex items-center justify-between">
           <span>{vaultNotice}</span>
           <button type="button" onClick={() => setVaultNotice('')} className="font-semibold underline cursor-pointer">
             Dismiss
@@ -341,12 +349,12 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
       )}
 
       {!user && (
-        <div className="mb-8 rounded-2xl border border-[#E6E2DA] bg-white p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="mb-8 rounded-2xl border border-[#E6E2DA] dark:border-[#302D29] bg-white dark:bg-[#1D1C1A] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <p className="text-sm font-semibold text-[#1F1D1B]">
+            <p className="text-sm font-semibold text-[#1F1D1B] dark:text-[#F3F0EA]">
               Projects are saved on this device
             </p>
-            <p className="text-xs text-[#6B655D] mt-0.5">
+            <p className="text-xs text-[#6B655D] dark:text-[#A39C92] mt-0.5">
               Sign in with Google to automatically back up and sync your coloring projects across
               your iPad and other devices.
             </p>
@@ -354,7 +362,7 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
           <button
             type="button"
             onClick={onSignIn}
-            className="min-h-[44px] px-4 py-2 rounded-xl bg-[#1E4D3B] text-white text-sm font-medium hover:bg-[#173D2E] transition-colors inline-flex items-center justify-center gap-2 shrink-0 cursor-pointer"
+            className="min-h-[44px] px-4 py-2 rounded-xl bg-[#1E4D3B] text-white text-sm font-medium hover:bg-[#173D2E] dark:hover:bg-[#256049] transition-colors inline-flex items-center justify-center gap-2 shrink-0 cursor-pointer"
           >
             <LogIn className="w-4 h-4" />
             <span>Sign In to Sync</span>
@@ -363,11 +371,11 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
       )}
 
       {filtered.length === 0 ? (
-        <div className="bg-white rounded-2xl border border-[#E6E2DA] p-12 text-center">
-          <h2 className="font-display text-2xl font-semibold text-[#1F1D1B] mb-2">
+        <div className="bg-white dark:bg-[#1D1C1A] rounded-2xl border border-[#E6E2DA] dark:border-[#302D29] p-12 text-center">
+          <h2 className="font-display text-2xl font-semibold text-[#1F1D1B] dark:text-[#F3F0EA] mb-2">
             {projects.length === 0 ? 'Your gallery is ready for its first artwork' : 'No matching projects'}
           </h2>
-          <p className="text-sm text-[#5C574F] max-w-md mx-auto mb-6">
+          <p className="text-sm text-[#5C574F] dark:text-[#A39C92] max-w-md mx-auto mb-6">
             {projects.length === 0
               ? `Open any coloring page from our ${STOCK_COLORING_PAGES.length}-page Jaycee & Liz library or upload your own coloring image, then tap Save inside the studio.`
               : 'Try a different search term to locate your saved coloring page.'}
@@ -375,7 +383,7 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
           <button
             type="button"
             onClick={onBrowseLibrary}
-            className="min-h-[48px] px-6 py-3 rounded-xl bg-[#1E4D3B] text-white text-sm font-semibold hover:bg-[#173D2E] transition-colors cursor-pointer"
+            className="min-h-[48px] px-6 py-3 rounded-xl bg-[#1E4D3B] text-white text-sm font-semibold hover:bg-[#173D2E] dark:hover:bg-[#256049] transition-colors cursor-pointer"
           >
             Browse Coloring Library
           </button>
@@ -390,12 +398,12 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
             return (
               <article
                 key={project.id}
-                className="bg-white rounded-2xl border border-[#E6E2DA] overflow-hidden flex flex-col transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md focus-within:ring-2 focus-within:ring-[#1E4D3B]/40"
+                className="bg-white dark:bg-[#1D1C1A] rounded-2xl border border-[#E6E2DA] dark:border-[#302D29] overflow-hidden flex flex-col transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md dark:hover:shadow-[0_12px_32px_rgba(0,0,0,0.45)] focus-within:ring-2 focus-within:ring-[#1E4D3B]/40 dark:focus-within:ring-[#74C6A3]/40"
               >
                 <button
                   type="button"
                   onClick={() => onOpenProject(project)}
-                  className="relative aspect-[3/4] bg-[#F5F2EC] p-3 overflow-hidden cursor-pointer group"
+                  className="relative aspect-[3/4] bg-[#F5F2EC] dark:bg-[#262421] p-3 overflow-hidden cursor-pointer group"
                 >
                   <span className="absolute top-3 left-3 z-10 px-2.5 py-1 rounded-full bg-[#1F1D1B]/75 backdrop-blur-xs text-[11px] font-semibold text-[#FAF9F7] tabular-nums shadow-xs">
                     Page {pageNumberById.get(project.id) ?? 1}
@@ -408,13 +416,13 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
                       className="w-full h-full object-contain rounded-lg bg-white transition-transform duration-200 group-hover:scale-[1.02]"
                     />
                   ) : (
-                    <div className="w-full h-full rounded-lg bg-white border border-[#ECE8E0] flex items-center justify-center text-xs text-[#7A746B]">
+                    <div className="w-full h-full rounded-lg bg-white dark:bg-[#2D2A27] border border-[#ECE8E0] dark:border-[#3A3631] flex items-center justify-center text-xs text-[#7A746B] dark:text-[#A39C92]">
                       Artwork Preview
                     </div>
                   )}
                 </button>
 
-                <div className="p-4 border-t border-[#F0ECE4] space-y-3 flex-1 flex flex-col justify-between">
+                <div className="p-4 border-t border-[#F0ECE4] dark:border-[#2C2926] space-y-3 flex-1 flex flex-col justify-between">
                   <div>
                     {isEditing ? (
                       <div className="flex items-center gap-1.5">
@@ -428,7 +436,7 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
                             if (e.key === 'Escape') setEditingId(null);
                           }}
                           autoFocus
-                          className="flex-1 min-h-[38px] px-2.5 py-1 rounded-lg border border-[#1E4D3B] text-sm text-[#1F1D1B] focus:outline-none"
+                          className="flex-1 min-h-[38px] px-2.5 py-1 rounded-lg border border-[#1E4D3B] dark:border-[#74C6A3] bg-white dark:bg-[#242220] text-sm text-[#1F1D1B] dark:text-[#F3F0EA] focus:outline-none"
                         />
                         <button
                           type="button"
@@ -442,14 +450,14 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
                           type="button"
                           onClick={() => setEditingId(null)}
                           aria-label="Cancel rename"
-                          className="min-w-[38px] min-h-[38px] rounded-lg border border-[#DFDBD2] text-[#5C574F] flex items-center justify-center cursor-pointer"
+                          className="min-w-[38px] min-h-[38px] rounded-lg border border-[#DFDBD2] dark:border-[#3A3631] text-[#5C574F] dark:text-[#A8A196] flex items-center justify-center cursor-pointer"
                         >
                           <X className="w-4 h-4" />
                         </button>
                       </div>
                     ) : (
                       <div className="flex items-start justify-between gap-2">
-                        <h2 className="text-base font-semibold text-[#1F1D1B] truncate">
+                        <h2 className="text-base font-semibold text-[#1F1D1B] dark:text-[#F3F0EA] truncate">
                           {project.title}
                         </h2>
                         <button
@@ -459,14 +467,14 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
                             setDraftTitle(project.title);
                           }}
                           aria-label={`Rename ${project.title}`}
-                          className="p-1.5 rounded-lg text-[#7A746B] hover:text-[#1F1D1B] hover:bg-[#F3F0EA] cursor-pointer shrink-0"
+                          className="p-1.5 rounded-lg text-[#7A746B] dark:text-[#A39C92] hover:text-[#1F1D1B] dark:hover:text-[#F3F0EA] hover:bg-[#F3F0EA] dark:hover:bg-[#2A2825] cursor-pointer shrink-0"
                         >
                           <Pencil className="w-3.5 h-3.5" />
                         </button>
                       </div>
                     )}
 
-                    <div className="flex items-center gap-2 text-xs text-[#6B655D] mt-1">
+                    <div className="flex items-center gap-2 text-xs text-[#6B655D] dark:text-[#A39C92] mt-1">
                       <span>{project.category}</span>
                       <span aria-hidden="true">·</span>
                       <span className="tabular-nums">{formatDate(project.updatedAtMs)}</span>
@@ -474,7 +482,7 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
                       <span className="inline-flex items-center gap-1">
                         {project.syncedToCloud ? (
                           <>
-                            <Cloud className="w-3 h-3 text-[#1E4D3B]" />
+                            <Cloud className="w-3 h-3 text-[#1E4D3B] dark:text-[#74C6A3]" />
                             Cloud
                           </>
                         ) : (
@@ -488,15 +496,15 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
                   </div>
 
                   {isConfirmDelete ? (
-                    <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#F0ECE4]">
-                      <span className="text-xs font-medium text-[#B5384B]">
+                    <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#F0ECE4] dark:border-[#2C2926]">
+                      <span className="text-xs font-medium text-[#B5384B] dark:text-[#F4909F]">
                         Delete permanently?
                       </span>
                       <div className="flex items-center gap-1.5">
                         <button
                           type="button"
                           onClick={() => setDeletingId(null)}
-                          className="min-h-[36px] px-3 rounded-lg border border-[#DFDBD2] text-xs font-medium text-[#5C574F] cursor-pointer"
+                          className="min-h-[36px] px-3 rounded-lg border border-[#DFDBD2] dark:border-[#3A3631] text-xs font-medium text-[#5C574F] dark:text-[#B5AEA4] cursor-pointer"
                         >
                           Cancel
                         </button>
@@ -513,11 +521,11 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
                       </div>
                     </div>
                   ) : (
-                    <div className="flex items-center gap-2 pt-2 border-t border-[#F0ECE4]">
+                    <div className="flex items-center gap-2 pt-2 border-t border-[#F0ECE4] dark:border-[#2C2926]">
                       <button
                         type="button"
                         onClick={() => onOpenProject(project)}
-                        className="flex-1 min-h-[42px] px-3 py-2 rounded-xl bg-[#1E4D3B] text-white text-xs font-semibold hover:bg-[#173D2E] transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                        className="flex-1 min-h-[42px] px-3 py-2 rounded-xl bg-[#1E4D3B] text-white text-xs font-semibold hover:bg-[#173D2E] dark:hover:bg-[#256049] transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer"
                       >
                         <Paintbrush className="w-3.5 h-3.5" />
                         <span>Continue</span>
@@ -528,7 +536,7 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
                         disabled={isExporting}
                         onClick={() => void handleHighResDownload(project)}
                         title="Export High-Resolution 2400x3200 PNG"
-                        className="min-h-[42px] px-3 py-2 rounded-xl border border-[#DFDBD2] bg-white text-[#1F1D1B] text-xs font-medium hover:bg-[#F3F0EA] transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                        className="min-h-[42px] px-3 py-2 rounded-xl border border-[#DFDBD2] dark:border-[#36322E] bg-white dark:bg-[#242220] text-[#1F1D1B] dark:text-[#F3F0EA] text-xs font-medium hover:bg-[#F3F0EA] dark:hover:bg-[#2E2B28] transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer"
                       >
                         <Download className="w-3.5 h-3.5" />
                         <span>{isExporting ? 'Exporting…' : 'HD PNG'}</span>
@@ -538,7 +546,7 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
                         type="button"
                         onClick={() => setDeletingId(project.id)}
                         aria-label={`Delete ${project.title}`}
-                        className="min-w-[42px] min-h-[42px] rounded-xl border border-[#DFDBD2] text-[#7A746B] hover:text-[#B5384B] hover:border-[#B5384B]/40 flex items-center justify-center transition-colors cursor-pointer"
+                        className="min-w-[42px] min-h-[42px] rounded-xl border border-[#DFDBD2] dark:border-[#36322E] text-[#7A746B] dark:text-[#A39C92] hover:text-[#B5384B] dark:hover:text-[#F4909F] hover:border-[#B5384B]/40 flex items-center justify-center transition-colors cursor-pointer"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>

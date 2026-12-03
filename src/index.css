@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
   --font-display: "Fraunces", Georgia, serif;
@@ -13,6 +14,12 @@
     color: #1F1D1B;
     overscroll-behavior: none;
     -webkit-tap-highlight-color: transparent;
+  }
+
+  html.dark,
+  html.dark body {
+    background-color: #141312;
+    color: #F3F0EA;
   }
 
   h1,
@@ -42,6 +49,10 @@ input[type="range"].studio-slider {
   outline: none;
 }
 
+.dark input[type="range"].studio-slider {
+  background: #33302B;
+}
+
 input[type="range"].studio-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
@@ -54,6 +65,12 @@ input[type="range"].studio-slider::-webkit-slider-thumb {
   cursor: pointer;
 }
 
+.dark input[type="range"].studio-slider::-webkit-slider-thumb {
+  background: #469B78;
+  border-color: #1B1A18;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.45);
+}
+
 input[type="range"].studio-slider::-moz-range-thumb {
   width: 22px;
   height: 22px;
@@ -62,6 +79,12 @@ input[type="range"].studio-slider::-moz-range-thumb {
   border: 2.5px solid #FAF9F7;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.22);
   cursor: pointer;
+}
+
+.dark input[type="range"].studio-slider::-moz-range-thumb {
+  background: #469B78;
+  border-color: #1B1A18;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.45);
 }
 
 /* Subtle custom scrollbars for brush & palette panels */
@@ -77,4 +100,8 @@ input[type="range"].studio-slider::-moz-range-thumb {
 .studio-scroll::-webkit-scrollbar-thumb {
   background: rgba(31, 29, 27, 0.16);
   border-radius: 9999px;
+}
+
+.dark .studio-scroll::-webkit-scrollbar-thumb {
+  background: rgba(243, 240, 234, 0.18);
 }

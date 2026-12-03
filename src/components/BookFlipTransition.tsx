@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { SkipForward } from 'lucide-react';
 
 
 export interface BookFlipPageItem {
@@ -13,6 +14,8 @@ export interface BookFlipTransitionProps {
   pagesToFlip: BookFlipPageItem[];
   targetPage: BookFlipPageItem;
   totalPagesInBook: number;
+  /** Total saved images currently in the user's coloring book (Skip button appears at >= 5) */
+  savedPagesCount?: number;
   onComplete: () => void;
 }
 
@@ -26,8 +29,13 @@ interface ScheduledLeaf {
 }
 
 
-const MAX_SAMPLED_FLIPS = 6;
-const FADE_OUT_MS = 160;
+const MAX_SAMPLED_FLIPS = 20;
+const SKIP_BUTTON_MIN_SAVED_PAGES = 5;
+const SLOWEST_STEP_MS = 700; // ~0.6-0.7s clearly visible per page with only a few saved pages
+const FASTEST_STEP_MS = 300; // Never faster than 0.3s per page as the book fills up
+const SLOWEST_TURN_MS = 460;
+const FASTEST_TURN_MS = 300;
+const FADE_OUT_MS = 220;
 const REDUCED_MOTION_CROSSFADE_MS = 160;
 
 
@@ -326,6 +334,7 @@ export const BookFlipTransition: React.FC<BookFlipTransitionProps> = ({
   pagesToFlip,
   targetPage,
   totalPagesInBook,
+  savedPagesCount,
   onComplete,
 }) => {
   const [reducedMotion] = useState<boolean>(() => prefersReducedMotion());
@@ -349,74 +358,77 @@ export const BookFlipTransition: React.FC<BookFlipTransitionProps> = ({
     onCompleteRef.current();
   }, []);
 
+  const effectiveSavedCount = savedPagesCount ?? Math.max(pagesToFlip.length, totalPagesInBook);
+  const showSkipButton = effectiveSavedCount >= SKIP_BUTTON_MIN_SAVED_PAGES;
 
-  // Build the accelerating leaf schedule (~145ms -> ~90ms per flip)
-  const { leaves, flipEndMs, settleEndMs, totalDurationMs } = useMemo(() => {
+
+  // Build adaptive chronological leaf schedule:
+  // - With only a few saved pages: ~650-700ms per page so each colored image is clearly visible
+  // - As the book grows: smoothly speeds up to a floor of 300ms (0.3s) per page, never faster
+  const { leaves, flipEndMs, lastLeafDurationMs, settleEndMs, totalDurationMs } = useMemo(() => {
     const sampled = samplePagesToFlip(pagesToFlip, MAX_SAMPLED_FLIPS);
+    const isOnlyFlyleaf = sampled.length === 0;
 
-
-    // If no intermediate pages were provided, still do one crisp cream flyleaf turn
-    const effectiveItems: BookFlipPageItem[] =
-      sampled.length > 0
-        ? sampled
-        : [
-            {
-              id: '__flyleaf__',
-              title: targetPage.title,
-              thumbnailUrl: '',
-              pageNumber: Math.max(1, targetPage.pageNumber - 1),
-            },
-          ];
-
+    // If no prior saved pages exist, do one crisp cream flyleaf turn into the new page
+    const effectiveItems: BookFlipPageItem[] = !isOnlyFlyleaf
+      ? sampled
+      : [
+          {
+            id: '__flyleaf__',
+            title: targetPage.title,
+            thumbnailUrl: '',
+            pageNumber: Math.max(1, targetPage.pageNumber - 1),
+          },
+        ];
 
     const count = effectiveItems.length;
     const scheduled: ScheduledLeaf[] = [];
-    let currentDelay = 25;
+
+    // Pace based on how many pages are flipping: 1-2 pages -> 700ms/page, smoothly down to 300ms at 12+ pages
+    const speedFactor = isOnlyFlyleaf
+      ? 0
+      : Math.min(1, Math.max(0, (count - 2) / 10));
+    const stepMs = isOnlyFlyleaf
+      ? 400
+      : Math.round(SLOWEST_STEP_MS - speedFactor * (SLOWEST_STEP_MS - FASTEST_STEP_MS));
+    const turnDurationMs = isOnlyFlyleaf
+      ? 380
+      : Math.round(SLOWEST_TURN_MS - speedFactor * (SLOWEST_TURN_MS - FASTEST_TURN_MS));
+
+    // Give Page 1 a full unobstructed viewing hold after the book opens before turning it
+    let currentDelay = isOnlyFlyleaf ? 180 : Math.round(Math.max(FASTEST_STEP_MS, stepMs * 0.92));
     let maxEnd = 0;
 
-
     for (let i = 0; i < count; i++) {
-      const progress = count > 1 ? i / (count - 1) : 0;
-      // Gently accelerating cadence: ~145ms -> ~90ms per flip
-      const durationMs = Math.round(145 - progress * 55);
-      const leafEnd = currentDelay + durationMs;
+      const leafEnd = currentDelay + turnDurationMs;
       if (leafEnd > maxEnd) {
         maxEnd = leafEnd;
       }
 
-
       scheduled.push({
         item: effectiveItems[i],
         delayMs: currentDelay,
-        durationMs,
+        durationMs: turnDurationMs,
         zStart: count - i + 10,
         zEnd: i + 10,
       });
 
-
-      // Stagger accelerates proportionally so consecutive pages riffle smoothly
-      const stepMs = Math.round(durationMs * 0.6);
       currentDelay += stepMs;
     }
 
-
-    // Hold on targetPage long enough to read the page stamp & title, keeping total ~650-850ms
-    const minTotalMs = 660;
-    const maxTotalMs = 840;
-    const baseHoldMs = 200;
-    const rawSettleEnd = maxEnd + baseHoldMs;
-    const clampedTotal = Math.min(
-      maxTotalMs,
-      Math.max(minTotalMs, rawSettleEnd + FADE_OUT_MS),
-    );
-    const computedSettleEnd = clampedTotal - FADE_OUT_MS;
-
+    // Hold clearly on the target destination page before gently fading into the studio
+    const targetHoldMs = isOnlyFlyleaf
+      ? 420
+      : Math.round(Math.max(440, Math.min(640, stepMs * 0.92)));
+    const computedSettleEnd = maxEnd + targetHoldMs;
+    const computedTotal = computedSettleEnd + FADE_OUT_MS;
 
     return {
       leaves: scheduled,
       flipEndMs: maxEnd,
+      lastLeafDurationMs: turnDurationMs,
       settleEndMs: computedSettleEnd,
-      totalDurationMs: clampedTotal,
+      totalDurationMs: computedTotal,
     };
   }, [pagesToFlip, targetPage.pageNumber, targetPage.title]);
 
@@ -489,21 +501,11 @@ export const BookFlipTransition: React.FC<BookFlipTransitionProps> = ({
         aria-modal="true"
         aria-label={`Opening page ${targetPage.pageNumber} of ${safeTotalPages}: ${targetPage.title}`}
         onClick={finishImmediately}
-        className="bft-reduced-overlay fixed inset-0 z-[70] h-[100dvh] w-full pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] flex items-center justify-center select-none cursor-pointer touch-manipulation overflow-hidden"
-        style={{
-          backgroundColor: 'rgba(250, 247, 242, 0.96)',
-        }}
+        className="bft-reduced-overlay fixed inset-0 z-[70] h-[100dvh] w-full pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] flex items-center justify-center select-none cursor-pointer touch-manipulation overflow-hidden bg-[#FAF7F2]/96 dark:bg-[#121110]/96"
       >
         <style>{BOOK_FLIP_STYLES}</style>
         <div className="w-full h-full flex flex-col items-center justify-center px-4 py-6">
-          <div
-            className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full border text-xs font-semibold tracking-wide tabular-nums"
-            style={{
-              backgroundColor: '#FAF7F2',
-              borderColor: 'rgba(217, 160, 67, 0.55)',
-              color: '#1E4D3B',
-            }}
-          >
+          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full border border-[#D9A043]/55 dark:border-[#D9A043]/45 bg-[#FAF7F2] dark:bg-[#1F1E1C] text-[#1E4D3B] dark:text-[#74C6A3] text-xs font-semibold tracking-wide tabular-nums">
             <span
               aria-hidden="true"
               className="w-1.5 h-1.5 rounded-full"
@@ -513,7 +515,7 @@ export const BookFlipTransition: React.FC<BookFlipTransitionProps> = ({
               Page {targetPage.pageNumber} of {safeTotalPages}
             </span>
           </div>
-          <h2 className="font-display text-lg sm:text-xl font-semibold text-[#1F1D1B] mt-2 leading-snug max-w-md truncate px-2">
+          <h2 className="font-display text-lg sm:text-xl font-semibold text-[#1F1D1B] dark:text-[#F3F0EA] mt-2 leading-snug max-w-md truncate px-2">
             {targetPage.title}
           </h2>
         </div>
@@ -527,15 +529,11 @@ export const BookFlipTransition: React.FC<BookFlipTransitionProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label={`Opening page ${targetPage.pageNumber} of ${safeTotalPages}: ${targetPage.title}`}
-      onClick={finishImmediately}
-      className="fixed inset-0 z-[70] h-[100dvh] w-full pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] flex items-center justify-center select-none cursor-pointer touch-manipulation overflow-hidden"
+      className="fixed inset-0 z-[70] h-[100dvh] w-full pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] flex items-center justify-center select-none touch-manipulation overflow-hidden bg-[#FAF9F7]/92 dark:bg-[#100F0E]/94 backdrop-blur-md"
       style={{
-        backgroundColor: 'rgba(250, 249, 247, 0.92)',
-        backdropFilter: 'blur(8px)',
-        WebkitBackdropFilter: 'blur(8px)',
         opacity: fadingOut ? 0 : 1,
         transition: `opacity ${FADE_OUT_MS}ms ease-out`,
-        animation: 'bft-overlay-in 90ms ease-out both',
+        animation: 'bft-overlay-in 120ms ease-out both',
       }}
     >
       <style>{BOOK_FLIP_STYLES}</style>
@@ -652,8 +650,8 @@ export const BookFlipTransition: React.FC<BookFlipTransitionProps> = ({
                   style={{
                     background:
                       'linear-gradient(90deg, rgba(31, 29, 27, 0.24) 0%, rgba(31, 29, 27, 0.08) 38%, rgba(31, 29, 27, 0) 78%)',
-                    animationDelay: `${Math.max(0, flipEndMs - 140)}ms`,
-                    animationDuration: '170ms',
+                    animationDelay: `${Math.max(0, flipEndMs - Math.round(lastLeafDurationMs * 0.45))}ms`,
+                    animationDuration: `${Math.round(lastLeafDurationMs * 0.55)}ms`,
                   }}
                 />
               </div>
@@ -798,15 +796,9 @@ export const BookFlipTransition: React.FC<BookFlipTransitionProps> = ({
             }}
           >
             <div
-              className={`inline-flex items-center gap-2 px-3.5 py-1 rounded-full border text-xs font-semibold tracking-wide tabular-nums ${
+              className={`inline-flex items-center gap-2 px-3.5 py-1 rounded-full border border-[#D9A043]/55 dark:border-[#D9A043]/45 bg-[#FAF7F0] dark:bg-[#1F1E1C] text-[#1E4D3B] dark:text-[#74C6A3] text-xs font-semibold tracking-wide tabular-nums shadow-[0_2px_10px_rgba(31,29,27,0.06)] dark:shadow-[0_2px_14px_rgba(0,0,0,0.45)] ${
                 settled ? 'bft-stamp' : ''
               }`}
-              style={{
-                backgroundColor: '#FAF7F0',
-                borderColor: 'rgba(217, 160, 67, 0.55)',
-                color: '#1E4D3B',
-                boxShadow: '0 2px 10px rgba(31, 29, 27, 0.06)',
-              }}
             >
               <span
                 aria-hidden="true"
@@ -819,14 +811,21 @@ export const BookFlipTransition: React.FC<BookFlipTransitionProps> = ({
             </div>
 
 
-            <h2 className="font-display text-lg sm:text-xl font-semibold text-[#1F1D1B] mt-2 leading-snug max-w-md truncate px-2">
+            <h2 className="font-display text-lg sm:text-xl font-semibold text-[#1F1D1B] dark:text-[#F3F0EA] mt-2 leading-snug max-w-md truncate px-2">
               {targetPage.title}
             </h2>
 
 
-            <p className="text-[11px] text-[#6B655D] mt-1 tracking-wide">
-              Tap anywhere to skip
-            </p>
+            {showSkipButton && (
+              <button
+                type="button"
+                onClick={finishImmediately}
+                className="mt-3 min-h-[42px] px-4 py-2 rounded-xl border border-[#DFDBD2] dark:border-[#3A3631] bg-[#FAF9F7] dark:bg-[#242220] hover:bg-white dark:hover:bg-[#2E2B28] text-[#1E4D3B] dark:text-[#F3F0EA] text-xs font-semibold tracking-wide inline-flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer"
+              >
+                <span>Skip</span>
+                <SkipForward className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
         </div>
       </div>

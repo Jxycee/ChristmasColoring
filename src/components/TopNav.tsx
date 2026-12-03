@@ -1,6 +1,6 @@
 import React from 'react';
 import type { User } from 'firebase/auth';
-import { LogIn, LogOut } from 'lucide-react';
+import { LogIn, LogOut, Moon, Sun } from 'lucide-react';
 import type { AppView } from '../types';
 
 interface TopNavProps {
@@ -8,6 +8,8 @@ interface TopNavProps {
   onNavigate: (view: AppView) => void;
   user: User | null;
   authLoading: boolean;
+  isDarkMode: boolean;
+  onToggleDarkMode: () => void;
   onSignIn: () => void;
   onSignOut: () => void;
 }
@@ -24,17 +26,19 @@ export const TopNav: React.FC<TopNavProps> = ({
   onNavigate,
   user,
   authLoading,
+  isDarkMode,
+  onToggleDarkMode,
   onSignIn,
   onSignOut,
 }) => {
   return (
-    <header className="sticky top-0 z-30 bg-[#FAF9F7]/96 backdrop-blur-md border-b border-[#DFDBD2] shadow-[0_1px_12px_rgba(31,29,27,0.05)]">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-8">
+    <header className="sticky top-0 z-30 bg-[#FAF9F7]/96 dark:bg-[#141312]/96 backdrop-blur-md border-b border-[#DFDBD2] dark:border-[#2C2926] shadow-[0_1px_12px_rgba(31,29,27,0.05)] dark:shadow-[0_1px_16px_rgba(0,0,0,0.45)] transition-colors">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4 sm:gap-8">
         {/* Zone 1: Single-element Brand Wordmark */}
         <button
           type="button"
           onClick={() => onNavigate('home')}
-          className="font-display text-xl sm:text-2xl font-semibold tracking-tight text-[#1F1D1B] whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E4D3B] rounded-md"
+          className="font-display text-xl sm:text-2xl font-semibold tracking-tight text-[#1F1D1B] dark:text-[#F3F0EA] whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E4D3B] dark:focus-visible:ring-[#74C6A3] rounded-md"
         >
           Hearth &amp; Hue
         </button>
@@ -51,17 +55,17 @@ export const TopNav: React.FC<TopNavProps> = ({
                 key={item.id}
                 type="button"
                 onClick={() => onNavigate(item.id)}
-                className={`relative py-2 whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E4D3B] rounded-sm ${
+                className={`relative py-2 whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E4D3B] dark:focus-visible:ring-[#74C6A3] rounded-sm ${
                   isActive
-                    ? 'text-[#1E4D3B] font-semibold'
-                    : 'text-[#4B4640] hover:text-[#1F1D1B]'
+                    ? 'text-[#1E4D3B] dark:text-[#74C6A3] font-semibold'
+                    : 'text-[#4B4640] dark:text-[#A8A196] hover:text-[#1F1D1B] dark:hover:text-[#F3F0EA]'
                 }`}
               >
                 {item.label}
                 {isActive && (
                   <span
                     aria-hidden="true"
-                    className="absolute left-0 right-0 -bottom-[13px] h-[2px] bg-[#1E4D3B]"
+                    className="absolute left-0 right-0 -bottom-[13px] h-[2px] bg-[#1E4D3B] dark:bg-[#74C6A3]"
                   />
                 )}
               </button>
@@ -69,16 +73,27 @@ export const TopNav: React.FC<TopNavProps> = ({
           })}
         </nav>
 
-        {/* Zone 3: Single primary auth action */}
-        <div className="flex items-center gap-3 shrink-0">
+        {/* Zone 3: Theme Toggle + Auth Action */}
+        <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
+          <button
+            type="button"
+            onClick={onToggleDarkMode}
+            aria-label={isDarkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+            title={isDarkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+            aria-pressed={isDarkMode}
+            className="min-w-[44px] min-h-[44px] rounded-xl border border-[#DFDBD2] dark:border-[#322F2B] bg-white dark:bg-[#1E1D1B] text-[#4B4640] dark:text-[#E7DFD2] hover:bg-[#F3F0EA] dark:hover:bg-[#292724] hover:text-[#1F1D1B] dark:hover:text-white transition-colors inline-flex items-center justify-center cursor-pointer shrink-0"
+          >
+            {isDarkMode ? <Sun className="w-4 h-4 text-[#F2C76E]" /> : <Moon className="w-4 h-4" />}
+          </button>
+
           {authLoading ? (
-            <span className="text-xs text-[#7A746B] whitespace-nowrap">Loading…</span>
+            <span className="text-xs text-[#7A746B] dark:text-[#9E978C] whitespace-nowrap">Loading…</span>
           ) : user ? (
             <button
               type="button"
               onClick={onSignOut}
               title={`Signed in as ${user.displayName || user.email || 'Artist'}`}
-              className="inline-flex items-center gap-2.5 min-h-[44px] px-4 py-2 rounded-xl border border-[#DFDBD2] bg-white text-sm font-medium text-[#1F1D1B] hover:bg-[#F3F0EA] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-2.5 min-h-[44px] px-4 py-2 rounded-xl border border-[#DFDBD2] dark:border-[#322F2B] bg-white dark:bg-[#1E1D1B] text-sm font-medium text-[#1F1D1B] dark:text-[#F3F0EA] hover:bg-[#F3F0EA] dark:hover:bg-[#292724] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               {user.photoURL ? (
                 <img
@@ -95,13 +110,13 @@ export const TopNav: React.FC<TopNavProps> = ({
               <span className="hidden sm:inline max-w-[110px] truncate">
                 {user.displayName?.split(' ')[0] || 'Account'}
               </span>
-              <LogOut className="w-4 h-4 text-[#5C574F]" />
+              <LogOut className="w-4 h-4 text-[#5C574F] dark:text-[#A8A196]" />
             </button>
           ) : (
             <button
               type="button"
               onClick={onSignIn}
-              className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2 rounded-xl bg-[#1E4D3B] text-white text-sm font-medium hover:bg-[#173D2E] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2 rounded-xl bg-[#1E4D3B] text-white text-sm font-medium hover:bg-[#173D2E] dark:hover:bg-[#256049] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <LogIn className="w-4 h-4" />
               <span>Sign In</span>
@@ -113,7 +128,7 @@ export const TopNav: React.FC<TopNavProps> = ({
       {/* Compact touch nav strip strictly for narrow phones/portrait tablets (< md) */}
       <nav
         aria-label="Mobile Navigation"
-        className="md:hidden border-t border-[#ECE8E0] px-3 py-1.5 flex items-center justify-around gap-1"
+        className="md:hidden border-t border-[#ECE8E0] dark:border-[#2C2926] px-3 py-1.5 flex items-center justify-around gap-1"
       >
         {NAV_ITEMS.map((item) => {
           const isActive = activeView === item.id;
@@ -124,8 +139,8 @@ export const TopNav: React.FC<TopNavProps> = ({
               onClick={() => onNavigate(item.id)}
               className={`min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${
                 isActive
-                  ? 'bg-[#1E4D3B]/10 text-[#1E4D3B] font-semibold'
-                  : 'text-[#5C574F] hover:text-[#1F1D1B]'
+                  ? 'bg-[#1E4D3B]/10 dark:bg-[#74C6A3]/15 text-[#1E4D3B] dark:text-[#74C6A3] font-semibold'
+                  : 'text-[#5C574F] dark:text-[#A8A196] hover:text-[#1F1D1B] dark:hover:text-[#F3F0EA]'
               }`}
             >
               {item.label}

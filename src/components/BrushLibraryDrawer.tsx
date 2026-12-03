@@ -189,7 +189,7 @@ const BrushPreviewThumb: React.FC<{ preset: BrushPreset }> = React.memo(({ prese
   }, [preset, src]);
 
   return (
-    <div className="w-full h-11 rounded-lg overflow-hidden border border-[#E6E2DA] bg-[#FAF8F3]">
+    <div className="w-full h-11 rounded-lg overflow-hidden border border-[#E6E2DA] dark:border-[#34302C] bg-[#FAF8F3]">
       {src && (
         <img
           src={src}
@@ -268,7 +268,7 @@ export const BrushLibraryDrawer: React.FC<BrushLibraryDrawerProps> = ({
     <>
       {/* Quiet click-away scrim on smaller widths */}
       <div
-        className="absolute inset-0 z-20 bg-[#1F1D1B]/12"
+        className="absolute inset-0 z-20 bg-[#1F1D1B]/12 dark:bg-black/45"
         onClick={onClose}
         aria-hidden="true"
       />
@@ -276,16 +276,16 @@ export const BrushLibraryDrawer: React.FC<BrushLibraryDrawerProps> = ({
       <section
         role="dialog"
         aria-label="Brush Library"
-        className="absolute top-0 bottom-0 left-[76px] sm:left-[88px] z-30 w-[min(372px,calc(100vw-88px))] bg-[#FAF9F7] border-r border-[#DFDBD2] shadow-[12px_0_32px_rgba(31,29,27,0.12)] flex flex-col overflow-hidden"
+        className="absolute top-0 bottom-0 left-[76px] sm:left-[88px] z-30 w-[min(372px,calc(100vw-88px))] bg-[#FAF9F7] dark:bg-[#1A1917] border-r border-[#DFDBD2] dark:border-[#2F2C28] shadow-[12px_0_32px_rgba(31,29,27,0.12)] dark:shadow-[12px_0_40px_rgba(0,0,0,0.55)] flex flex-col overflow-hidden"
       >
         {/* Header */}
-        <div className="px-4 pt-3.5 pb-3 border-b border-[#E6E2DA] shrink-0 space-y-3">
+        <div className="px-4 pt-3.5 pb-3 border-b border-[#E6E2DA] dark:border-[#2F2C28] shrink-0 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <div>
-              <h2 className="font-display text-lg font-semibold text-[#1F1D1B] leading-tight">
+              <h2 className="font-display text-lg font-semibold text-[#1F1D1B] dark:text-[#F3F0EA] leading-tight">
                 Brush Library
               </h2>
-              <p className="text-[11px] text-[#6B655D]">
+              <p className="text-[11px] text-[#6B655D] dark:text-[#A39C92]">
                 36 studio brushes · Tap star to pin to rail
               </p>
             </div>
@@ -293,7 +293,7 @@ export const BrushLibraryDrawer: React.FC<BrushLibraryDrawerProps> = ({
               type="button"
               onClick={onClose}
               aria-label="Close Brush Library"
-              className="min-w-[44px] min-h-[44px] rounded-xl text-[#5C574F] hover:bg-[#EFECE6] hover:text-[#1F1D1B] flex items-center justify-center cursor-pointer"
+              className="min-w-[44px] min-h-[44px] rounded-xl text-[#5C574F] dark:text-[#A8A196] hover:bg-[#EFECE6] dark:hover:bg-[#292724] hover:text-[#1F1D1B] dark:hover:text-[#F3F0EA] flex items-center justify-center cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -301,7 +301,7 @@ export const BrushLibraryDrawer: React.FC<BrushLibraryDrawerProps> = ({
 
           {/* Search Bar */}
           <div className="relative">
-            <Search className="w-4 h-4 text-[#8A8378] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-4 h-4 text-[#8A8378] dark:text-[#8E877D] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               ref={searchInputRef}
               type="text"
@@ -309,7 +309,7 @@ export const BrushLibraryDrawer: React.FC<BrushLibraryDrawerProps> = ({
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search chrome, rust, knit, fire, fur…"
               aria-label="Search brushes"
-              className="w-full min-h-[40px] pl-9 pr-9 rounded-xl bg-white border border-[#E0DBD1] text-xs text-[#1F1D1B] placeholder:text-[#969086] focus:outline-none focus:border-[#1E4D3B]"
+              className="w-full min-h-[40px] pl-9 pr-9 rounded-xl bg-white dark:bg-[#242220] border border-[#E0DBD1] dark:border-[#37332E] text-xs text-[#1F1D1B] dark:text-[#F3F0EA] placeholder:text-[#969086] dark:placeholder:text-[#7F786E] focus:outline-none focus:border-[#1E4D3B] dark:focus:border-[#74C6A3]"
             />
             {searchQuery && (
               <button
@@ -319,7 +319,7 @@ export const BrushLibraryDrawer: React.FC<BrushLibraryDrawerProps> = ({
                   searchInputRef.current?.focus();
                 }}
                 aria-label="Clear brush search"
-                className="absolute right-1.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg flex items-center justify-center text-[#7A746B] hover:text-[#1F1D1B] cursor-pointer"
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg flex items-center justify-center text-[#7A746B] dark:text-[#A39C92] hover:text-[#1F1D1B] dark:hover:text-[#F3F0EA] cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -337,7 +337,7 @@ export const BrushLibraryDrawer: React.FC<BrushLibraryDrawerProps> = ({
               className={`min-h-[34px] px-2.5 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 inline-flex items-center gap-1 transition-colors cursor-pointer ${
                 !searchQuery && activeTab === 'favorites'
                   ? 'bg-[#1E4D3B] text-white'
-                  : 'bg-white border border-[#E6E2DA] text-[#5C574F] hover:text-[#1F1D1B]'
+                  : 'bg-white dark:bg-[#242220] border border-[#E6E2DA] dark:border-[#34302C] text-[#5C574F] dark:text-[#B5AEA4] hover:text-[#1F1D1B] dark:hover:text-[#F3F0EA]'
               }`}
             >
               <Star className="w-3 h-3 fill-current" />
@@ -358,7 +358,7 @@ export const BrushLibraryDrawer: React.FC<BrushLibraryDrawerProps> = ({
                       ? cat.id === 'fx'
                         ? 'bg-[#8F5B14] text-white'
                         : 'bg-[#1E4D3B] text-white'
-                      : 'bg-white border border-[#E6E2DA] text-[#5C574F] hover:text-[#1F1D1B]'
+                      : 'bg-white dark:bg-[#242220] border border-[#E6E2DA] dark:border-[#34302C] text-[#5C574F] dark:text-[#B5AEA4] hover:text-[#1F1D1B] dark:hover:text-[#F3F0EA]'
                   }`}
                 >
                   {cat.shortLabel}
@@ -369,12 +369,12 @@ export const BrushLibraryDrawer: React.FC<BrushLibraryDrawerProps> = ({
         </div>
 
         {/* Category Subtitle & Optional Reset */}
-        <div className="px-4 py-2.5 bg-[#F4F1EB]/70 border-b border-[#ECE8E0] flex items-center justify-between gap-2 shrink-0">
+        <div className="px-4 py-2.5 bg-[#F4F1EB]/70 dark:bg-[#201E1C] border-b border-[#ECE8E0] dark:border-[#2F2C28] flex items-center justify-between gap-2 shrink-0">
           <div className="min-w-0">
-            <p className="text-xs font-semibold text-[#1F1D1B] truncate">
+            <p className="text-xs font-semibold text-[#1F1D1B] dark:text-[#F3F0EA] truncate">
               {activeCategoryMeta.label}
             </p>
-            <p className="text-[11px] text-[#6B655D] leading-snug line-clamp-1">
+            <p className="text-[11px] text-[#6B655D] dark:text-[#A39C92] leading-snug line-clamp-1">
               {activeCategoryMeta.description}
             </p>
           </div>
@@ -383,7 +383,7 @@ export const BrushLibraryDrawer: React.FC<BrushLibraryDrawerProps> = ({
               type="button"
               onClick={onResetFavorites}
               title="Reset Favorites rail to curated starter set"
-              className="min-h-[32px] px-2 rounded-lg text-[11px] font-medium text-[#5C574F] hover:bg-white hover:text-[#1F1D1B] inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+              className="min-h-[32px] px-2 rounded-lg text-[11px] font-medium text-[#5C574F] dark:text-[#B5AEA4] hover:bg-white dark:hover:bg-[#2A2724] hover:text-[#1F1D1B] dark:hover:text-[#F3F0EA] inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
             >
               <RotateCcw className="w-3 h-3" />
               <span>Reset</span>
@@ -395,8 +395,10 @@ export const BrushLibraryDrawer: React.FC<BrushLibraryDrawerProps> = ({
         <div className="flex-1 overflow-y-auto studio-scroll p-3 space-y-2.5">
           {filteredPresets.length === 0 ? (
             <div className="py-12 text-center">
-              <p className="text-sm font-medium text-[#1F1D1B]">No matching brushes</p>
-              <p className="text-xs text-[#6B655D] mt-1">
+              <p className="text-sm font-medium text-[#1F1D1B] dark:text-[#F3F0EA]">
+                No matching brushes
+              </p>
+              <p className="text-xs text-[#6B655D] dark:text-[#A39C92] mt-1">
                 Try searching for &ldquo;chrome&rdquo;, &ldquo;rust&rdquo;, &ldquo;knit&rdquo;,
                 &ldquo;fire&rdquo;, or &ldquo;snow&rdquo;.
               </p>
@@ -411,12 +413,12 @@ export const BrushLibraryDrawer: React.FC<BrushLibraryDrawerProps> = ({
               return (
                 <div
                   key={preset.id}
-                  className={`rounded-xl border transition-colors bg-white ${
+                  className={`rounded-xl border transition-colors bg-white dark:bg-[#22201E] ${
                     isSelected
                       ? preset.isLightFx
-                        ? 'border-[#8F5B14] ring-1 ring-[#8F5B14]/30'
-                        : 'border-[#1E4D3B] ring-1 ring-[#1E4D3B]/25'
-                      : 'border-[#E6E2DA] hover:border-[#CFC9BE]'
+                        ? 'border-[#8F5B14] dark:border-[#D9A043] ring-1 ring-[#8F5B14]/30 dark:ring-[#D9A043]/35'
+                        : 'border-[#1E4D3B] dark:border-[#74C6A3] ring-1 ring-[#1E4D3B]/25 dark:ring-[#74C6A3]/30'
+                      : 'border-[#E6E2DA] dark:border-[#312E2A] hover:border-[#CFC9BE] dark:hover:border-[#49443E]'
                   }`}
                 >
                   <div className="p-2.5 flex items-start gap-2">
@@ -436,24 +438,24 @@ export const BrushLibraryDrawer: React.FC<BrushLibraryDrawerProps> = ({
                                 ? 'bg-[#8F5B14] text-white'
                                 : 'bg-[#1E4D3B] text-white'
                               : preset.isLightFx
-                              ? 'bg-[#F5EBD6] text-[#8F5B14]'
-                              : 'bg-[#F3F0EA] text-[#45413B]'
+                              ? 'bg-[#F5EBD6] dark:bg-[#3A2D18] text-[#8F5B14] dark:text-[#F0C16B]'
+                              : 'bg-[#F3F0EA] dark:bg-[#2E2B28] text-[#45413B] dark:text-[#D9D3C9]'
                           }`}
                         >
                           <Icon className="w-4 h-4" />
                         </span>
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-1.5 min-w-0">
-                            <span className="text-xs font-semibold text-[#1F1D1B] truncate">
+                            <span className="text-xs font-semibold text-[#1F1D1B] dark:text-[#F3F0EA] truncate">
                               {preset.label}
                             </span>
                             {preset.isAnimatedFx && (
-                              <span className="text-[10px] font-medium text-[#8F5B14] whitespace-nowrap shrink-0">
+                              <span className="text-[10px] font-medium text-[#8F5B14] dark:text-[#F0C16B] whitespace-nowrap shrink-0">
                                 · Animated
                               </span>
                             )}
                           </div>
-                          <p className="text-[11px] text-[#6B655D] leading-snug line-clamp-1">
+                          <p className="text-[11px] text-[#6B655D] dark:text-[#A39C92] leading-snug line-clamp-1">
                             {preset.description}
                           </p>
                         </div>
@@ -476,8 +478,8 @@ export const BrushLibraryDrawer: React.FC<BrushLibraryDrawerProps> = ({
                         }
                         className={`min-w-[44px] min-h-[44px] -mr-1 -mt-1 rounded-xl flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
                           isPinned
-                            ? 'text-[#B87D1E] hover:bg-[#F5EBD6]/70'
-                            : 'text-[#B5AEA4] hover:text-[#6B655D] hover:bg-[#F3F0EA]'
+                            ? 'text-[#B87D1E] dark:text-[#F0C16B] hover:bg-[#F5EBD6]/70 dark:hover:bg-[#3A2D18]/70'
+                            : 'text-[#B5AEA4] dark:text-[#787167] hover:text-[#6B655D] dark:hover:text-[#D9D3C9] hover:bg-[#F3F0EA] dark:hover:bg-[#2E2B28]'
                         }`}
                       >
                         <Star

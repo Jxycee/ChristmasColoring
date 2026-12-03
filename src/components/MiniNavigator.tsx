@@ -116,10 +116,10 @@ export const MiniNavigator: React.FC<MiniNavigatorProps> = ({
       onPointerDown={(e) => e.stopPropagation()}
       onPointerMove={(e) => e.stopPropagation()}
       onPointerUp={(e) => e.stopPropagation()}
-      className="absolute top-3 left-3 z-20 bg-[#FAF9F7]/92 backdrop-blur-md border border-[#DFDBD2] rounded-2xl shadow-lg p-2 flex flex-col gap-1.5 select-none"
+      className="absolute top-3 left-3 z-20 bg-[#FAF9F7]/92 dark:bg-[#1B1A18]/92 backdrop-blur-md border border-[#DFDBD2] dark:border-[#34302C] rounded-2xl shadow-lg dark:shadow-[0_12px_32px_rgba(0,0,0,0.6)] p-2 flex flex-col gap-1.5 select-none"
     >
       <div
-        className="relative rounded-lg overflow-hidden border border-[#DCD6CB] bg-[#FCFBF8] cursor-grab active:cursor-grabbing touch-none"
+        className="relative rounded-lg overflow-hidden border border-[#DCD6CB] dark:border-white/30 bg-[#FCFBF8] cursor-grab active:cursor-grabbing touch-none"
         style={{ width: MINI_W, height: MINI_H }}
         onPointerDown={(e) => {
           e.stopPropagation();
@@ -150,7 +150,7 @@ export const MiniNavigator: React.FC<MiniNavigatorProps> = ({
 
         {/* Zoomed & Rotated Viewport Frame */}
         <div
-          className="absolute pointer-events-none border-[2px] border-[#1E4D3B] bg-[#1E4D3B]/14 shadow-[0_0_0_1px_rgba(255,255,255,0.75)] rounded-[3px]"
+          className="absolute pointer-events-none border-[2px] border-[#1E4D3B] dark:border-[#74C6A3] bg-[#1E4D3B]/14 dark:bg-[#74C6A3]/18 shadow-[0_0_0_1px_rgba(255,255,255,0.75)] rounded-[3px]"
           style={{
             width: rectW,
             height: rectH,
@@ -162,14 +162,14 @@ export const MiniNavigator: React.FC<MiniNavigatorProps> = ({
       </div>
 
       <div className="flex items-center justify-between gap-1 px-0.5">
-        <span className="text-[11px] font-semibold text-[#1F1D1B] tabular-nums">
+        <span className="text-[11px] font-semibold text-[#1F1D1B] dark:text-[#F3F0EA] tabular-nums">
           {Math.round(zoom * 100)}%
         </span>
         <button
           type="button"
           onClick={onResetView}
           title="Fit full page in view"
-          className="min-h-[28px] px-2 rounded-lg bg-white border border-[#E0DBD1] text-[11px] font-medium text-[#1E4D3B] hover:bg-[#F3F0EA] inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+          className="min-h-[28px] px-2 rounded-lg bg-white dark:bg-[#262421] border border-[#E0DBD1] dark:border-[#3A3631] text-[11px] font-medium text-[#1E4D3B] dark:text-[#74C6A3] hover:bg-[#F3F0EA] dark:hover:bg-[#302D29] inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
         >
           <Maximize2 className="w-3 h-3" />
           <span>Fit</span>

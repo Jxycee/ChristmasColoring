@@ -123,11 +123,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           {/* Soft bottom veil melting the artwork smoothly into the warm studio canvas */}
           <div
             aria-hidden="true"
-            className="absolute inset-x-0 bottom-0 h-36 sm:h-44"
-            style={{
-              background:
-                'linear-gradient(to top, #FAF9F7 0%, rgba(250,249,247,0.72) 38%, rgba(250,249,247,0) 100%)',
-            }}
+            className="absolute inset-x-0 bottom-0 h-36 sm:h-44 bg-gradient-to-t from-[#FAF9F7] via-[#FAF9F7]/72 to-transparent dark:from-[#141312] dark:via-[#141312]/72 dark:to-transparent"
           />
         </div>
 
@@ -170,7 +166,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
       {/* Main Content Container */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
-        {/* Elevated Warm-Parchment Studio Destinations Strip (Anchored seamlessly over hero fade) */}
+        {/* Elevated Studio Destinations Strip (Anchored seamlessly over hero fade) */}
         <section
           aria-label="Studio Shortcuts"
           className="-mt-16 sm:-mt-20 relative z-20"
@@ -179,16 +175,16 @@ export const HomeView: React.FC<HomeViewProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('library')}
-              className="group text-left bg-[#FAF9F7]/96 backdrop-blur-md rounded-2xl border border-[#DFDBD2] p-5 sm:p-6 hover:border-[#1E4D3B]/45 hover:bg-white transition-all shadow-[0_10px_28px_rgba(31,29,27,0.07)] cursor-pointer flex flex-col justify-between min-h-[138px]"
+              className="group text-left bg-[#FAF9F7]/96 dark:bg-[#1D1C1A]/96 backdrop-blur-md rounded-2xl border border-[#DFDBD2] dark:border-[#322F2B] p-5 sm:p-6 hover:border-[#1E4D3B]/45 dark:hover:border-[#74C6A3]/55 hover:bg-white dark:hover:bg-[#242220] transition-all shadow-[0_10px_28px_rgba(31,29,27,0.07)] dark:shadow-[0_12px_32px_rgba(0,0,0,0.45)] cursor-pointer flex flex-col justify-between min-h-[138px]"
             >
-              <div className="w-11 h-11 rounded-xl bg-[#1E4D3B]/10 text-[#1E4D3B] flex items-center justify-center mb-3.5">
+              <div className="w-11 h-11 rounded-xl bg-[#1E4D3B]/10 dark:bg-[#74C6A3]/15 text-[#1E4D3B] dark:text-[#74C6A3] flex items-center justify-center mb-3.5">
                 <BookOpen className="w-5 h-5" />
               </div>
               <div>
-                <h2 className="text-base font-semibold text-[#1F1D1B] group-hover:text-[#1E4D3B] transition-colors">
+                <h2 className="text-base font-semibold text-[#1F1D1B] dark:text-[#F3F0EA] group-hover:text-[#1E4D3B] dark:group-hover:text-[#74C6A3] transition-colors">
                   Coloring Library
                 </h2>
-                <p className="text-xs text-[#5C574F] mt-1 tabular-nums">
+                <p className="text-xs text-[#5C574F] dark:text-[#A39C92] mt-1 tabular-nums">
                   {STOCK_COLORING_PAGES.length} hand-inked pages · {COLORING_CATEGORIES.length} collections
                 </p>
               </div>
@@ -197,16 +193,16 @@ export const HomeView: React.FC<HomeViewProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('gallery')}
-              className="group text-left bg-[#FAF9F7]/96 backdrop-blur-md rounded-2xl border border-[#DFDBD2] p-5 sm:p-6 hover:border-[#1E4D3B]/45 hover:bg-white transition-all shadow-[0_10px_28px_rgba(31,29,27,0.07)] cursor-pointer flex flex-col justify-between min-h-[138px]"
+              className="group text-left bg-[#FAF9F7]/96 dark:bg-[#1D1C1A]/96 backdrop-blur-md rounded-2xl border border-[#DFDBD2] dark:border-[#322F2B] p-5 sm:p-6 hover:border-[#1E4D3B]/45 dark:hover:border-[#74C6A3]/55 hover:bg-white dark:hover:bg-[#242220] transition-all shadow-[0_10px_28px_rgba(31,29,27,0.07)] dark:shadow-[0_12px_32px_rgba(0,0,0,0.45)] cursor-pointer flex flex-col justify-between min-h-[138px]"
             >
-              <div className="w-11 h-11 rounded-xl bg-[#B5384B]/10 text-[#B5384B] flex items-center justify-center mb-3.5">
+              <div className="w-11 h-11 rounded-xl bg-[#B5384B]/10 dark:bg-[#E07A8B]/18 text-[#B5384B] dark:text-[#F099A8] flex items-center justify-center mb-3.5">
                 <FolderHeart className="w-5 h-5" />
               </div>
               <div>
-                <h2 className="text-base font-semibold text-[#1F1D1B] group-hover:text-[#1E4D3B] transition-colors">
+                <h2 className="text-base font-semibold text-[#1F1D1B] dark:text-[#F3F0EA] group-hover:text-[#1E4D3B] dark:group-hover:text-[#74C6A3] transition-colors">
                   Saved Projects
                 </h2>
-                <p className="text-xs text-[#5C574F] mt-1 tabular-nums">
+                <p className="text-xs text-[#5C574F] dark:text-[#A39C92] mt-1 tabular-nums">
                   {totalSavedCount} {totalSavedCount === 1 ? 'artwork' : 'artworks'} · Autosaved history
                 </p>
               </div>
@@ -215,16 +211,16 @@ export const HomeView: React.FC<HomeViewProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('custom')}
-              className="group text-left bg-[#FAF9F7]/96 backdrop-blur-md rounded-2xl border border-[#DFDBD2] p-5 sm:p-6 hover:border-[#1E4D3B]/45 hover:bg-white transition-all shadow-[0_10px_28px_rgba(31,29,27,0.07)] cursor-pointer flex flex-col justify-between min-h-[138px]"
+              className="group text-left bg-[#FAF9F7]/96 dark:bg-[#1D1C1A]/96 backdrop-blur-md rounded-2xl border border-[#DFDBD2] dark:border-[#322F2B] p-5 sm:p-6 hover:border-[#1E4D3B]/45 dark:hover:border-[#74C6A3]/55 hover:bg-white dark:hover:bg-[#242220] transition-all shadow-[0_10px_28px_rgba(31,29,27,0.07)] dark:shadow-[0_12px_32px_rgba(0,0,0,0.45)] cursor-pointer flex flex-col justify-between min-h-[138px]"
             >
-              <div className="w-11 h-11 rounded-xl bg-[#8E6B3A]/12 text-[#7A592D] flex items-center justify-center mb-3.5">
+              <div className="w-11 h-11 rounded-xl bg-[#8E6B3A]/12 dark:bg-[#D9A043]/18 text-[#7A592D] dark:text-[#E8BD6C] flex items-center justify-center mb-3.5">
                 <ImagePlus className="w-5 h-5" />
               </div>
               <div>
-                <h2 className="text-base font-semibold text-[#1F1D1B] group-hover:text-[#1E4D3B] transition-colors">
+                <h2 className="text-base font-semibold text-[#1F1D1B] dark:text-[#F3F0EA] group-hover:text-[#1E4D3B] dark:group-hover:text-[#74C6A3] transition-colors">
                   Upload &amp; Custom Art
                 </h2>
-                <p className="text-xs text-[#5C574F] mt-1">
+                <p className="text-xs text-[#5C574F] dark:text-[#A39C92] mt-1">
                   Direct coloring sheets or photo-to-line
                 </p>
               </div>
@@ -233,16 +229,16 @@ export const HomeView: React.FC<HomeViewProps> = ({
             <button
               type="button"
               onClick={user ? onSignOut : onSignIn}
-              className="group text-left bg-[#FAF9F7]/96 backdrop-blur-md rounded-2xl border border-[#DFDBD2] p-5 sm:p-6 hover:border-[#1E4D3B]/45 hover:bg-white transition-all shadow-[0_10px_28px_rgba(31,29,27,0.07)] cursor-pointer flex flex-col justify-between min-h-[138px]"
+              className="group text-left bg-[#FAF9F7]/96 dark:bg-[#1D1C1A]/96 backdrop-blur-md rounded-2xl border border-[#DFDBD2] dark:border-[#322F2B] p-5 sm:p-6 hover:border-[#1E4D3B]/45 dark:hover:border-[#74C6A3]/55 hover:bg-white dark:hover:bg-[#242220] transition-all shadow-[0_10px_28px_rgba(31,29,27,0.07)] dark:shadow-[0_12px_32px_rgba(0,0,0,0.45)] cursor-pointer flex flex-col justify-between min-h-[138px]"
             >
-              <div className="w-11 h-11 rounded-xl bg-[#2E3846]/10 text-[#2E3846] flex items-center justify-center mb-3.5">
+              <div className="w-11 h-11 rounded-xl bg-[#2E3846]/10 dark:bg-[#91A4BE]/18 text-[#2E3846] dark:text-[#BDD0E8] flex items-center justify-center mb-3.5">
                 {user ? <LogOut className="w-5 h-5" /> : <LogIn className="w-5 h-5" />}
               </div>
               <div>
-                <h2 className="text-base font-semibold text-[#1F1D1B] group-hover:text-[#1E4D3B] transition-colors">
+                <h2 className="text-base font-semibold text-[#1F1D1B] dark:text-[#F3F0EA] group-hover:text-[#1E4D3B] dark:group-hover:text-[#74C6A3] transition-colors">
                   {user ? 'Sign Out' : 'Sign In & Sync'}
                 </h2>
-                <p className="text-xs text-[#5C574F] mt-1 truncate">
+                <p className="text-xs text-[#5C574F] dark:text-[#A39C92] mt-1 truncate">
                   {user
                     ? `${user.displayName || user.email} · Cloud sync active`
                     : 'Keep saved pages synced across iPad'}
@@ -258,18 +254,18 @@ export const HomeView: React.FC<HomeViewProps> = ({
             <div>
               <h2
                 id="collections-heading"
-                className="font-display text-2xl font-semibold text-[#1F1D1B]"
+                className="font-display text-2xl font-semibold text-[#1F1D1B] dark:text-[#F3F0EA]"
               >
                 Explore Collections
               </h2>
-              <p className="text-xs text-[#6B655D] mt-0.5">
+              <p className="text-xs text-[#6B655D] dark:text-[#A39C92] mt-0.5">
                 Jump straight into any theme across all {STOCK_COLORING_PAGES.length} pages
               </p>
             </div>
             <button
               type="button"
               onClick={() => onNavigate('library')}
-              className="min-h-[44px] px-3 text-sm font-medium text-[#1E4D3B] hover:underline inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              className="min-h-[44px] px-3 text-sm font-medium text-[#1E4D3B] dark:text-[#74C6A3] hover:underline inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
               <span>All Pages</span>
               <ArrowRight className="w-4 h-4" />
@@ -282,9 +278,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 key={category}
                 type="button"
                 onClick={() => onOpenCategory(category)}
-                className="group text-left bg-white rounded-2xl border border-[#E6E2DA] overflow-hidden hover:border-[#1E4D3B]/45 transition-all cursor-pointer flex items-center gap-3.5 p-3"
+                className="group text-left bg-white dark:bg-[#1D1C1A] rounded-2xl border border-[#E6E2DA] dark:border-[#302D29] overflow-hidden hover:border-[#1E4D3B]/45 dark:hover:border-[#74C6A3]/50 transition-all cursor-pointer flex items-center gap-3.5 p-3"
               >
-                <div className="w-16 h-20 rounded-xl bg-[#F5F2EC] p-1 shrink-0 overflow-hidden border border-[#ECE8E0]">
+                <div className="w-16 h-20 rounded-xl bg-[#F5F2EC] dark:bg-[#272522] p-1 shrink-0 overflow-hidden border border-[#ECE8E0] dark:border-[#35312D]">
                   {cover ? (
                     <img
                       src={getStockPagePreviewUrl(cover)}
@@ -298,10 +294,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   )}
                 </div>
                 <div className="min-w-0 flex-1 pr-1">
-                  <h3 className="text-sm font-semibold text-[#1F1D1B] truncate group-hover:text-[#1E4D3B] transition-colors">
+                  <h3 className="text-sm font-semibold text-[#1F1D1B] dark:text-[#F3F0EA] truncate group-hover:text-[#1E4D3B] dark:group-hover:text-[#74C6A3] transition-colors">
                     {category}
                   </h3>
-                  <p className="text-xs text-[#6B655D] mt-1 tabular-nums">
+                  <p className="text-xs text-[#6B655D] dark:text-[#A39C92] mt-1 tabular-nums">
                     {count} {count === 1 ? 'page' : 'pages'}
                   </p>
                 </div>
@@ -311,16 +307,19 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </section>
 
         {/* 3 Recent Sketches */}
-        <section aria-labelledby="recent-sketches-heading" className="pt-2 border-t border-[#ECE8E0]">
+        <section
+          aria-labelledby="recent-sketches-heading"
+          className="pt-2 border-t border-[#ECE8E0] dark:border-[#2C2926]"
+        >
           <div className="flex items-center justify-between mb-5 pt-6">
             <div>
               <h2
                 id="recent-sketches-heading"
-                className="font-display text-2xl font-semibold text-[#1F1D1B]"
+                className="font-display text-2xl font-semibold text-[#1F1D1B] dark:text-[#F3F0EA]"
               >
                 Recent Sketches
               </h2>
-              <p className="text-xs text-[#6B655D] mt-0.5">
+              <p className="text-xs text-[#6B655D] dark:text-[#A39C92] mt-0.5">
                 {topThreeRecents.length > 0
                   ? 'Pick up right where your Apple Pencil left off with saved undo history'
                   : 'Your latest sketches appear here automatically — tap a starter page below to begin'}
@@ -330,7 +329,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigate('gallery')}
-                className="min-h-[44px] px-3 text-sm font-medium text-[#1E4D3B] hover:underline inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                className="min-h-[44px] px-3 text-sm font-medium text-[#1E4D3B] dark:text-[#74C6A3] hover:underline inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
               >
                 <span>View Gallery</span>
                 <ArrowRight className="w-4 h-4" />
@@ -345,9 +344,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   key={project.id}
                   type="button"
                   onClick={() => onOpenProject(project)}
-                  className="group text-left bg-white rounded-2xl border border-[#E6E2DA] overflow-hidden hover:border-[#1E4D3B]/45 transition-all cursor-pointer"
+                  className="group text-left bg-white dark:bg-[#1D1C1A] rounded-2xl border border-[#E6E2DA] dark:border-[#302D29] overflow-hidden hover:border-[#1E4D3B]/45 dark:hover:border-[#74C6A3]/50 transition-all cursor-pointer"
                 >
-                  <div className="aspect-[3/4] bg-[#F5F2EC] p-3 flex items-center justify-center overflow-hidden">
+                  <div className="aspect-[3/4] bg-[#F5F2EC] dark:bg-[#262421] p-3 flex items-center justify-center overflow-hidden">
                     {project.thumbnailDataUrl ? (
                       <img
                         src={project.thumbnailDataUrl}
@@ -356,16 +355,16 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         className="w-full h-full object-contain rounded-lg bg-white transition-transform duration-200 group-hover:scale-[1.02]"
                       />
                     ) : (
-                      <div className="w-full h-full rounded-lg bg-white border border-[#ECE8E0] flex items-center justify-center text-xs text-[#7A746B]">
+                      <div className="w-full h-full rounded-lg bg-white dark:bg-[#2D2A27] border border-[#ECE8E0] dark:border-[#3A3631] flex items-center justify-center text-xs text-[#7A746B] dark:text-[#A39C92]">
                         Saved Sketch
                       </div>
                     )}
                   </div>
-                  <div className="p-4 border-t border-[#F0ECE4]">
-                    <h3 className="font-medium text-base text-[#1F1D1B] truncate group-hover:text-[#1E4D3B] transition-colors">
+                  <div className="p-4 border-t border-[#F0ECE4] dark:border-[#2C2926]">
+                    <h3 className="font-medium text-base text-[#1F1D1B] dark:text-[#F3F0EA] truncate group-hover:text-[#1E4D3B] dark:group-hover:text-[#74C6A3] transition-colors">
                       {project.title}
                     </h3>
-                    <div className="flex items-center gap-2 text-xs text-[#6B655D] mt-1">
+                    <div className="flex items-center gap-2 text-xs text-[#6B655D] dark:text-[#A39C92] mt-1">
                       <span>{project.category}</span>
                       <span aria-hidden="true">·</span>
                       <span className="inline-flex items-center gap-1 tabular-nums">
@@ -384,9 +383,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   key={page.id}
                   type="button"
                   onClick={() => onPreviewStockPage(page)}
-                  className="group text-left bg-white rounded-2xl border border-[#E6E2DA] overflow-hidden hover:border-[#1E4D3B]/45 transition-all cursor-pointer"
+                  className="group text-left bg-white dark:bg-[#1D1C1A] rounded-2xl border border-[#E6E2DA] dark:border-[#302D29] overflow-hidden hover:border-[#1E4D3B]/45 dark:hover:border-[#74C6A3]/50 transition-all cursor-pointer"
                 >
-                  <div className="aspect-[3/4] bg-[#F5F2EC] p-3 flex items-center justify-center overflow-hidden">
+                  <div className="aspect-[3/4] bg-[#F5F2EC] dark:bg-[#262421] p-3 flex items-center justify-center overflow-hidden">
                     <img
                       src={getStockPagePreviewUrl(page)}
                       alt={page.title}
@@ -394,11 +393,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       className="w-full h-full object-contain rounded-lg bg-white transition-transform duration-200 group-hover:scale-[1.02]"
                     />
                   </div>
-                  <div className="p-4 border-t border-[#F0ECE4]">
-                    <h3 className="font-medium text-base text-[#1F1D1B] truncate group-hover:text-[#1E4D3B] transition-colors">
+                  <div className="p-4 border-t border-[#F0ECE4] dark:border-[#2C2926]">
+                    <h3 className="font-medium text-base text-[#1F1D1B] dark:text-[#F3F0EA] truncate group-hover:text-[#1E4D3B] dark:group-hover:text-[#74C6A3] transition-colors">
                       {page.title}
                     </h3>
-                    <p className="text-xs text-[#6B655D] mt-1">
+                    <p className="text-xs text-[#6B655D] dark:text-[#A39C92] mt-1">
                       {page.category}
                       <span aria-hidden="true" className="mx-1.5">·</span>
                       Ready to color
@@ -411,23 +410,26 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </section>
 
         {/* Signature Highlights Across Collections */}
-        <section aria-labelledby="featured-collection-heading" className="pt-2 border-t border-[#ECE8E0]">
+        <section
+          aria-labelledby="featured-collection-heading"
+          className="pt-2 border-t border-[#ECE8E0] dark:border-[#2C2926]"
+        >
           <div className="flex items-center justify-between mb-5 pt-6">
             <div>
               <h2
                 id="featured-collection-heading"
-                className="font-display text-2xl font-semibold text-[#1F1D1B]"
+                className="font-display text-2xl font-semibold text-[#1F1D1B] dark:text-[#F3F0EA]"
               >
                 Studio Highlights
               </h2>
-              <p className="text-xs text-[#6B655D] mt-0.5">
+              <p className="text-xs text-[#6B655D] dark:text-[#A39C92] mt-0.5">
                 Tap any illustration to preview full screen before coloring
               </p>
             </div>
             <button
               type="button"
               onClick={() => onNavigate('library')}
-              className="min-h-[44px] px-3 text-sm font-medium text-[#1E4D3B] hover:underline inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              className="min-h-[44px] px-3 text-sm font-medium text-[#1E4D3B] dark:text-[#74C6A3] hover:underline inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
               <span>All {STOCK_COLORING_PAGES.length} Pages</span>
               <ArrowRight className="w-4 h-4" />
@@ -440,9 +442,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 key={page.id}
                 type="button"
                 onClick={() => onPreviewStockPage(page)}
-                className="group text-left bg-white rounded-2xl border border-[#E6E2DA] overflow-hidden hover:border-[#1E4D3B]/45 transition-all cursor-pointer"
+                className="group text-left bg-white dark:bg-[#1D1C1A] rounded-2xl border border-[#E6E2DA] dark:border-[#302D29] overflow-hidden hover:border-[#1E4D3B]/45 dark:hover:border-[#74C6A3]/50 transition-all cursor-pointer"
               >
-                <div className="aspect-[3/4] bg-[#F5F2EC] p-2.5 overflow-hidden">
+                <div className="aspect-[3/4] bg-[#F5F2EC] dark:bg-[#262421] p-2.5 overflow-hidden">
                   <img
                     src={getStockPagePreviewUrl(page)}
                     alt={page.title}
@@ -451,11 +453,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     className="w-full h-full object-contain rounded-lg bg-white transition-transform duration-200 group-hover:scale-[1.03]"
                   />
                 </div>
-                <div className="p-3.5 border-t border-[#F0ECE4]">
-                  <h3 className="text-sm font-medium text-[#1F1D1B] truncate group-hover:text-[#1E4D3B]">
+                <div className="p-3.5 border-t border-[#F0ECE4] dark:border-[#2C2926]">
+                  <h3 className="text-sm font-medium text-[#1F1D1B] dark:text-[#F3F0EA] truncate group-hover:text-[#1E4D3B] dark:group-hover:text-[#74C6A3]">
                     {page.title}
                   </h3>
-                  <p className="text-xs text-[#6B655D] mt-0.5 truncate">
+                  <p className="text-xs text-[#6B655D] dark:text-[#A39C92] mt-0.5 truncate">
                     {page.category}
                   </p>
                 </div>

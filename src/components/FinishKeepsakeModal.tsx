@@ -389,23 +389,23 @@ export const FinishKeepsakeModal: React.FC<FinishKeepsakeModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="finish-keepsake-modal-title"
-      className="fixed inset-0 z-50 bg-[#1F1D1B]/65 backdrop-blur-sm flex items-center justify-center pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]"
+      className="fixed inset-0 z-50 bg-[#1F1D1B]/65 dark:bg-black/75 backdrop-blur-sm flex items-center justify-center pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]"
       onClick={handleBackdropClick}
     >
       <div
-        className="bg-[#FAF9F7] rounded-3xl border border-[#DFDBD2] max-w-4xl w-full max-h-[calc(100dvh-2rem)] overflow-hidden flex flex-col shadow-2xl"
+        className="bg-[#FAF9F7] dark:bg-[#1A1917] rounded-3xl border border-[#DFDBD2] dark:border-[#34302C] max-w-4xl w-full max-h-[calc(100dvh-2rem)] overflow-hidden flex flex-col shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Bar: Title + 3-Tab Segmented Control + Close */}
-        <div className="bg-white border-b border-[#E6E2DA] px-4 sm:px-6 py-3.5 flex flex-col gap-3 shrink-0">
+        <div className="bg-white dark:bg-[#1E1D1B] border-b border-[#E6E2DA] dark:border-[#2F2C28] px-4 sm:px-6 py-3.5 flex flex-col gap-3 shrink-0">
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <p className="text-xs font-medium text-[#6B655D] uppercase tracking-wider">
+              <p className="text-xs font-medium text-[#6B655D] dark:text-[#A39C92] uppercase tracking-wider">
                 Finish &amp; Export
               </p>
               <h2
                 id="finish-keepsake-modal-title"
-                className="font-display text-xl sm:text-2xl font-semibold text-[#1F1D1B] truncate"
+                className="font-display text-xl sm:text-2xl font-semibold text-[#1F1D1B] dark:text-[#F3F0EA] truncate"
               >
                 {title.trim() || 'Untitled Artwork'}
               </h2>
@@ -417,7 +417,7 @@ export const FinishKeepsakeModal: React.FC<FinishKeepsakeModalProps> = ({
               onClick={onClose}
               disabled={isBusy}
               aria-label="Close finish sheet"
-              className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-[#5C574F] hover:bg-[#F3F0EA] hover:text-[#1F1D1B] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer shrink-0"
+              className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-[#5C574F] dark:text-[#A8A196] hover:bg-[#F3F0EA] dark:hover:bg-[#2A2825] hover:text-[#1F1D1B] dark:hover:text-[#F3F0EA] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer shrink-0"
             >
               <X className="w-5 h-5" />
             </button>
@@ -428,7 +428,7 @@ export const FinishKeepsakeModal: React.FC<FinishKeepsakeModalProps> = ({
           <div
             role="tablist"
             aria-label="Finish and export modes"
-            className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-[#F2EFE9] border border-[#E6E2DA]"
+            className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-[#F2EFE9] dark:bg-[#262421] border border-[#E6E2DA] dark:border-[#322F2B]"
           >
             {TAB_ITEMS.map((tab) => {
               const selected = activeTab === tab.id;
@@ -444,8 +444,8 @@ export const FinishKeepsakeModal: React.FC<FinishKeepsakeModalProps> = ({
                   onClick={() => handleTabChange(tab.id)}
                   className={`min-h-[44px] px-3 py-2 rounded-xl text-sm font-semibold transition-all cursor-pointer flex items-center justify-center gap-1.5 disabled:cursor-not-allowed ${
                     selected
-                      ? 'bg-white text-[#1F1D1B] shadow-sm ring-1 ring-[#DFDBD2]'
-                      : 'text-[#5C574F] hover:text-[#1F1D1B] hover:bg-white/50'
+                      ? 'bg-white dark:bg-[#33302B] text-[#1F1D1B] dark:text-[#F3F0EA] shadow-sm ring-1 ring-[#DFDBD2] dark:ring-[#46423C]'
+                      : 'text-[#5C574F] dark:text-[#A8A196] hover:text-[#1F1D1B] dark:hover:text-[#F3F0EA] hover:bg-white/50 dark:hover:bg-[#2D2A27]'
                   }`}
                 >
                   <span>{tab.label}</span>
@@ -463,8 +463,8 @@ export const FinishKeepsakeModal: React.FC<FinishKeepsakeModalProps> = ({
             aria-live="polite"
             className={`px-5 py-2.5 text-sm font-medium border-b shrink-0 ${
               actionError
-                ? 'bg-[#FDF2F2] text-[#9B1C1C] border-[#F8D7DA]'
-                : 'bg-[#EEF6F2] text-[#1E4D3B] border-[#D3E7DC]'
+                ? 'bg-[#FDF2F2] dark:bg-[#351B1F] text-[#9B1C1C] dark:text-[#F4A5B0] border-[#F8D7DA] dark:border-[#5C2B33]'
+                : 'bg-[#EEF6F2] dark:bg-[#172B23] text-[#1E4D3B] dark:text-[#8AD5B5] border-[#D3E7DC] dark:border-[#244738]'
             }`}
           >
             {actionError || statusNotice}
@@ -482,8 +482,8 @@ export const FinishKeepsakeModal: React.FC<FinishKeepsakeModalProps> = ({
               className="flex flex-col md:flex-row min-h-full"
             >
               {/* Left: Live Composite Preview */}
-              <div className="flex-1 bg-[#F2EFE9] p-5 sm:p-7 flex flex-col items-center justify-center gap-3">
-                <div className="bg-white rounded-2xl border border-[#DFDBD2] shadow-sm p-2.5 max-w-[380px] w-full aspect-[3/4] flex items-center justify-center overflow-hidden">
+              <div className="flex-1 bg-[#F2EFE9] dark:bg-[#11100F] p-5 sm:p-7 flex flex-col items-center justify-center gap-3">
+                <div className="bg-white rounded-2xl border border-[#DFDBD2] dark:border-white/50 shadow-sm dark:shadow-[0_0_0_1px_rgba(255,255,255,0.42),0_0_24px_rgba(255,255,255,0.18),0_18px_40px_rgba(0,0,0,0.7)] p-2.5 max-w-[380px] w-full aspect-[3/4] flex items-center justify-center overflow-hidden">
                   {keepsakePreviewUrl ? (
                     <img
                       src={keepsakePreviewUrl}
@@ -500,8 +500,8 @@ export const FinishKeepsakeModal: React.FC<FinishKeepsakeModalProps> = ({
                   )}
                 </div>
                 {activePresetOption && (
-                  <p className="text-xs text-[#6B655D] text-center max-w-xs">
-                    <span className="font-semibold text-[#1F1D1B]">
+                  <p className="text-xs text-[#6B655D] dark:text-[#A39C92] text-center max-w-xs">
+                    <span className="font-semibold text-[#1F1D1B] dark:text-[#F3F0EA]">
                       {activePresetOption.label}:
                     </span>{' '}
                     {activePresetOption.description}
@@ -511,11 +511,11 @@ export const FinishKeepsakeModal: React.FC<FinishKeepsakeModalProps> = ({
 
 
               {/* Right: Keepsake Controls */}
-              <div className="w-full md:w-80 lg:w-96 p-5 sm:p-6 bg-white border-t md:border-t-0 md:border-l border-[#E6E2DA] flex flex-col justify-between gap-6">
+              <div className="w-full md:w-80 lg:w-96 p-5 sm:p-6 bg-white dark:bg-[#1D1C1A] border-t md:border-t-0 md:border-l border-[#E6E2DA] dark:border-[#2F2C28] flex flex-col justify-between gap-6">
                 <div className="space-y-6">
                   {/* Finish Preset */}
                   <div>
-                    <p className="text-xs font-semibold text-[#5C574F] uppercase tracking-wider mb-2.5">
+                    <p className="text-xs font-semibold text-[#5C574F] dark:text-[#A8A196] uppercase tracking-wider mb-2.5">
                       Keepsake Frame
                     </p>
                     <div className="grid grid-cols-1 gap-2">
@@ -530,15 +530,15 @@ export const FinishKeepsakeModal: React.FC<FinishKeepsakeModalProps> = ({
                             onClick={() => onSelectPreset(preset.id)}
                             className={`w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border text-left transition-all cursor-pointer flex items-center justify-between gap-3 disabled:opacity-50 ${
                               isSelected
-                                ? 'border-[#1E4D3B] bg-[#F2F7F4] text-[#1F1D1B] ring-1 ring-[#1E4D3B]'
-                                : 'border-[#DFDBD2] bg-white text-[#1F1D1B] hover:bg-[#FAF9F7]'
+                                ? 'border-[#1E4D3B] dark:border-[#74C6A3] bg-[#F2F7F4] dark:bg-[#183027] text-[#1F1D1B] dark:text-[#F3F0EA] ring-1 ring-[#1E4D3B] dark:ring-[#74C6A3]'
+                                : 'border-[#DFDBD2] dark:border-[#34302C] bg-white dark:bg-[#242220] text-[#1F1D1B] dark:text-[#F3F0EA] hover:bg-[#FAF9F7] dark:hover:bg-[#2B2926]'
                             }`}
                           >
                             <div className="min-w-0">
                               <div className="text-sm font-semibold leading-snug">
                                 {preset.label}
                               </div>
-                              <div className="text-xs text-[#6B655D] leading-snug mt-0.5">
+                              <div className="text-xs text-[#6B655D] dark:text-[#A39C92] leading-snug mt-0.5">
                                 {preset.description}
                               </div>
                             </div>
@@ -547,7 +547,7 @@ export const FinishKeepsakeModal: React.FC<FinishKeepsakeModalProps> = ({
                               className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 ${
                                 isSelected
                                   ? 'bg-[#1E4D3B] text-white'
-                                  : 'border border-[#D0C9BE] bg-transparent'
+                                  : 'border border-[#D0C9BE] dark:border-[#4A453E] bg-transparent'
                               }`}
                             >
                               {isSelected && (
@@ -564,11 +564,11 @@ export const FinishKeepsakeModal: React.FC<FinishKeepsakeModalProps> = ({
                   {/* Line-Art Tint Swatches (44x44pt hit targets + inner Check icon) */}
                   <div>
                     <div className="flex items-center justify-between mb-2.5">
-                      <p className="text-xs font-semibold text-[#5C574F] uppercase tracking-wider">
+                      <p className="text-xs font-semibold text-[#5C574F] dark:text-[#A8A196] uppercase tracking-wider">
                         Line-Art Tint
                       </p>
                       {activeTintOption && (
-                        <span className="text-xs font-medium text-[#1F1D1B]">
+                        <span className="text-xs font-medium text-[#1F1D1B] dark:text-[#F3F0EA]">
                           {activeTintOption.label}
                         </span>
                       )}
@@ -593,13 +593,13 @@ export const FinishKeepsakeModal: React.FC<FinishKeepsakeModalProps> = ({
                             onClick={() => onSelectLineTint(tint.id)}
                             className={`w-[44px] h-[44px] min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center transition-all cursor-pointer disabled:opacity-50 ${
                               isSelected
-                                ? 'bg-[#F2F7F4] ring-2 ring-[#1E4D3B]'
-                                : 'bg-[#FAF9F7] border border-[#E6E2DA] hover:bg-[#F2EFE9]'
+                                ? 'bg-[#F2F7F4] dark:bg-[#183027] ring-2 ring-[#1E4D3B] dark:ring-[#74C6A3]'
+                                : 'bg-[#FAF9F7] dark:bg-[#242220] border border-[#E6E2DA] dark:border-[#34302C] hover:bg-[#F2EFE9] dark:hover:bg-[#2C2A26]'
                             }`}
                           >
                             <span
                               style={{ backgroundColor: tint.hex }}
-                              className="w-7 h-7 rounded-full border border-black/15 shadow-inner flex items-center justify-center"
+                              className="w-7 h-7 rounded-full border border-black/15 dark:border-white/20 shadow-inner flex items-center justify-center"
                             >
                               {isSelected && (
                                 <Check
@@ -622,7 +622,7 @@ export const FinishKeepsakeModal: React.FC<FinishKeepsakeModalProps> = ({
                   <div>
                     <label
                       htmlFor="keepsake-signature-input"
-                      className="block text-xs font-semibold text-[#5C574F] uppercase tracking-wider mb-2"
+                      className="block text-xs font-semibold text-[#5C574F] dark:text-[#A8A196] uppercase tracking-wider mb-2"
                     >
                       Corner Signature
                     </label>
@@ -636,7 +636,7 @@ export const FinishKeepsakeModal: React.FC<FinishKeepsakeModalProps> = ({
                         maxLength={40}
                         placeholder="Signed by you, 2026"
                         autoComplete="off"
-                        className="w-full min-h-[44px] rounded-xl border border-[#DFDBD2] bg-[#FAF9F7] px-3.5 pr-11 py-2 text-base text-[#1F1D1B] placeholder:text-[#969087] focus:outline-none focus:bg-white focus:border-[#1E4D3B] focus:ring-2 focus:ring-[#1E4D3B]/15 disabled:opacity-50"
+                        className="w-full min-h-[44px] rounded-xl border border-[#DFDBD2] dark:border-[#36322E] bg-[#FAF9F7] dark:bg-[#242220] px-3.5 pr-11 py-2 text-base text-[#1F1D1B] dark:text-[#F3F0EA] placeholder:text-[#969087] dark:placeholder:text-[#7A746B] focus:outline-none focus:bg-white dark:focus:bg-[#2A2825] focus:border-[#1E4D3B] dark:focus:border-[#74C6A3] focus:ring-2 focus:ring-[#1E4D3B]/15 dark:focus:ring-[#74C6A3]/20 disabled:opacity-50"
                       />
                       {signatureText.length > 0 && (
                         <button
@@ -644,7 +644,7 @@ export const FinishKeepsakeModal: React.FC<FinishKeepsakeModalProps> = ({
                           disabled={isBusy}
                           onClick={() => onChangeSignature('')}
                           aria-label="Clear signature"
-                          className="absolute right-0 min-w-[44px] min-h-[44px] flex items-center justify-center text-[#6B655D] hover:text-[#1F1D1B] cursor-pointer disabled:opacity-40"
+                          className="absolute right-0 min-w-[44px] min-h-[44px] flex items-center justify-center text-[#6B655D] dark:text-[#A39C92] hover:text-[#1F1D1B] dark:hover:text-[#F3F0EA] cursor-pointer disabled:opacity-40"
                         >
                           <X className="w-4 h-4" />
                         </button>
@@ -660,7 +660,7 @@ export const FinishKeepsakeModal: React.FC<FinishKeepsakeModalProps> = ({
                     type="button"
                     disabled={isBusy}
                     onClick={handleShareKeepsake}
-                    className="w-full min-h-[48px] px-5 py-3 rounded-xl bg-[#1E4D3B] text-white text-sm font-semibold hover:bg-[#173D2E] active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2 cursor-pointer shadow-sm"
+                    className="w-full min-h-[48px] px-5 py-3 rounded-xl bg-[#1E4D3B] text-white text-sm font-semibold hover:bg-[#173D2E] dark:hover:bg-[#256049] active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2 cursor-pointer shadow-sm"
                   >
                     {busyAction === 'keepsake' ? (
                       <>
@@ -688,8 +688,8 @@ export const FinishKeepsakeModal: React.FC<FinishKeepsakeModalProps> = ({
               className="flex flex-col md:flex-row min-h-full"
             >
               {/* Left: Timelapse Frame Stage */}
-              <div className="flex-1 bg-[#F2EFE9] p-5 sm:p-7 flex flex-col items-center justify-center gap-3">
-                <div className="bg-white rounded-2xl border border-[#DFDBD2] shadow-sm p-2.5 max-w-[380px] w-full aspect-[3/4] flex items-center justify-center overflow-hidden">
+              <div className="flex-1 bg-[#F2EFE9] dark:bg-[#11100F] p-5 sm:p-7 flex flex-col items-center justify-center gap-3">
+                <div className="bg-white rounded-2xl border border-[#DFDBD2] dark:border-white/50 shadow-sm dark:shadow-[0_0_0_1px_rgba(255,255,255,0.42),0_0_24px_rgba(255,255,255,0.18),0_18px_40px_rgba(0,0,0,0.7)] p-2.5 max-w-[380px] w-full aspect-[3/4] flex items-center justify-center overflow-hidden">
                   {currentFrameUrl ? (
                     <img
                       src={currentFrameUrl}
@@ -712,7 +712,7 @@ export const FinishKeepsakeModal: React.FC<FinishKeepsakeModalProps> = ({
 
 
                 {timelapseFrames.length > 0 && (
-                  <p className="text-xs font-medium text-[#5C574F] tabular-nums">
+                  <p className="text-xs font-medium text-[#5C574F] dark:text-[#A8A196] tabular-nums">
                     Frame {frameIndex + 1} of {timelapseFrames.length}
                   </p>
                 )}
@@ -720,13 +720,13 @@ export const FinishKeepsakeModal: React.FC<FinishKeepsakeModalProps> = ({
 
 
               {/* Right: Playback, Scrubber, Speed, Export */}
-              <div className="w-full md:w-80 lg:w-96 p-5 sm:p-6 bg-white border-t md:border-t-0 md:border-l border-[#E6E2DA] flex flex-col justify-between gap-6">
+              <div className="w-full md:w-80 lg:w-96 p-5 sm:p-6 bg-white dark:bg-[#1D1C1A] border-t md:border-t-0 md:border-l border-[#E6E2DA] dark:border-[#2F2C28] flex flex-col justify-between gap-6">
                 <div className="space-y-6">
                   <div>
-                    <p className="text-xs font-semibold text-[#5C574F] uppercase tracking-wider mb-1">
+                    <p className="text-xs font-semibold text-[#5C574F] dark:text-[#A8A196] uppercase tracking-wider mb-1">
                       Stroke Replay
                     </p>
-                    <p className="text-sm text-[#5C574F] leading-relaxed">
+                    <p className="text-sm text-[#5C574F] dark:text-[#A8A196] leading-relaxed">
                       Watch your coloring come to life from first brushstroke to
                       final finish, then export a shareable video.
                     </p>
@@ -734,7 +734,7 @@ export const FinishKeepsakeModal: React.FC<FinishKeepsakeModalProps> = ({
 
 
                   {/* Play / Pause + Restart + Scrubber */}
-                  <div className="space-y-3 rounded-2xl bg-[#FAF9F7] border border-[#E6E2DA] p-4">
+                  <div className="space-y-3 rounded-2xl bg-[#FAF9F7] dark:bg-[#242220] border border-[#E6E2DA] dark:border-[#322F2B] p-4">
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
@@ -743,7 +743,7 @@ export const FinishKeepsakeModal: React.FC<FinishKeepsakeModalProps> = ({
                         aria-label={
                           isPlaying ? 'Pause timelapse' : 'Play timelapse'
                         }
-                        className="flex-1 min-h-[44px] px-4 py-2 rounded-xl bg-[#1F1D1B] text-white text-sm font-semibold hover:bg-[#33302D] disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                        className="flex-1 min-h-[44px] px-4 py-2 rounded-xl bg-[#1F1D1B] dark:bg-[#F3F0EA] text-white dark:text-[#141312] text-sm font-semibold hover:bg-[#33302D] dark:hover:bg-white disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-2 cursor-pointer"
                       >
                         {isPlaying ? (
                           <>
@@ -767,7 +767,7 @@ export const FinishKeepsakeModal: React.FC<FinishKeepsakeModalProps> = ({
                           setFrameIndex(0);
                         }}
                         aria-label="Restart timelapse from first frame"
-                        className="min-w-[44px] min-h-[44px] rounded-xl border border-[#DFDBD2] bg-white text-[#1F1D1B] hover:bg-[#F3F0EA] disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex items-center justify-center cursor-pointer"
+                        className="min-w-[44px] min-h-[44px] rounded-xl border border-[#DFDBD2] dark:border-[#3A3631] bg-white dark:bg-[#1E1D1B] text-[#1F1D1B] dark:text-[#F3F0EA] hover:bg-[#F3F0EA] dark:hover:bg-[#2D2A27] disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex items-center justify-center cursor-pointer"
                       >
                         <RotateCcw className="w-4 h-4" />
                       </button>
@@ -776,7 +776,7 @@ export const FinishKeepsakeModal: React.FC<FinishKeepsakeModalProps> = ({
 
                     {/* Scrubber */}
                     <div className="pt-1">
-                      <div className="flex items-center justify-between text-xs text-[#6B655D] mb-1 tabular-nums">
+                      <div className="flex items-center justify-between text-xs text-[#6B655D] dark:text-[#A39C92] mb-1 tabular-nums">
                         <label htmlFor="timelapse-scrubber">Timeline</label>
                         <span>
                           {timelapseFrames.length > 0
@@ -809,7 +809,7 @@ export const FinishKeepsakeModal: React.FC<FinishKeepsakeModalProps> = ({
 
                   {/* Speed Selector (1x / 2x / 4x) */}
                   <div>
-                    <p className="text-xs font-semibold text-[#5C574F] uppercase tracking-wider mb-2.5">
+                    <p className="text-xs font-semibold text-[#5C574F] dark:text-[#A8A196] uppercase tracking-wider mb-2.5">
                       Playback &amp; Export Speed
                     </p>
                     <div className="grid grid-cols-3 gap-2">
@@ -824,8 +824,8 @@ export const FinishKeepsakeModal: React.FC<FinishKeepsakeModalProps> = ({
                             onClick={() => setSpeedMultiplier(speed)}
                             className={`min-h-[44px] px-3 py-2 rounded-xl border text-sm font-semibold tabular-nums transition-all cursor-pointer disabled:opacity-50 ${
                               selected
-                                ? 'border-[#1E4D3B] bg-[#F2F7F4] text-[#1E4D3B] ring-1 ring-[#1E4D3B]'
-                                : 'border-[#DFDBD2] bg-white text-[#1F1D1B] hover:bg-[#FAF9F7]'
+                                ? 'border-[#1E4D3B] dark:border-[#74C6A3] bg-[#F2F7F4] dark:bg-[#183027] text-[#1E4D3B] dark:text-[#74C6A3] ring-1 ring-[#1E4D3B] dark:ring-[#74C6A3]'
+                                : 'border-[#DFDBD2] dark:border-[#34302C] bg-white dark:bg-[#242220] text-[#1F1D1B] dark:text-[#F3F0EA] hover:bg-[#FAF9F7] dark:hover:bg-[#2B2926]'
                             }`}
                           >
                             {speed}×
@@ -840,7 +840,7 @@ export const FinishKeepsakeModal: React.FC<FinishKeepsakeModalProps> = ({
                 {/* Export Timelapse Video CTA */}
                 <div className="space-y-2">
                   {!videoSupported && (
-                    <p className="text-xs text-[#6B655D]">
+                    <p className="text-xs text-[#6B655D] dark:text-[#A39C92]">
                       Video recording isn&apos;t supported in this browser.
                     </p>
                   )}
@@ -850,7 +850,7 @@ export const FinishKeepsakeModal: React.FC<FinishKeepsakeModalProps> = ({
                       isBusy || timelapseFrames.length < 2 || !videoSupported
                     }
                     onClick={handleExportTimelapse}
-                    className="w-full min-h-[48px] px-5 py-3 rounded-xl bg-[#1E4D3B] text-white text-sm font-semibold hover:bg-[#173D2E] active:scale-[0.99] disabled:opacity-45 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2 cursor-pointer shadow-sm"
+                    className="w-full min-h-[48px] px-5 py-3 rounded-xl bg-[#1E4D3B] text-white text-sm font-semibold hover:bg-[#173D2E] dark:hover:bg-[#256049] active:scale-[0.99] disabled:opacity-45 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2 cursor-pointer shadow-sm"
                   >
                     {busyAction === 'timelapse' ? (
                       <>
@@ -878,18 +878,18 @@ export const FinishKeepsakeModal: React.FC<FinishKeepsakeModalProps> = ({
               className="p-5 sm:p-7 max-w-2xl mx-auto space-y-5"
             >
               {/* Print-Ready HD Photo Card */}
-              <section className="rounded-2xl bg-white border border-[#E6E2DA] p-5 sm:p-6 space-y-4 shadow-xs">
+              <section className="rounded-2xl bg-white dark:bg-[#1D1C1A] border border-[#E6E2DA] dark:border-[#302D29] p-5 sm:p-6 space-y-4 shadow-xs">
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <h3 className="font-display text-lg font-semibold text-[#1F1D1B]">
+                    <h3 className="font-display text-lg font-semibold text-[#1F1D1B] dark:text-[#F3F0EA]">
                       Print-Ready HD Photo
                     </h3>
-                    <p className="text-sm text-[#5C574F] mt-1">
+                    <p className="text-sm text-[#5C574F] dark:text-[#A8A196] mt-1">
                       Full-resolution artwork exported cleanly without framing
                       margins, ready for printing or archiving.
                     </p>
                   </div>
-                  <span className="px-2.5 py-1 rounded-lg bg-[#F2EFE9] text-[#5C574F] text-xs font-semibold tabular-nums shrink-0">
+                  <span className="px-2.5 py-1 rounded-lg bg-[#F2EFE9] dark:bg-[#282623] text-[#5C574F] dark:text-[#B5AEA4] text-xs font-semibold tabular-nums shrink-0">
                     2400 × 3200
                   </span>
                 </div>
@@ -900,7 +900,7 @@ export const FinishKeepsakeModal: React.FC<FinishKeepsakeModalProps> = ({
                     type="button"
                     disabled={isBusy || !onExportHdPhoto}
                     onClick={() => handleExportHd('png')}
-                    className="w-full min-h-[48px] px-4 py-3 rounded-xl bg-[#1E4D3B] text-white text-sm font-semibold hover:bg-[#173D2E] active:scale-[0.99] disabled:opacity-45 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2 cursor-pointer"
+                    className="w-full min-h-[48px] px-4 py-3 rounded-xl bg-[#1E4D3B] text-white text-sm font-semibold hover:bg-[#173D2E] dark:hover:bg-[#256049] active:scale-[0.99] disabled:opacity-45 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2 cursor-pointer"
                   >
                     {busyAction === 'hd-png' ? (
                       <>
@@ -920,7 +920,7 @@ export const FinishKeepsakeModal: React.FC<FinishKeepsakeModalProps> = ({
                     type="button"
                     disabled={isBusy || !onExportHdPhoto}
                     onClick={() => handleExportHd('jpeg')}
-                    className="w-full min-h-[48px] px-4 py-3 rounded-xl border border-[#DFDBD2] bg-[#FAF9F7] text-[#1F1D1B] text-sm font-semibold hover:bg-[#F2EFE9] active:scale-[0.99] disabled:opacity-45 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2 cursor-pointer"
+                    className="w-full min-h-[48px] px-4 py-3 rounded-xl border border-[#DFDBD2] dark:border-[#36322E] bg-[#FAF9F7] dark:bg-[#242220] text-[#1F1D1B] dark:text-[#F3F0EA] text-sm font-semibold hover:bg-[#F2EFE9] dark:hover:bg-[#2E2B28] active:scale-[0.99] disabled:opacity-45 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2 cursor-pointer"
                   >
                     {busyAction === 'hd-jpeg' ? (
                       <>
@@ -938,7 +938,7 @@ export const FinishKeepsakeModal: React.FC<FinishKeepsakeModalProps> = ({
 
 
                 {!onExportHdPhoto && (
-                  <p className="text-xs text-[#6B655D]">
+                  <p className="text-xs text-[#6B655D] dark:text-[#A39C92]">
                     HD photo export is not connected in this view.
                   </p>
                 )}
@@ -946,19 +946,19 @@ export const FinishKeepsakeModal: React.FC<FinishKeepsakeModalProps> = ({
 
 
               {/* 4-Second Seamless FX Loop Video Card */}
-              <section className="rounded-2xl bg-white border border-[#E6E2DA] p-5 sm:p-6 space-y-4 shadow-xs">
+              <section className="rounded-2xl bg-white dark:bg-[#1D1C1A] border border-[#E6E2DA] dark:border-[#302D29] p-5 sm:p-6 space-y-4 shadow-xs">
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <h3 className="font-display text-lg font-semibold text-[#1F1D1B] flex items-center gap-2">
-                      <Sparkles className="w-4 h-4 text-[#1E4D3B]" />
+                    <h3 className="font-display text-lg font-semibold text-[#1F1D1B] dark:text-[#F3F0EA] flex items-center gap-2">
+                      <Sparkles className="w-4 h-4 text-[#1E4D3B] dark:text-[#74C6A3]" />
                       <span>4-Second Seamless FX Loop</span>
                     </h3>
-                    <p className="text-sm text-[#5C574F] mt-1">
+                    <p className="text-sm text-[#5C574F] dark:text-[#A8A196] mt-1">
                       Capture twinkling lights, falling snow, and animated
                       shimmer strokes in a smooth 4-second looping video.
                     </p>
                   </div>
-                  <span className="px-2.5 py-1 rounded-lg bg-[#F2EFE9] text-[#5C574F] text-xs font-semibold tabular-nums shrink-0">
+                  <span className="px-2.5 py-1 rounded-lg bg-[#F2EFE9] dark:bg-[#282623] text-[#5C574F] dark:text-[#B5AEA4] text-xs font-semibold tabular-nums shrink-0">
                     4s Loop
                   </span>
                 </div>
@@ -970,7 +970,7 @@ export const FinishKeepsakeModal: React.FC<FinishKeepsakeModalProps> = ({
                       type="button"
                       disabled={isBusy}
                       onClick={handleExportFxLoop}
-                      className="w-full min-h-[48px] px-5 py-3 rounded-xl bg-[#1E4D3B] text-white text-sm font-semibold hover:bg-[#173D2E] active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2 cursor-pointer"
+                      className="w-full min-h-[48px] px-5 py-3 rounded-xl bg-[#1E4D3B] text-white text-sm font-semibold hover:bg-[#173D2E] dark:hover:bg-[#256049] active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2 cursor-pointer"
                     >
                       {busyAction === 'fx-loop' ? (
                         <>
@@ -990,13 +990,13 @@ export const FinishKeepsakeModal: React.FC<FinishKeepsakeModalProps> = ({
 
                     {(busyAction === 'fx-loop' || fxLoopProgress > 0) && (
                       <div className="space-y-1.5">
-                        <div className="flex items-center justify-between text-xs text-[#5C574F] tabular-nums">
+                        <div className="flex items-center justify-between text-xs text-[#5C574F] dark:text-[#A8A196] tabular-nums">
                           <span>
                             {busyAction === 'fx-loop'
                               ? 'Recording seamless animation…'
                               : 'Render complete'}
                           </span>
-                          <span className="font-semibold text-[#1F1D1B]">
+                          <span className="font-semibold text-[#1F1D1B] dark:text-[#F3F0EA]">
                             {fxLoopProgress}%
                           </span>
                         </div>
@@ -1006,10 +1006,10 @@ export const FinishKeepsakeModal: React.FC<FinishKeepsakeModalProps> = ({
                           aria-valuenow={fxLoopProgress}
                           aria-valuemin={0}
                           aria-valuemax={100}
-                          className="w-full h-2.5 rounded-full bg-[#ECE8E0] overflow-hidden"
+                          className="w-full h-2.5 rounded-full bg-[#ECE8E0] dark:bg-[#2C2926] overflow-hidden"
                         >
                           <div
-                            className="h-full bg-[#1E4D3B] rounded-full transition-[width] duration-150 ease-out"
+                            className="h-full bg-[#1E4D3B] dark:bg-[#74C6A3] rounded-full transition-[width] duration-150 ease-out"
                             style={{ width: `${fxLoopProgress}%` }}
                           />
                         </div>
@@ -1017,7 +1017,7 @@ export const FinishKeepsakeModal: React.FC<FinishKeepsakeModalProps> = ({
                     )}
                   </div>
                 ) : (
-                  <div className="rounded-xl bg-[#FAF9F7] border border-[#E6E2DA] px-4 py-3.5 text-sm text-[#5C574F] leading-relaxed">
+                  <div className="rounded-xl bg-[#FAF9F7] dark:bg-[#242220] border border-[#E6E2DA] dark:border-[#322F2B] px-4 py-3.5 text-sm text-[#5C574F] dark:text-[#A8A196] leading-relaxed">
                     {!hasAnimatedFx ? (
                       <p>
                         No animated FX strokes painted yet. Add a few touches

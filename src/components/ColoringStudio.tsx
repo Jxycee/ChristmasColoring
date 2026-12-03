@@ -9,6 +9,7 @@ import {
   Layers,
   Maximize2,
   Minimize2,
+  Moon,
   Pause,
   PenTool,
   Play,
@@ -19,6 +20,7 @@ import {
   CheckCircle2,
   CloudSnow,
   Sparkles,
+  Sun,
   Trash2,
   Undo2,
   X,
@@ -120,6 +122,8 @@ import {
 interface ColoringStudioProps {
   session: StudioSession;
   user: User | null;
+  isDarkMode: boolean;
+  onToggleDarkMode: () => void;
   onExit: () => void;
   onProjectSaved: (project: SavedProject) => void;
 }
@@ -162,6 +166,8 @@ function clampZoom(z: number): number {
 export const ColoringStudio: React.FC<ColoringStudioProps> = ({
   session,
   user,
+  isDarkMode,
+  onToggleDarkMode,
   onExit,
   onProjectSaved,
 }) => {
@@ -2040,7 +2046,6 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
         outWidth: 1080,
         outHeight: 1440,
         fps: 30,
-        onProgress: setVideoProgress,
       });
 
       const blobUrl = URL.createObjectURL(result.blob);
@@ -2102,17 +2107,17 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
   const showMiniNavigator = zoom > 1.65;
 
   return (
-    <div className="h-[100dvh] w-full flex flex-col bg-[#ECE8E0] overflow-hidden select-none">
+    <div className="h-[100dvh] w-full flex flex-col bg-[#ECE8E0] dark:bg-[#0F0E0D] overflow-hidden select-none transition-colors">
       {/* Studio Top Bar (Hidden in Focus Mode) */}
       {!focusMode && (
-        <header className="h-14 sm:h-16 bg-[#FAF9F7] border-b border-[#DFDBD2] px-3 sm:px-5 flex items-center justify-between gap-2 shrink-0 z-20">
+        <header className="h-14 sm:h-16 bg-[#FAF9F7] dark:bg-[#181715] border-b border-[#DFDBD2] dark:border-[#2C2926] px-3 sm:px-5 flex items-center justify-between gap-2 shrink-0 z-20 transition-colors">
           {/* Left: Back + Editable Title */}
           <div className="flex items-center gap-2 min-w-0">
             <button
               type="button"
               onClick={() => void handleExitStudio()}
               aria-label="Back to Home"
-              className="min-w-[44px] min-h-[44px] rounded-xl border border-[#DFDBD2] bg-white text-[#1F1D1B] hover:bg-[#F3F0EA] flex items-center justify-center transition-colors cursor-pointer shrink-0"
+              className="min-w-[44px] min-h-[44px] rounded-xl border border-[#DFDBD2] dark:border-[#322F2B] bg-white dark:bg-[#22201E] text-[#1F1D1B] dark:text-[#F3F0EA] hover:bg-[#F3F0EA] dark:hover:bg-[#2B2926] flex items-center justify-center transition-colors cursor-pointer shrink-0"
             >
               <ArrowLeft className="w-5 h-5" />
             </button>
@@ -2123,20 +2128,20 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
               maxLength={120}
               onChange={(e) => handleTitleChange(e.target.value)}
               aria-label="Artwork title"
-              className="min-w-0 w-24 sm:w-40 md:w-52 min-h-[40px] px-2.5 py-1 rounded-lg bg-transparent hover:bg-white focus:bg-white border border-transparent focus:border-[#1E4D3B] font-display text-base sm:text-lg font-semibold text-[#1F1D1B] truncate focus:outline-none"
+              className="min-w-0 w-24 sm:w-40 md:w-52 min-h-[40px] px-2.5 py-1 rounded-lg bg-transparent hover:bg-white dark:hover:bg-[#242220] focus:bg-white dark:focus:bg-[#242220] border border-transparent focus:border-[#1E4D3B] dark:focus:border-[#74C6A3] font-display text-base sm:text-lg font-semibold text-[#1F1D1B] dark:text-[#F3F0EA] truncate focus:outline-none"
             />
           </div>
 
           {/* Center: Undo, Redo, Zoom (up to 1200%), Rotation, Motion Toggle & Pencil Mode */}
           <div className="flex items-center gap-1.5 sm:gap-2">
-            <div className="flex items-center bg-[#EFECE6] p-1 rounded-xl">
+            <div className="flex items-center bg-[#EFECE6] dark:bg-[#242220] p-1 rounded-xl">
               <button
                 type="button"
                 onClick={handleUndo}
                 disabled={!canUndo}
                 title="Undo (2-finger tap or Cmd+Z)"
                 aria-label="Undo"
-                className="min-w-[40px] min-h-[38px] rounded-lg flex items-center justify-center text-[#1F1D1B] hover:bg-white disabled:opacity-35 disabled:hover:bg-transparent transition-colors cursor-pointer"
+                className="min-w-[40px] min-h-[38px] rounded-lg flex items-center justify-center text-[#1F1D1B] dark:text-[#F3F0EA] hover:bg-white dark:hover:bg-[#312E2A] disabled:opacity-35 disabled:hover:bg-transparent transition-colors cursor-pointer"
               >
                 <Undo2 className="w-4 h-4" />
               </button>
@@ -2146,19 +2151,19 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
                 disabled={!canRedo}
                 title="Redo (3-finger tap or Cmd+Shift+Z)"
                 aria-label="Redo"
-                className="min-w-[40px] min-h-[38px] rounded-lg flex items-center justify-center text-[#1F1D1B] hover:bg-white disabled:opacity-35 disabled:hover:bg-transparent transition-colors cursor-pointer"
+                className="min-w-[40px] min-h-[38px] rounded-lg flex items-center justify-center text-[#1F1D1B] dark:text-[#F3F0EA] hover:bg-white dark:hover:bg-[#312E2A] disabled:opacity-35 disabled:hover:bg-transparent transition-colors cursor-pointer"
               >
                 <Redo2 className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="hidden md:flex items-center bg-[#EFECE6] p-1 rounded-xl">
+            <div className="hidden md:flex items-center bg-[#EFECE6] dark:bg-[#242220] p-1 rounded-xl">
               <button
                 type="button"
                 onClick={() => handleStepZoom(-1)}
                 aria-label="Zoom out"
                 title="Zoom out"
-                className="min-w-[34px] min-h-[36px] rounded-lg flex items-center justify-center text-[#1F1D1B] hover:bg-white cursor-pointer"
+                className="min-w-[34px] min-h-[36px] rounded-lg flex items-center justify-center text-[#1F1D1B] dark:text-[#F3F0EA] hover:bg-white dark:hover:bg-[#312E2A] cursor-pointer"
               >
                 <ZoomOut className="w-4 h-4" />
               </button>
@@ -2166,7 +2171,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
                 type="button"
                 onClick={handleResetView}
                 title="Reset zoom (up to 1200%), rotation, and center"
-                className="min-h-[36px] px-2 text-xs font-medium text-[#1F1D1B] tabular-nums hover:bg-white rounded-lg cursor-pointer whitespace-nowrap"
+                className="min-h-[36px] px-2 text-xs font-medium text-[#1F1D1B] dark:text-[#F3F0EA] tabular-nums hover:bg-white dark:hover:bg-[#312E2A] rounded-lg cursor-pointer whitespace-nowrap"
               >
                 {Math.round(zoom * 100)}%
                 {Math.abs(rotation) >= 1 ? ` · ${Math.round(rotation)}°` : ''}
@@ -2176,19 +2181,19 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
                 onClick={() => handleStepZoom(1)}
                 aria-label="Zoom in"
                 title="Zoom in up to 1200%"
-                className="min-w-[34px] min-h-[36px] rounded-lg flex items-center justify-center text-[#1F1D1B] hover:bg-white cursor-pointer"
+                className="min-w-[34px] min-h-[36px] rounded-lg flex items-center justify-center text-[#1F1D1B] dark:text-[#F3F0EA] hover:bg-white dark:hover:bg-[#312E2A] cursor-pointer"
               >
                 <ZoomIn className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="hidden lg:flex items-center bg-[#EFECE6] p-1 rounded-xl">
+            <div className="hidden lg:flex items-center bg-[#EFECE6] dark:bg-[#242220] p-1 rounded-xl">
               <button
                 type="button"
                 onClick={() => handleNudgeRotation(-15)}
                 title="Rotate page left (or twist with two fingers)"
                 aria-label="Rotate left"
-                className="min-w-[34px] min-h-[36px] rounded-lg flex items-center justify-center text-[#1F1D1B] hover:bg-white cursor-pointer"
+                className="min-w-[34px] min-h-[36px] rounded-lg flex items-center justify-center text-[#1F1D1B] dark:text-[#F3F0EA] hover:bg-white dark:hover:bg-[#312E2A] cursor-pointer"
               >
                 <RotateCcw className="w-4 h-4" />
               </button>
@@ -2197,7 +2202,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
                 onClick={() => handleNudgeRotation(15)}
                 title="Rotate page right (or twist with two fingers)"
                 aria-label="Rotate right"
-                className="min-w-[34px] min-h-[36px] rounded-lg flex items-center justify-center text-[#1F1D1B] hover:bg-white cursor-pointer"
+                className="min-w-[34px] min-h-[36px] rounded-lg flex items-center justify-center text-[#1F1D1B] dark:text-[#F3F0EA] hover:bg-white dark:hover:bg-[#312E2A] cursor-pointer"
               >
                 <RotateCw className="w-4 h-4" />
               </button>
@@ -2211,8 +2216,8 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
                 aria-label={fxPlaying ? 'Pause Light FX animations' : 'Play Light FX animations'}
                 className={`min-h-[40px] px-2.5 py-1.5 rounded-xl border text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
                   fxPlaying
-                    ? 'bg-[#F5EBD6] text-[#7A4B0C] border-[#DFC798] hover:bg-[#EFE1C2]'
-                    : 'bg-white text-[#5C574F] border-[#DFDBD2] hover:text-[#1F1D1B]'
+                    ? 'bg-[#F5EBD6] dark:bg-[#3A2D18] text-[#7A4B0C] dark:text-[#F0C16B] border-[#DFC798] dark:border-[#6B5125] hover:bg-[#EFE1C2] dark:hover:bg-[#47371E]'
+                    : 'bg-white dark:bg-[#22201E] text-[#5C574F] dark:text-[#B5AEA4] border-[#DFDBD2] dark:border-[#322F2B] hover:text-[#1F1D1B] dark:hover:text-[#F3F0EA]'
                 }`}
               >
                 {fxPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
@@ -2227,7 +2232,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
               className={`hidden sm:inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 rounded-xl border text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
                 applePencilOnly
                   ? 'bg-[#1E4D3B] text-white border-[#1E4D3B]'
-                  : 'bg-white text-[#5C574F] border-[#DFDBD2] hover:text-[#1F1D1B]'
+                  : 'bg-white dark:bg-[#22201E] text-[#5C574F] dark:text-[#B5AEA4] border-[#DFDBD2] dark:border-[#322F2B] hover:text-[#1F1D1B] dark:hover:text-[#F3F0EA]'
               }`}
             >
               <PenTool className="w-3.5 h-3.5" />
@@ -2237,14 +2242,25 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
             </button>
           </div>
 
-          {/* Right: Focus Mode, Save, Export & Palette Drawer Toggle */}
+          {/* Right: Theme Toggle, Focus Mode, Save, Mood, Finish & Palette Drawer Toggle */}
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {saveNotice && (
-              <span className="hidden sm:inline-flex items-center gap-1 text-xs font-medium text-[#1E4D3B] mr-1 whitespace-nowrap">
+              <span className="hidden sm:inline-flex items-center gap-1 text-xs font-medium text-[#1E4D3B] dark:text-[#74C6A3] mr-1 whitespace-nowrap">
                 <Check className="w-3.5 h-3.5" />
                 {saveNotice}
               </span>
             )}
+
+            <button
+              type="button"
+              onClick={onToggleDarkMode}
+              title={isDarkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+              aria-label={isDarkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+              aria-pressed={isDarkMode}
+              className="min-w-[42px] min-h-[42px] rounded-xl border border-[#DFDBD2] dark:border-[#322F2B] bg-white dark:bg-[#22201E] text-[#5C574F] dark:text-[#E7DFD2] hover:text-[#1F1D1B] dark:hover:text-white hover:bg-[#F3F0EA] dark:hover:bg-[#2B2926] transition-colors inline-flex items-center justify-center cursor-pointer shrink-0"
+            >
+              {isDarkMode ? <Sun className="w-4 h-4 text-[#F2C76E]" /> : <Moon className="w-4 h-4" />}
+            </button>
 
             <button
               type="button"
@@ -2254,7 +2270,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
               }}
               title="Focus Mode — Hide toolbars for full-screen coloring"
               aria-label="Enter Focus Mode"
-              className="min-w-[42px] min-h-[42px] px-2.5 py-2 rounded-xl border border-[#DFDBD2] bg-white text-[#5C574F] hover:text-[#1F1D1B] hover:bg-[#F3F0EA] transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+              className="min-w-[42px] min-h-[42px] px-2.5 py-2 rounded-xl border border-[#DFDBD2] dark:border-[#322F2B] bg-white dark:bg-[#22201E] text-[#5C574F] dark:text-[#B5AEA4] hover:text-[#1F1D1B] dark:hover:text-[#F3F0EA] hover:bg-[#F3F0EA] dark:hover:bg-[#2B2926] transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
               <Maximize2 className="w-4 h-4" />
               <span className="hidden xl:inline text-xs font-medium">Focus</span>
@@ -2264,9 +2280,9 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
               type="button"
               onClick={() => void handleSaveProject()}
               disabled={saving}
-              className="min-h-[42px] px-3 sm:px-3.5 py-2 rounded-xl border border-[#DFDBD2] bg-white text-[#1F1D1B] text-xs font-semibold hover:bg-[#F3F0EA] transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              className="min-h-[42px] px-3 sm:px-3.5 py-2 rounded-xl border border-[#DFDBD2] dark:border-[#322F2B] bg-white dark:bg-[#22201E] text-[#1F1D1B] dark:text-[#F3F0EA] text-xs font-semibold hover:bg-[#F3F0EA] dark:hover:bg-[#2B2926] transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
-              <Save className="w-4 h-4 text-[#1E4D3B]" />
+              <Save className="w-4 h-4 text-[#1E4D3B] dark:text-[#74C6A3]" />
               <span className="hidden sm:inline">{saving ? 'Saving…' : 'Save'}</span>
             </button>
 
@@ -2279,8 +2295,8 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
                 title="60fps Seasonal Atmosphere"
                 className={`relative min-h-[44px] min-w-[44px] px-2.5 py-2 rounded-xl border text-xs font-semibold transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
                   ambientMood !== 'none'
-                    ? 'border-[#C89132] bg-[#C89132]/15 text-[#7A5311]'
-                    : 'border-[#DFDBD2] bg-white text-[#5C574F] hover:bg-[#F3F0EA]'
+                    ? 'border-[#C89132] bg-[#C89132]/15 text-[#7A5311] dark:text-[#F2C76E]'
+                    : 'border-[#DFDBD2] dark:border-[#322F2B] bg-white dark:bg-[#22201E] text-[#5C574F] dark:text-[#B5AEA4] hover:bg-[#F3F0EA] dark:hover:bg-[#2B2926]'
                 }`}
               >
                 <CloudSnow className="w-4 h-4" />
@@ -2303,9 +2319,9 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
                   />
                   <div
                     role="menu"
-                    className="absolute right-0 mt-2 w-60 rounded-2xl border border-[#DFDBD2] bg-[#FAF9F7]/98 backdrop-blur-xl shadow-xl p-1.5 z-40"
+                    className="absolute right-0 mt-2 w-60 rounded-2xl border border-[#DFDBD2] dark:border-[#34302C] bg-[#FAF9F7]/98 dark:bg-[#1E1D1B]/98 backdrop-blur-xl shadow-xl dark:shadow-[0_16px_44px_rgba(0,0,0,0.65)] p-1.5 z-40"
                   >
-                  <div className="px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-[#7A746B]">
+                  <div className="px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-[#7A746B] dark:text-[#9E978C]">
                     Seasonal Atmosphere (60fps)
                   </div>
                   {AMBIENT_MOODS.map((m) => {
@@ -2327,7 +2343,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
                         className={`w-full min-h-[44px] px-3 py-2 rounded-xl text-left text-xs font-semibold flex items-center justify-between gap-2 transition-colors cursor-pointer ${
                           active
                             ? 'bg-[#1E4D3B] text-white'
-                            : 'text-[#1F1D1B] hover:bg-[#EFECE5]'
+                            : 'text-[#1F1D1B] dark:text-[#F3F0EA] hover:bg-[#EFECE5] dark:hover:bg-[#2B2926]'
                         }`}
                       >
                         <span className="flex items-center gap-2 min-w-0">
@@ -2353,15 +2369,13 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
                 setShowKeepsakeModal(true);
               }}
               title="Finish, Keepsake Polish & Timelapse Replay"
-              className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#1E4D3B] text-white text-xs font-semibold hover:bg-[#173D2E] transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shadow-xs"
+              className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#1E4D3B] text-white text-xs font-semibold hover:bg-[#173D2E] dark:hover:bg-[#256049] transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shadow-xs"
             >
               <CheckCircle2 className="w-4 h-4 text-[#F2D399]" />
               <span className="hidden sm:inline">Finish</span>
             </button>
 
-
-
-            <div className="w-px h-6 bg-[#DFDBD2] mx-0.5 hidden sm:block" aria-hidden="true" />
+            <div className="w-px h-6 bg-[#DFDBD2] dark:bg-[#2F2C28] mx-0.5 hidden sm:block" aria-hidden="true" />
 
             <button
               type="button"
@@ -2369,12 +2383,12 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
               aria-label="Toggle color palettes"
               className={`min-w-[44px] min-h-[44px] rounded-xl border flex items-center justify-center transition-colors cursor-pointer ${
                 showPaletteDrawer
-                  ? 'border-[#1E4D3B] bg-[#1E4D3B]/10 text-[#1E4D3B]'
-                  : 'border-[#DFDBD2] bg-white text-[#1F1D1B]'
+                  ? 'border-[#1E4D3B] dark:border-[#74C6A3] bg-[#1E4D3B]/10 dark:bg-[#74C6A3]/15 text-[#1E4D3B] dark:text-[#74C6A3]'
+                  : 'border-[#DFDBD2] dark:border-[#322F2B] bg-white dark:bg-[#22201E] text-[#1F1D1B] dark:text-[#F3F0EA]'
               }`}
             >
               <span
-                className="w-5 h-5 rounded-full border border-black/15"
+                className="w-5 h-5 rounded-full border border-black/15 dark:border-white/25"
                 style={{ backgroundColor: brush.color }}
               />
             </button>
@@ -2388,7 +2402,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
         {!focusMode && (
           <aside
             aria-label="Favorites Brush Rail"
-            className="w-[76px] sm:w-[88px] bg-[#FAF9F7] border-r border-[#DFDBD2] py-2.5 px-2 flex flex-col items-center gap-1.5 overflow-y-auto studio-scroll shrink-0 z-30"
+            className="w-[76px] sm:w-[88px] bg-[#FAF9F7] dark:bg-[#181715] border-r border-[#DFDBD2] dark:border-[#2C2926] py-2.5 px-2 flex flex-col items-center gap-1.5 overflow-y-auto studio-scroll shrink-0 z-30 transition-colors"
           >
             {/* Primary Brush Library Drawer Trigger */}
             <button
@@ -2399,7 +2413,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
               className={`w-full min-h-[52px] rounded-xl px-1 py-1.5 flex flex-col items-center justify-center gap-1 border transition-colors cursor-pointer shrink-0 ${
                 showBrushLibrary
                   ? 'bg-[#1E4D3B] text-white border-[#1E4D3B] shadow-sm'
-                  : 'bg-white text-[#1E4D3B] border-[#D8D3C8] hover:bg-[#F3F0EA]'
+                  : 'bg-white dark:bg-[#23211F] text-[#1E4D3B] dark:text-[#74C6A3] border-[#D8D3C8] dark:border-[#35312D] hover:bg-[#F3F0EA] dark:hover:bg-[#2C2A26]'
               }`}
             >
               <Layers className="w-4 h-4" />
@@ -2409,8 +2423,8 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
             </button>
 
             {/* Pinned Favorite Brushes */}
-            <div className="w-full pt-1.5 mt-0.5 border-t border-[#E6E2DA] flex flex-col items-center gap-1">
-              <span className="text-[9px] font-semibold uppercase tracking-[0.1em] leading-none mb-0.5 text-[#8A8378]">
+            <div className="w-full pt-1.5 mt-0.5 border-t border-[#E6E2DA] dark:border-[#2C2926] flex flex-col items-center gap-1">
+              <span className="text-[9px] font-semibold uppercase tracking-[0.1em] leading-none mb-0.5 text-[#8A8378] dark:text-[#8E877D]">
                 Favorites
               </span>
               {railFavoritePresets.map((preset) => {
@@ -2428,8 +2442,8 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
                           ? 'bg-[#8F5B14] text-white shadow-sm'
                           : 'bg-[#1E4D3B] text-white shadow-sm'
                         : preset.isLightFx
-                        ? 'text-[#6A4A1C] hover:bg-[#F5EBD6]/75 hover:text-[#4D330C]'
-                        : 'text-[#5C574F] hover:bg-[#EFECE6] hover:text-[#1F1D1B]'
+                        ? 'text-[#6A4A1C] dark:text-[#E5B865] hover:bg-[#F5EBD6]/75 dark:hover:bg-[#3A2D18]/75 hover:text-[#4D330C] dark:hover:text-[#F6D38C]'
+                        : 'text-[#5C574F] dark:text-[#B5AEA4] hover:bg-[#EFECE6] dark:hover:bg-[#282623] hover:text-[#1F1D1B] dark:hover:text-[#F3F0EA]'
                     }`}
                   >
                     <Icon className="w-4 h-4" />
@@ -2448,8 +2462,8 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
             </div>
 
             {/* Core Studio Tools */}
-            <div className="w-full pt-2 mt-1 border-t border-[#E6E2DA] flex flex-col items-center gap-1">
-              <span className="text-[9px] font-semibold uppercase tracking-[0.1em] leading-none mb-0.5 text-[#8A8378]">
+            <div className="w-full pt-2 mt-1 border-t border-[#E6E2DA] dark:border-[#2C2926] flex flex-col items-center gap-1">
+              <span className="text-[9px] font-semibold uppercase tracking-[0.1em] leading-none mb-0.5 text-[#8A8378] dark:text-[#8E877D]">
                 Tools
               </span>
               {coreToolPresets.map((preset) => {
@@ -2464,7 +2478,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
                     className={`w-full min-h-[46px] rounded-xl px-1 py-1.5 flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${
                       active
                         ? 'bg-[#1E4D3B] text-white shadow-sm'
-                        : 'text-[#5C574F] hover:bg-[#EFECE6] hover:text-[#1F1D1B]'
+                        : 'text-[#5C574F] dark:text-[#B5AEA4] hover:bg-[#EFECE6] dark:hover:bg-[#282623] hover:text-[#1F1D1B] dark:hover:text-[#F3F0EA]'
                     }`}
                   >
                     <Icon className="w-4 h-4" />
@@ -2476,12 +2490,12 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
               })}
             </div>
 
-            <div className="w-full pt-2 mt-auto border-t border-[#E6E2DA] flex flex-col items-center gap-1.5">
+            <div className="w-full pt-2 mt-auto border-t border-[#E6E2DA] dark:border-[#2C2926] flex flex-col items-center gap-1.5">
               <button
                 type="button"
                 onClick={handleResetView}
                 title="Reset zoom, rotation, and center page"
-                className="w-full min-h-[44px] rounded-xl text-[#5C574F] hover:bg-[#EFECE6] hover:text-[#1F1D1B] flex flex-col items-center justify-center gap-1 cursor-pointer"
+                className="w-full min-h-[44px] rounded-xl text-[#5C574F] dark:text-[#B5AEA4] hover:bg-[#EFECE6] dark:hover:bg-[#282623] hover:text-[#1F1D1B] dark:hover:text-[#F3F0EA] flex flex-col items-center justify-center gap-1 cursor-pointer"
               >
                 <Maximize2 className="w-4 h-4" />
                 <span className="text-[10px] font-medium leading-none">Fit</span>
@@ -2490,7 +2504,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
                 type="button"
                 onClick={() => setShowClearConfirm(true)}
                 title="Clear all paint strokes"
-                className="w-full min-h-[44px] rounded-xl text-[#7A746B] hover:bg-[#B5384B]/10 hover:text-[#B5384B] flex flex-col items-center justify-center gap-1 cursor-pointer"
+                className="w-full min-h-[44px] rounded-xl text-[#7A746B] dark:text-[#9E978C] hover:bg-[#B5384B]/10 dark:hover:bg-[#B5384B]/20 hover:text-[#B5384B] dark:hover:text-[#F4909F] flex flex-col items-center justify-center gap-1 cursor-pointer"
               >
                 <Trash2 className="w-4 h-4" />
                 <span className="text-[10px] font-medium leading-none">Clear</span>
@@ -2522,7 +2536,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
           onPointerCancel={handleViewportPointerUpOrCancel}
           onLostPointerCapture={handleViewportPointerUpOrCancel}
           onDoubleClick={handleViewportDoubleClick}
-          className="flex-1 relative flex items-center justify-center overflow-hidden p-3 sm:p-6 touch-none"
+          className="flex-1 relative flex items-center justify-center overflow-hidden p-3 sm:p-6 touch-none dark:bg-[radial-gradient(circle_at_center,#191816_0%,#0C0B0A_78%)]"
         >
           {/* Mini Corner Navigator (auto-appears when zoomed in beyond 165%) */}
           <MiniNavigator
@@ -2550,7 +2564,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
             <div
               data-studio-overlay="true"
               onPointerDown={(e) => e.stopPropagation()}
-              className="absolute top-3 right-3 z-30 bg-[#FAF9F7]/94 backdrop-blur-md border border-[#DFDBD2] rounded-xl shadow-md p-1.5 flex items-center gap-1"
+              className="absolute top-3 right-3 z-30 bg-[#FAF9F7]/94 dark:bg-[#1B1A18]/94 backdrop-blur-md border border-[#DFDBD2] dark:border-[#34302C] rounded-xl shadow-md dark:shadow-[0_10px_28px_rgba(0,0,0,0.6)] p-1.5 flex items-center gap-1"
             >
               <button
                 type="button"
@@ -2558,7 +2572,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
                 disabled={!canUndo}
                 aria-label="Undo"
                 title="Undo"
-                className="min-w-[40px] min-h-[40px] rounded-lg flex items-center justify-center text-[#1F1D1B] hover:bg-white disabled:opacity-35 cursor-pointer"
+                className="min-w-[40px] min-h-[40px] rounded-lg flex items-center justify-center text-[#1F1D1B] dark:text-[#F3F0EA] hover:bg-white dark:hover:bg-[#2C2A26] disabled:opacity-35 cursor-pointer"
               >
                 <Undo2 className="w-4 h-4" />
               </button>
@@ -2568,7 +2582,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
                 disabled={!canRedo}
                 aria-label="Redo"
                 title="Redo"
-                className="min-w-[40px] min-h-[40px] rounded-lg flex items-center justify-center text-[#1F1D1B] hover:bg-white disabled:opacity-35 cursor-pointer"
+                className="min-w-[40px] min-h-[40px] rounded-lg flex items-center justify-center text-[#1F1D1B] dark:text-[#F3F0EA] hover:bg-white dark:hover:bg-[#2C2A26] disabled:opacity-35 cursor-pointer"
               >
                 <Redo2 className="w-4 h-4" />
               </button>
@@ -2577,14 +2591,24 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
                 onClick={handleResetView}
                 aria-label="Fit and level page"
                 title="Reset zoom and rotation"
-                className="min-w-[40px] min-h-[40px] rounded-lg flex items-center justify-center text-[#5C574F] hover:bg-white hover:text-[#1F1D1B] cursor-pointer"
+                className="min-w-[40px] min-h-[40px] rounded-lg flex items-center justify-center text-[#5C574F] dark:text-[#B5AEA4] hover:bg-white dark:hover:bg-[#2C2A26] hover:text-[#1F1D1B] dark:hover:text-[#F3F0EA] cursor-pointer"
               >
                 <RotateCcw className="w-4 h-4" />
               </button>
               <button
                 type="button"
+                onClick={onToggleDarkMode}
+                aria-label={isDarkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+                title={isDarkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+                aria-pressed={isDarkMode}
+                className="min-w-[40px] min-h-[40px] rounded-lg flex items-center justify-center text-[#5C574F] dark:text-[#E7DFD2] hover:bg-white dark:hover:bg-[#2C2A26] cursor-pointer"
+              >
+                {isDarkMode ? <Sun className="w-4 h-4 text-[#F2C76E]" /> : <Moon className="w-4 h-4" />}
+              </button>
+              <button
+                type="button"
                 onClick={() => setFocusMode(false)}
-                className="min-h-[40px] px-3 rounded-lg bg-[#1E4D3B] text-white text-xs font-semibold hover:bg-[#173D2E] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                className="min-h-[40px] px-3 rounded-lg bg-[#1E4D3B] text-white text-xs font-semibold hover:bg-[#173D2E] dark:hover:bg-[#256049] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
               >
                 <Minimize2 className="w-3.5 h-3.5" />
                 <span>Show Tools</span>
@@ -2597,7 +2621,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
             <div
               data-studio-overlay="true"
               onPointerDown={(e) => e.stopPropagation()}
-              className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 bg-[#FAF9F7]/95 backdrop-blur-md border border-[#DFDBD2] rounded-2xl shadow-lg px-4 py-2.5 flex items-center gap-4 sm:gap-5 max-w-[95%] overflow-x-auto studio-scroll"
+              className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 bg-[#FAF9F7]/95 dark:bg-[#1B1A18]/94 backdrop-blur-md border border-[#DFDBD2] dark:border-[#34302C] rounded-2xl shadow-lg dark:shadow-[0_14px_36px_rgba(0,0,0,0.65)] px-4 py-2.5 flex items-center gap-4 sm:gap-5 max-w-[95%] overflow-x-auto studio-scroll"
             >
               <button
                 type="button"
@@ -2609,7 +2633,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
                   className={`w-6 h-6 rounded-full border shrink-0 ${
                     activePreset.isLightFx
                       ? 'border-[#C8943A] ring-2 ring-[#F2D399]/70'
-                      : 'border-black/15'
+                      : 'border-black/15 dark:border-white/25'
                   }`}
                   style={{
                     backgroundColor:
@@ -2621,10 +2645,10 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
                   }}
                 />
                 <div className="leading-tight">
-                  <p className="text-xs font-semibold text-[#1F1D1B] group-hover:text-[#1E4D3B] whitespace-nowrap">
+                  <p className="text-xs font-semibold text-[#1F1D1B] dark:text-[#F3F0EA] group-hover:text-[#1E4D3B] dark:group-hover:text-[#74C6A3] whitespace-nowrap">
                     {activePreset.label}
                   </p>
-                  <p className="text-[10px] text-[#6B655D] whitespace-nowrap tabular-nums">
+                  <p className="text-[10px] text-[#6B655D] dark:text-[#A39C92] whitespace-nowrap tabular-nums">
                     {livePressure > 0
                       ? `Pressure ${Math.round(livePressure * 100)}%`
                       : activePreset.isBlender
@@ -2645,7 +2669,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
                   <div className="flex items-center gap-2.5 shrink-0">
                     <label
                       htmlFor="brush-size-slider"
-                      className="text-[11px] font-medium text-[#5C574F] whitespace-nowrap"
+                      className="text-[11px] font-medium text-[#5C574F] dark:text-[#B5AEA4] whitespace-nowrap"
                     >
                       Size
                     </label>
@@ -2660,7 +2684,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
                       }
                       className="w-24 sm:w-28 studio-slider"
                     />
-                    <span className="text-[11px] font-semibold text-[#1F1D1B] w-7 text-right tabular-nums">
+                    <span className="text-[11px] font-semibold text-[#1F1D1B] dark:text-[#F3F0EA] w-7 text-right tabular-nums">
                       {brush.size}
                     </span>
                   </div>
@@ -2669,7 +2693,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
                     <div className="flex items-center gap-2.5 shrink-0">
                       <label
                         htmlFor="blend-strength-slider"
-                        className="text-[11px] font-medium text-[#5C574F] whitespace-nowrap"
+                        className="text-[11px] font-medium text-[#5C574F] dark:text-[#B5AEA4] whitespace-nowrap"
                       >
                         Blend
                       </label>
@@ -2687,7 +2711,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
                         }
                         className="w-24 sm:w-28 studio-slider"
                       />
-                      <span className="text-[11px] font-semibold text-[#1F1D1B] w-8 text-right tabular-nums">
+                      <span className="text-[11px] font-semibold text-[#1F1D1B] dark:text-[#F3F0EA] w-8 text-right tabular-nums">
                         {Math.round(brush.blendStrength * 100)}%
                       </span>
                     </div>
@@ -2695,7 +2719,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
                     <div className="flex items-center gap-2.5 shrink-0">
                       <label
                         htmlFor="brush-opacity-slider"
-                        className="text-[11px] font-medium text-[#5C574F] whitespace-nowrap"
+                        className="text-[11px] font-medium text-[#5C574F] dark:text-[#B5AEA4] whitespace-nowrap"
                       >
                         Opacity
                       </label>
@@ -2713,7 +2737,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
                         }
                         className="w-24 sm:w-28 studio-slider"
                       />
-                      <span className="text-[11px] font-semibold text-[#1F1D1B] w-8 text-right tabular-nums">
+                      <span className="text-[11px] font-semibold text-[#1F1D1B] dark:text-[#F3F0EA] w-8 text-right tabular-nums">
                         {Math.round(brush.opacity * 100)}%
                       </span>
                     </div>
@@ -2723,7 +2747,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
 
               {/* Quick 5-step Shade Strip when palette drawer is tucked away */}
               {!showPaletteDrawer && activePreset.supportsColor && (
-                <div className="flex items-center gap-1.5 pl-3 border-l border-[#E6E2DA] shrink-0">
+                <div className="flex items-center gap-1.5 pl-3 border-l border-[#E6E2DA] dark:border-[#322F2B] shrink-0">
                   {autoShadeStrip.map((step) => {
                     const isActiveShade =
                       brush.color.toUpperCase() === step.hex.toUpperCase();
@@ -2736,8 +2760,8 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
                         aria-label={`Select ${step.label} shade`}
                         className={`w-6 h-6 rounded-full border transition-transform cursor-pointer ${
                           isActiveShade
-                            ? 'scale-110 ring-2 ring-[#1E4D3B] ring-offset-1 border-black/25'
-                            : 'border-black/15 hover:scale-105'
+                            ? 'scale-110 ring-2 ring-[#1E4D3B] dark:ring-[#74C6A3] ring-offset-1 dark:ring-offset-[#1B1A18] border-black/25 dark:border-white/30'
+                            : 'border-black/15 dark:border-white/20 hover:scale-105'
                         }`}
                         style={{ backgroundColor: step.hex }}
                       />
@@ -2748,7 +2772,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
             </div>
           )}
 
-          {/* Paper Canvas Container with Focal Pinch-Zoom (up to 1200%) & Rotation */}
+          {/* Paper Canvas Container with Focal Pinch-Zoom (up to 1200%), Rotation & Floating White-Glow Facade Border in Dark Mode */}
           <div
             ref={paperContainerRef}
             style={{
@@ -2759,9 +2783,9 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
               focusMode
                 ? 'h-[calc(100%-16px)] max-h-[960px]'
                 : 'h-[calc(100%-64px)] max-h-[820px]'
-            } max-w-full rounded-lg shadow-[0_14px_40px_rgba(31,29,27,0.14)] overflow-hidden border border-[#DCD6CB]`}
+            } max-w-full rounded-lg overflow-hidden border border-[#DCD6CB] dark:border-white/60 shadow-[0_14px_40px_rgba(31,29,27,0.14)] dark:shadow-[0_0_0_1px_rgba(255,255,255,0.68),0_0_24px_rgba(255,255,255,0.32),0_0_64px_rgba(255,253,248,0.18),0_28px_64px_rgba(0,0,0,0.82)] transition-[box-shadow,border-color] duration-300`}
           >
-            {/* Layer 0: Cotton Paper Surface */}
+            {/* Layer 0: Cotton Paper Surface (always warm cotton/white for color accuracy) */}
             <div
               className="absolute inset-0 pointer-events-none"
               style={{
@@ -2833,8 +2857,8 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
             )}
 
             {pageLoading && (
-              <div className="absolute inset-0 bg-[#FAF9F7]/90 flex items-center justify-center">
-                <span className="text-sm font-medium text-[#1E4D3B]">
+              <div className="absolute inset-0 bg-[#FAF9F7]/90 dark:bg-[#1B1A18]/90 flex items-center justify-center">
+                <span className="text-sm font-medium text-[#1E4D3B] dark:text-[#74C6A3]">
                   Preparing your coloring page…
                 </span>
               </div>
@@ -2846,38 +2870,40 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
         {!focusMode && showPaletteDrawer && (
           <aside
             aria-label="Color Palettes"
-            className="w-72 sm:w-80 bg-[#FAF9F7] border-l border-[#DFDBD2] p-4 flex flex-col gap-5 overflow-y-auto studio-scroll shrink-0 z-10"
+            className="w-72 sm:w-80 bg-[#FAF9F7] dark:bg-[#181715] border-l border-[#DFDBD2] dark:border-[#2C2926] p-4 flex flex-col gap-5 overflow-y-auto studio-scroll shrink-0 z-10 transition-colors"
           >
             <div className="flex items-center justify-between">
-              <h2 className="font-display text-lg font-semibold text-[#1F1D1B]">
+              <h2 className="font-display text-lg font-semibold text-[#1F1D1B] dark:text-[#F3F0EA]">
                 Color Palettes
               </h2>
               <button
                 type="button"
                 onClick={() => setShowPaletteDrawer(false)}
                 aria-label="Hide palettes"
-                className="min-w-[36px] min-h-[36px] rounded-lg text-[#5C574F] hover:bg-[#EFECE6] flex items-center justify-center cursor-pointer"
+                className="min-w-[36px] min-h-[36px] rounded-lg text-[#5C574F] dark:text-[#A8A196] hover:bg-[#EFECE6] dark:hover:bg-[#282623] flex items-center justify-center cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             {/* Active Color & Custom Spectrum Picker */}
-            <div className="bg-white rounded-2xl border border-[#E6E2DA] p-3.5 space-y-3">
+            <div className="bg-white dark:bg-[#22201E] rounded-2xl border border-[#E6E2DA] dark:border-[#322F2B] p-3.5 space-y-3">
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5">
                   <span
-                    className="w-10 h-10 rounded-xl border border-black/15 shrink-0"
+                    className="w-10 h-10 rounded-xl border border-black/15 dark:border-white/20 shrink-0"
                     style={{ backgroundColor: brush.color }}
                   />
                   <div>
-                    <p className="text-xs font-semibold text-[#1F1D1B]">Active Pigment</p>
-                    <p className="text-xs text-[#6B655D] font-mono tabular-nums">
+                    <p className="text-xs font-semibold text-[#1F1D1B] dark:text-[#F3F0EA]">
+                      Active Pigment
+                    </p>
+                    <p className="text-xs text-[#6B655D] dark:text-[#A39C92] font-mono tabular-nums">
                       {brush.color}
                     </p>
                   </div>
                 </div>
-                <label className="min-h-[40px] px-3 py-1.5 rounded-xl border border-[#DFDBD2] text-xs font-medium text-[#1F1D1B] hover:bg-[#F3F0EA] flex items-center gap-1.5 cursor-pointer">
+                <label className="min-h-[40px] px-3 py-1.5 rounded-xl border border-[#DFDBD2] dark:border-[#383430] text-xs font-medium text-[#1F1D1B] dark:text-[#F3F0EA] hover:bg-[#F3F0EA] dark:hover:bg-[#2C2A26] flex items-center gap-1.5 cursor-pointer">
                   <span>Custom</span>
                   <input
                     type="color"
@@ -2890,10 +2916,14 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
               </div>
 
               {/* Auto Light-to-Dark Shading Strip (5 matching highlight -> shadow tones) */}
-              <div className="pt-2.5 border-t border-[#F0ECE4]">
+              <div className="pt-2.5 border-t border-[#F0ECE4] dark:border-[#302D29]">
                 <div className="flex items-center justify-between mb-2">
-                  <p className="text-[11px] font-medium text-[#6B655D]">Shading Strip</p>
-                  <span className="text-[10px] text-[#8E877D]">Highlight → Shadow</span>
+                  <p className="text-[11px] font-medium text-[#6B655D] dark:text-[#A39C92]">
+                    Shading Strip
+                  </p>
+                  <span className="text-[10px] text-[#8E877D] dark:text-[#8E877D]">
+                    Highlight → Shadow
+                  </span>
                 </div>
                 <div className="grid grid-cols-5 gap-1.5">
                   {autoShadeStrip.map((step) => {
@@ -2910,12 +2940,12 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
                         <span
                           className={`w-full h-8 rounded-lg border transition-transform ${
                             activeShade
-                              ? 'scale-[1.04] ring-2 ring-[#1E4D3B] ring-offset-1 border-black/25'
-                              : 'border-black/15 group-hover:scale-[1.04]'
+                              ? 'scale-[1.04] ring-2 ring-[#1E4D3B] dark:ring-[#74C6A3] ring-offset-1 dark:ring-offset-[#22201E] border-black/25 dark:border-white/30'
+                              : 'border-black/15 dark:border-white/15 group-hover:scale-[1.04]'
                           }`}
                           style={{ backgroundColor: step.hex }}
                         />
-                        <span className="text-[9px] font-medium text-[#6B655D] leading-none">
+                        <span className="text-[9px] font-medium text-[#6B655D] dark:text-[#A39C92] leading-none">
                           {step.label === 'Highlight' ? 'Hi' : step.label}
                         </span>
                       </button>
@@ -2925,8 +2955,10 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
               </div>
 
               {/* Recent Swatches */}
-              <div className="pt-2.5 border-t border-[#F0ECE4]">
-                <p className="text-[11px] font-medium text-[#6B655D] mb-2">Recent Colors</p>
+              <div className="pt-2.5 border-t border-[#F0ECE4] dark:border-[#302D29]">
+                <p className="text-[11px] font-medium text-[#6B655D] dark:text-[#A39C92] mb-2">
+                  Recent Colors
+                </p>
                 <div className="flex items-center gap-1.5 flex-wrap">
                   {recentColors.map((hex) => (
                     <button
@@ -2936,8 +2968,8 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
                       aria-label={`Select color ${hex}`}
                       className={`w-7 h-7 rounded-full border transition-transform cursor-pointer ${
                         brush.color === hex
-                          ? 'scale-110 ring-2 ring-[#1E4D3B] ring-offset-1 border-black/20'
-                          : 'border-black/15 hover:scale-105'
+                          ? 'scale-110 ring-2 ring-[#1E4D3B] dark:ring-[#74C6A3] ring-offset-1 dark:ring-offset-[#22201E] border-black/20 dark:border-white/30'
+                          : 'border-black/15 dark:border-white/15 hover:scale-105'
                       }`}
                       style={{ backgroundColor: hex }}
                     />
@@ -2959,7 +2991,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
                       className={`min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
                         isCurrent
                           ? 'bg-[#1E4D3B] text-white'
-                          : 'bg-white border border-[#E6E2DA] text-[#5C574F] hover:text-[#1F1D1B]'
+                          : 'bg-white dark:bg-[#22201E] border border-[#E6E2DA] dark:border-[#322F2B] text-[#5C574F] dark:text-[#B5AEA4] hover:text-[#1F1D1B] dark:hover:text-[#F3F0EA]'
                       }`}
                     >
                       {pal.name}
@@ -2968,8 +3000,8 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
                 })}
               </div>
 
-              <div className="bg-white rounded-2xl border border-[#E6E2DA] p-3.5">
-                <p className="text-xs text-[#6B655D] mb-3 leading-snug">
+              <div className="bg-white dark:bg-[#22201E] rounded-2xl border border-[#E6E2DA] dark:border-[#322F2B] p-3.5">
+                <p className="text-xs text-[#6B655D] dark:text-[#A39C92] mb-3 leading-snug">
                   {activePalette.description}
                 </p>
                 <div className="grid grid-cols-4 gap-2.5">
@@ -2987,12 +3019,12 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
                         <span
                           className={`w-11 h-11 rounded-full border transition-transform ${
                             active
-                              ? 'scale-105 ring-2 ring-[#1E4D3B] ring-offset-2 border-black/20'
-                              : 'border-black/15 group-hover:scale-105'
+                              ? 'scale-105 ring-2 ring-[#1E4D3B] dark:ring-[#74C6A3] ring-offset-2 dark:ring-offset-[#22201E] border-black/20 dark:border-white/30'
+                              : 'border-black/15 dark:border-white/15 group-hover:scale-105'
                           }`}
                           style={{ backgroundColor: swatch.hex }}
                         />
-                        <span className="text-[10px] text-[#5C574F] truncate max-w-[58px]">
+                        <span className="text-[10px] text-[#5C574F] dark:text-[#B5AEA4] truncate max-w-[58px]">
                           {swatch.name.split(' ')[0]}
                         </span>
                       </button>
@@ -3002,9 +3034,19 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
               </div>
             </div>
 
-            {/* Apple Pencil & Paper Preferences */}
-            <div className="pt-3 border-t border-[#E6E2DA] space-y-2.5">
-              <label className="flex items-center justify-between text-xs text-[#1F1D1B] cursor-pointer min-h-[36px]">
+            {/* Apple Pencil, Canvas & Paper Preferences */}
+            <div className="pt-3 border-t border-[#E6E2DA] dark:border-[#2F2C28] space-y-2.5">
+              <label className="flex items-center justify-between text-xs text-[#1F1D1B] dark:text-[#F3F0EA] cursor-pointer min-h-[36px]">
+                <span>Dark Mode Canvas</span>
+                <input
+                  type="checkbox"
+                  checked={isDarkMode}
+                  onChange={onToggleDarkMode}
+                  className="w-4 h-4 accent-[#1E4D3B]"
+                />
+              </label>
+
+              <label className="flex items-center justify-between text-xs text-[#1F1D1B] dark:text-[#F3F0EA] cursor-pointer min-h-[36px]">
                 <span>Apple Pencil Pressure</span>
                 <input
                   type="checkbox"
@@ -3016,7 +3058,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
                 />
               </label>
 
-              <label className="flex items-center justify-between text-xs text-[#1F1D1B] cursor-pointer min-h-[36px]">
+              <label className="flex items-center justify-between text-xs text-[#1F1D1B] dark:text-[#F3F0EA] cursor-pointer min-h-[36px]">
                 <span>Palm Rejection (Pencil Only)</span>
                 <input
                   type="checkbox"
@@ -3026,7 +3068,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
                 />
               </label>
 
-              <label className="flex items-center justify-between text-xs text-[#1F1D1B] cursor-pointer min-h-[36px]">
+              <label className="flex items-center justify-between text-xs text-[#1F1D1B] dark:text-[#F3F0EA] cursor-pointer min-h-[36px]">
                 <span>Warm Cotton Paper Grain</span>
                 <input
                   type="checkbox"
@@ -3045,17 +3087,17 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 z-50 bg-[#1F1D1B]/55 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-[#1F1D1B]/55 dark:bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
           onClick={() => setShowClearConfirm(false)}
         >
           <div
-            className="bg-white rounded-2xl border border-[#E6E2DA] max-w-sm w-full p-6 shadow-xl"
+            className="bg-white dark:bg-[#1E1D1B] rounded-2xl border border-[#E6E2DA] dark:border-[#34302C] max-w-sm w-full p-6 shadow-xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <h3 className="font-display text-xl font-semibold text-[#1F1D1B] mb-2">
+            <h3 className="font-display text-xl font-semibold text-[#1F1D1B] dark:text-[#F3F0EA] mb-2">
               Clear all colors?
             </h3>
-            <p className="text-sm text-[#5C574F] mb-6">
+            <p className="text-sm text-[#5C574F] dark:text-[#A8A196] mb-6">
               This wipes your painted colors and Light FX while keeping the black line art
               intact. You can still tap Undo right after if you change your mind.
             </p>
@@ -3063,14 +3105,14 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
               <button
                 type="button"
                 onClick={() => setShowClearConfirm(false)}
-                className="min-h-[44px] px-4 rounded-xl border border-[#DFDBD2] text-sm font-medium text-[#1F1D1B] cursor-pointer"
+                className="min-h-[44px] px-4 rounded-xl border border-[#DFDBD2] dark:border-[#3A3631] text-sm font-medium text-[#1F1D1B] dark:text-[#F3F0EA] hover:bg-[#F3F0EA] dark:hover:bg-[#2A2825] cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={handleClearPaint}
-                className="min-h-[44px] px-4 rounded-xl bg-[#B5384B] text-white text-sm font-semibold cursor-pointer"
+                className="min-h-[44px] px-4 rounded-xl bg-[#B5384B] text-white text-sm font-semibold hover:bg-[#9E2E3F] cursor-pointer"
               >
                 Clear Paint
               </button>
@@ -3079,12 +3121,12 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
         </div>
       )}
 
-      {/* Dual-Mode Export Modal (HD Photo + Animated Looping Video) */}
+      {/* Magic Fill Mode Selector Bar */}
       {brush.type === 'fill' && !focusMode && (
         <div
           data-studio-overlay="true"
           style={{ top: 'max(4.5rem, calc(env(safe-area-inset-top) + 4rem))' }}
-          className="fixed left-4 z-30 flex flex-wrap items-center gap-2 max-w-[calc(100vw-2rem)] rounded-2xl border border-[#DFDBD2] bg-[#FAF9F7]/95 backdrop-blur-xl px-2 py-1.5 shadow-lg"
+          className="fixed left-4 z-30 flex flex-wrap items-center gap-2 max-w-[calc(100vw-2rem)] rounded-2xl border border-[#DFDBD2] dark:border-[#34302C] bg-[#FAF9F7]/95 dark:bg-[#1B1A18]/94 backdrop-blur-xl px-2 py-1.5 shadow-lg dark:shadow-[0_12px_32px_rgba(0,0,0,0.6)]"
         >
           {(
             [
@@ -3102,7 +3144,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
               className={`min-h-[44px] min-w-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                 magicFillMode === m.id
                   ? 'bg-[#1E4D3B] text-white shadow-xs'
-                  : 'text-[#5C574F] hover:bg-[#EFECE5]'
+                  : 'text-[#5C574F] dark:text-[#B5AEA4] hover:bg-[#EFECE5] dark:hover:bg-[#2A2825]'
               }`}
             >
               {m.label}

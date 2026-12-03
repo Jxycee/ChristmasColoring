@@ -61,19 +61,19 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   return (
     <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
       {/* Header & Search Controls */}
-      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 pb-6 border-b border-[#E6E2DA]">
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 pb-6 border-b border-[#E6E2DA] dark:border-[#2C2926]">
         <div>
-          <h1 className="font-display text-3xl sm:text-4xl font-semibold text-[#1F1D1B] tracking-tight">
+          <h1 className="font-display text-3xl sm:text-4xl font-semibold text-[#1F1D1B] dark:text-[#F3F0EA] tracking-tight">
             Coloring Book Library
           </h1>
-          <p className="text-sm text-[#5C574F] mt-1.5 tabular-nums">
+          <p className="text-sm text-[#5C574F] dark:text-[#A39C92] mt-1.5 tabular-nums">
             Showing {filteredPages.length} of {STOCK_COLORING_PAGES.length} cozy pages · Tap any illustration to preview before coloring
           </p>
         </div>
 
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full lg:w-auto">
           <div className="relative flex-1 sm:w-72">
-            <Search className="w-4 h-4 text-[#7A746B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-4 h-4 text-[#7A746B] dark:text-[#8E877D] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="search"
               value={searchQuery}
@@ -83,14 +83,14 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               }}
               placeholder="Search couples, dachshunds, hamsters, 2000s…"
               aria-label="Search coloring pages"
-              className="w-full min-h-[44px] pl-10 pr-9 py-2 rounded-xl border border-[#DFDBD2] bg-white text-sm text-[#1F1D1B] placeholder:text-[#8E877D] focus:outline-none focus:ring-2 focus:ring-[#1E4D3B]/30 focus:border-[#1E4D3B]"
+              className="w-full min-h-[44px] pl-10 pr-9 py-2 rounded-xl border border-[#DFDBD2] dark:border-[#35312D] bg-white dark:bg-[#1E1D1B] text-sm text-[#1F1D1B] dark:text-[#F3F0EA] placeholder:text-[#8E877D] dark:placeholder:text-[#7A746B] focus:outline-none focus:ring-2 focus:ring-[#1E4D3B]/30 dark:focus:ring-[#74C6A3]/30 focus:border-[#1E4D3B] dark:focus:border-[#74C6A3]"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
                 aria-label="Clear search"
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#7A746B] hover:text-[#1F1D1B] cursor-pointer"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#7A746B] dark:text-[#A39C92] hover:text-[#1F1D1B] dark:hover:text-[#F3F0EA] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -101,7 +101,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           <div
             role="group"
             aria-label="Line weight filter"
-            className="flex items-center p-1 bg-[#EFECE6] rounded-xl shrink-0"
+            className="flex items-center p-1 bg-[#EFECE6] dark:bg-[#22201E] rounded-xl shrink-0"
           >
             {(
               [
@@ -119,8 +119,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 }}
                 className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
                   lineFilter === opt.id
-                    ? 'bg-white text-[#1F1D1B] shadow-sm'
-                    : 'text-[#5C574F] hover:text-[#1F1D1B]'
+                    ? 'bg-white dark:bg-[#312E2A] text-[#1F1D1B] dark:text-[#F3F0EA] shadow-sm'
+                    : 'text-[#5C574F] dark:text-[#A8A196] hover:text-[#1F1D1B] dark:hover:text-[#F3F0EA]'
                 }`}
               >
                 {opt.label}
@@ -138,7 +138,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           className={`min-h-[40px] px-4 py-2 rounded-xl text-sm font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
             selectedCategory === 'All'
               ? 'bg-[#1E4D3B] text-white'
-              : 'bg-white border border-[#E6E2DA] text-[#5C574F] hover:text-[#1F1D1B] hover:bg-[#F3F0EA]'
+              : 'bg-white dark:bg-[#1E1D1B] border border-[#E6E2DA] dark:border-[#322F2B] text-[#5C574F] dark:text-[#B5AEA4] hover:text-[#1F1D1B] dark:hover:text-[#F3F0EA] hover:bg-[#F3F0EA] dark:hover:bg-[#282623]'
           }`}
         >
           All ({STOCK_COLORING_PAGES.length})
@@ -154,7 +154,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               className={`min-h-[40px] px-4 py-2 rounded-xl text-sm font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                 active
                   ? 'bg-[#1E4D3B] text-white'
-                  : 'bg-white border border-[#E6E2DA] text-[#5C574F] hover:text-[#1F1D1B] hover:bg-[#F3F0EA]'
+                  : 'bg-white dark:bg-[#1E1D1B] border border-[#E6E2DA] dark:border-[#322F2B] text-[#5C574F] dark:text-[#B5AEA4] hover:text-[#1F1D1B] dark:hover:text-[#F3F0EA] hover:bg-[#F3F0EA] dark:hover:bg-[#282623]'
               }`}
             >
               {category} ({count})
@@ -165,11 +165,11 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
 
       {/* Coloring Pages Grid */}
       {displayedPages.length === 0 ? (
-        <div className="bg-white rounded-2xl border border-[#E6E2DA] p-12 text-center my-6">
-          <h2 className="font-display text-xl font-semibold text-[#1F1D1B] mb-2">
+        <div className="bg-white dark:bg-[#1D1C1A] rounded-2xl border border-[#E6E2DA] dark:border-[#302D29] p-12 text-center my-6">
+          <h2 className="font-display text-xl font-semibold text-[#1F1D1B] dark:text-[#F3F0EA] mb-2">
             No matching pages found
           </h2>
-          <p className="text-sm text-[#5C574F] mb-5">
+          <p className="text-sm text-[#5C574F] dark:text-[#A39C92] mb-5">
             Try searching for cookies, snowman, couple, wreath, or clear your active filters.
           </p>
           <button
@@ -179,7 +179,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               setSelectedCategory('All');
               setLineFilter('all');
             }}
-            className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#1E4D3B] text-white text-sm font-medium hover:bg-[#173D2E] cursor-pointer"
+            className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#1E4D3B] text-white text-sm font-medium hover:bg-[#173D2E] dark:hover:bg-[#256049] cursor-pointer"
           >
             Reset Filters
           </button>
@@ -190,12 +190,12 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
             {displayedPages.map((page) => (
               <article
                 key={page.id}
-                className="group bg-white rounded-2xl border border-[#E6E2DA] overflow-hidden hover:border-[#1E4D3B]/45 transition-all flex flex-col"
+                className="group bg-white dark:bg-[#1D1C1A] rounded-2xl border border-[#E6E2DA] dark:border-[#302D29] overflow-hidden hover:border-[#1E4D3B]/45 dark:hover:border-[#74C6A3]/50 transition-all flex flex-col"
               >
                 <button
                   type="button"
                   onClick={() => onPreviewPage(page)}
-                  className="relative aspect-[3/4] bg-[#F5F2EC] p-3 overflow-hidden cursor-pointer text-left"
+                  className="relative aspect-[3/4] bg-[#F5F2EC] dark:bg-[#262421] p-3 overflow-hidden cursor-pointer text-left"
                 >
                   <img
                     src={getStockPagePreviewUrl(page)}
@@ -210,12 +210,12 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                   </span>
                 </button>
 
-                <div className="p-4 border-t border-[#F0ECE4] flex-1 flex flex-col justify-between gap-3">
+                <div className="p-4 border-t border-[#F0ECE4] dark:border-[#2C2926] flex-1 flex flex-col justify-between gap-3">
                   <div>
-                    <h3 className="text-sm font-semibold text-[#1F1D1B] leading-snug line-clamp-1">
+                    <h3 className="text-sm font-semibold text-[#1F1D1B] dark:text-[#F3F0EA] leading-snug line-clamp-1">
                       {page.title}
                     </h3>
-                    <p className="text-xs text-[#6B655D] mt-1">
+                    <p className="text-xs text-[#6B655D] dark:text-[#A39C92] mt-1">
                       {page.category}
                       <span aria-hidden="true" className="mx-1.5">·</span>
                       {page.lineStyle === 'bold' ? 'Bold & Cozy' : 'Fine Detail'}
@@ -226,14 +226,14 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                     <button
                       type="button"
                       onClick={() => onPreviewPage(page)}
-                      className="flex-1 min-h-[40px] px-3 py-1.5 rounded-xl border border-[#DFDBD2] text-xs font-medium text-[#1F1D1B] hover:bg-[#F3F0EA] transition-colors cursor-pointer whitespace-nowrap"
+                      className="flex-1 min-h-[40px] px-3 py-1.5 rounded-xl border border-[#DFDBD2] dark:border-[#36322E] text-xs font-medium text-[#1F1D1B] dark:text-[#F3F0EA] hover:bg-[#F3F0EA] dark:hover:bg-[#2A2825] transition-colors cursor-pointer whitespace-nowrap"
                     >
                       Preview
                     </button>
                     <button
                       type="button"
                       onClick={() => onQuickColorPage(page)}
-                      className="flex-1 min-h-[40px] px-3 py-1.5 rounded-xl bg-[#1E4D3B] text-white text-xs font-semibold hover:bg-[#173D2E] transition-colors cursor-pointer whitespace-nowrap"
+                      className="flex-1 min-h-[40px] px-3 py-1.5 rounded-xl bg-[#1E4D3B] text-white text-xs font-semibold hover:bg-[#173D2E] dark:hover:bg-[#256049] transition-colors cursor-pointer whitespace-nowrap"
                     >
                       Color
                     </button>
@@ -248,7 +248,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               <button
                 type="button"
                 onClick={() => setVisibleCount((prev) => prev + PAGE_BATCH_SIZE)}
-                className="min-h-[48px] px-7 py-3 rounded-xl border border-[#DFDBD2] bg-white text-sm font-semibold text-[#1F1D1B] hover:bg-[#F3F0EA] transition-colors cursor-pointer tabular-nums"
+                className="min-h-[48px] px-7 py-3 rounded-xl border border-[#DFDBD2] dark:border-[#36322E] bg-white dark:bg-[#1E1D1B] text-sm font-semibold text-[#1F1D1B] dark:text-[#F3F0EA] hover:bg-[#F3F0EA] dark:hover:bg-[#2A2825] transition-colors cursor-pointer tabular-nums"
               >
                 Load More Pages ({filteredPages.length - visibleCount} remaining)
               </button>

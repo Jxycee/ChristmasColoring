@@ -27,12 +27,61 @@ import { ColoringStudio } from './components/ColoringStudio';
 import { PagePreviewModal } from './components/PagePreviewModal';
 import { BookFlipTransition, type BookFlipPageItem } from './components/BookFlipTransition';
 import { getStockPagePreviewUrl } from './data/stockPages';
+import {
+  applyResolvedThemeToDocument,
+  loadThemePreference,
+  resolveTheme,
+  saveThemePreference,
+  type ResolvedTheme,
+  type ThemePreference,
+} from './lib/theme';
 
 function StudioAppShell() {
   const [view, setView] = useState<AppView>('home');
   const [user, setUser] = useState<User | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [authMessage, setAuthMessage] = useState('');
+
+  const [themePreference, setThemePreference] = useState<ThemePreference>(() =>
+    loadThemePreference()
+  );
+  const [resolvedTheme, setResolvedTheme] = useState<ResolvedTheme>(() =>
+    resolveTheme(loadThemePreference())
+  );
+
+  // Sync resolved theme with DOM and live system color scheme changes
+  useEffect(() => {
+    const sync = () => {
+      const nextResolved = resolveTheme(themePreference);
+      setResolvedTheme(nextResolved);
+      applyResolvedThemeToDocument(nextResolved);
+    };
+    sync();
+
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return;
+    }
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = () => {
+      if (themePreference === 'system') {
+        sync();
+      }
+    };
+    if (typeof media.addEventListener === 'function') {
+      media.addEventListener('change', onChange);
+      return () => media.removeEventListener('change', onChange);
+    }
+    media.addListener(onChange);
+    return () => media.removeListener(onChange);
+  }, [themePreference]);
+
+  const isDarkMode = resolvedTheme === 'dark';
+
+  const handleToggleDarkMode = useCallback(() => {
+    const nextPref: ThemePreference = isDarkMode ? 'light' : 'dark';
+    setThemePreference(nextPref);
+    saveThemePreference(nextPref);
+  }, [isDarkMode]);
 
   const [localProjects, setLocalProjects] = useState<SavedProject[]>([]);
   const [cloudProjects, setCloudProjects] = useState<SavedProject[]>([]);
@@ -263,6 +312,8 @@ function StudioAppShell() {
       <ColoringStudio
         session={activeSession}
         user={user}
+        isDarkMode={isDarkMode}
+        onToggleDarkMode={handleToggleDarkMode}
         onExit={() => {
           setView('home');
           void refreshLocalProjects();
@@ -273,19 +324,21 @@ function StudioAppShell() {
   }
 
   return (
-    <div className="min-h-screen bg-[#FAF9F7] text-[#1F1D1B] flex flex-col">
+    <div className="min-h-screen bg-[#FAF9F7] dark:bg-[#141312] text-[#1F1D1B] dark:text-[#F3F0EA] flex flex-col transition-colors">
       <TopNav
         activeView={view}
         onNavigate={handleNavigate}
         user={user}
         authLoading={authLoading}
+        isDarkMode={isDarkMode}
+        onToggleDarkMode={handleToggleDarkMode}
         onSignIn={() => void handleSignIn()}
         onSignOut={() => void handleSignOut()}
       />
 
       {authMessage && (
         <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 pt-4">
-          <div className="rounded-xl border border-[#B5384B]/30 bg-[#B5384B]/5 px-4 py-3 text-xs text-[#B5384B] flex items-center justify-between">
+          <div className="rounded-xl border border-[#B5384B]/30 dark:border-[#E57384]/35 bg-[#B5384B]/5 dark:bg-[#B5384B]/15 px-4 py-3 text-xs text-[#B5384B] dark:text-[#F4A5B0] flex items-center justify-between">
             <span>{authMessage}</span>
             <button
               type="button"
@@ -340,8 +393,8 @@ function StudioAppShell() {
         )}
       </div>
 
-      <footer className="border-t border-[#ECE8E0] py-6 px-4 sm:px-6 lg:px-8 mt-10">
-        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#7A746B]">
+      <footer className="border-t border-[#ECE8E0] dark:border-[#2C2926] py-6 px-4 sm:px-6 lg:px-8 mt-10">
+        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#7A746B] dark:text-[#9E978C]">
           <span>Hearth &amp; Hue Coloring Studio · Jaycee &amp; Liz Collection</span>
           <span>
             Apple Pencil Pressure &amp; Tilt Supported · {STOCK_COLORING_PAGES.length} Hand-Inked
@@ -361,6 +414,7 @@ function StudioAppShell() {
           pagesToFlip={bookFlipState.pagesToFlip}
           targetPage={bookFlipState.targetPage}
           totalPagesInBook={bookFlipState.totalPagesInBook}
+          savedPagesCount={chronologicalBookPages.length}
           onComplete={() => {
             const pending = bookFlipState.pendingSession;
             setBookFlipState(null);
