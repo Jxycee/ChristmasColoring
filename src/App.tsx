@@ -25,6 +25,8 @@ import { GalleryView } from './components/GalleryView';
 import { CustomArtView } from './components/CustomArtView';
 import { ColoringStudio } from './components/ColoringStudio';
 import { PagePreviewModal } from './components/PagePreviewModal';
+import { BookFlipTransition, type BookFlipPageItem } from './components/BookFlipTransition';
+import { getStockPagePreviewUrl } from './data/stockPages';
 
 function StudioAppShell() {
   const [view, setView] = useState<AppView>('home');
@@ -38,6 +40,12 @@ function StudioAppShell() {
   const [previewPage, setPreviewPage] = useState<StockColoringPage | null>(null);
   const [activeSession, setActiveSession] = useState<StudioSession | null>(null);
   const [libraryCategory, setLibraryCategory] = useState<ColoringCategory | 'All'>('All');
+  const [bookFlipState, setBookFlipState] = useState<{
+    pagesToFlip: BookFlipPageItem[];
+    targetPage: BookFlipPageItem;
+    totalPagesInBook: number;
+    pendingSession: StudioSession;
+  } | null>(null);
 
   const handleNavigate = useCallback((nextView: AppView) => {
     if (nextView === 'library') {
@@ -109,6 +117,49 @@ function StudioAppShell() {
     return Array.from(map.values()).sort((a, b) => b.updatedAtMs - a.updatedAtMs);
   }, [localProjects, cloudProjects]);
 
+  // Chronological coloring book order (sorted by createdAtMs — date first edited)
+  const chronologicalBookPages = useMemo<BookFlipPageItem[]>(() => {
+    const ordered = [...mergedProjects].sort((a, b) => a.createdAtMs - b.createdAtMs);
+    return ordered.map((proj, idx) => ({
+      id: proj.id,
+      title: proj.title,
+      thumbnailUrl: proj.thumbnailDataUrl || proj.customLineArtDataUrl || '',
+      pageNumber: idx + 1,
+    }));
+  }, [mergedProjects]);
+
+  const launchStudioWithBookFlip = useCallback(
+    (session: StudioSession, targetThumbnailUrl: string) => {
+      const existingIdx = session.projectId
+        ? chronologicalBookPages.findIndex((p) => p.id === session.projectId)
+        : -1;
+
+      if (existingIdx >= 0) {
+        const target = chronologicalBookPages[existingIdx];
+        setBookFlipState({
+          pagesToFlip: chronologicalBookPages.slice(0, existingIdx),
+          targetPage: target,
+          totalPagesInBook: chronologicalBookPages.length,
+          pendingSession: session,
+        });
+      } else {
+        const nextNum = chronologicalBookPages.length + 1;
+        setBookFlipState({
+          pagesToFlip: chronologicalBookPages,
+          targetPage: {
+            id: session.projectId || `new_${Date.now()}`,
+            title: session.title,
+            thumbnailUrl: targetThumbnailUrl,
+            pageNumber: nextNum,
+          },
+          totalPagesInBook: nextNum,
+          pendingSession: session,
+        });
+      }
+    },
+    [chronologicalBookPages]
+  );
+
   const handleSignIn = async () => {
     setAuthMessage('');
     try {
@@ -128,27 +179,31 @@ function StudioAppShell() {
 
   const handleStartStockPage = (page: StockColoringPage) => {
     setPreviewPage(null);
-    setActiveSession({
-      title: page.title,
-      category: page.category,
-      sourceType: 'stock',
-      stockPageId: page.id,
-      lineStyle: page.lineStyle,
-      customLineArtDataUrl: '',
-    });
-    setView('studio');
+    launchStudioWithBookFlip(
+      {
+        title: page.title,
+        category: page.category,
+        sourceType: 'stock',
+        stockPageId: page.id,
+        lineStyle: page.lineStyle,
+        customLineArtDataUrl: '',
+      },
+      getStockPagePreviewUrl(page)
+    );
   };
 
   const handleStartBlankCanvas = () => {
-    setActiveSession({
-      title: 'Untitled Sketch',
-      category: 'Freehand Sketch',
-      sourceType: 'blank',
-      stockPageId: '',
-      lineStyle: 'standard',
-      customLineArtDataUrl: '',
-    });
-    setView('studio');
+    launchStudioWithBookFlip(
+      {
+        title: 'Untitled Sketch',
+        category: 'Freehand Sketch',
+        sourceType: 'blank',
+        stockPageId: '',
+        lineStyle: 'standard',
+        customLineArtDataUrl: '',
+      },
+      ''
+    );
   };
 
   const handleStartCustomColoring = (payload: {
@@ -157,31 +212,35 @@ function StudioAppShell() {
     transparentOverlayDataUrl: string;
     previewWhiteDataUrl: string;
   }) => {
-    setActiveSession({
-      title: payload.title,
-      category:
-        payload.lineStyle === 'standard' ? 'Uploaded Coloring Page' : 'Custom Photo Art',
-      sourceType: 'custom',
-      stockPageId: '',
-      lineStyle: payload.lineStyle,
-      customLineArtDataUrl: payload.transparentOverlayDataUrl,
-    });
-    setView('studio');
+    launchStudioWithBookFlip(
+      {
+        title: payload.title,
+        category:
+          payload.lineStyle === 'standard' ? 'Uploaded Coloring Page' : 'Custom Photo Art',
+        sourceType: 'custom',
+        stockPageId: '',
+        lineStyle: payload.lineStyle,
+        customLineArtDataUrl: payload.transparentOverlayDataUrl,
+      },
+      payload.previewWhiteDataUrl || payload.transparentOverlayDataUrl
+    );
   };
 
   const handleOpenSavedProject = (project: SavedProject) => {
-    setActiveSession({
-      projectId: project.id,
-      title: project.title,
-      category: project.category,
-      sourceType: project.sourceType,
-      stockPageId: project.stockPageId,
-      lineStyle: project.lineStyle,
-      customLineArtDataUrl: project.customLineArtDataUrl,
-      initialPaintLayerDataUrl: project.paintLayerDataUrl,
-      initialFxLayerJson: project.fxLayerJson,
-    });
-    setView('studio');
+    launchStudioWithBookFlip(
+      {
+        projectId: project.id,
+        title: project.title,
+        category: project.category,
+        sourceType: project.sourceType,
+        stockPageId: project.stockPageId,
+        lineStyle: project.lineStyle,
+        customLineArtDataUrl: project.customLineArtDataUrl,
+        initialPaintLayerDataUrl: project.paintLayerDataUrl,
+        initialFxLayerJson: project.fxLayerJson,
+      },
+      project.thumbnailDataUrl || project.customLineArtDataUrl || ''
+    );
   };
 
   const handleProjectSaved = () => {
@@ -272,6 +331,7 @@ function StudioAppShell() {
             onDeleteProject={handleDeleteProject}
             onBrowseLibrary={() => handleNavigate('library')}
             onSignIn={() => void handleSignIn()}
+            onVaultRestored={() => void refreshLocalProjects()}
           />
         )}
 
@@ -295,6 +355,20 @@ function StudioAppShell() {
         onClose={() => setPreviewPage(null)}
         onStartColoring={handleStartStockPage}
       />
+
+      {bookFlipState && (
+        <BookFlipTransition
+          pagesToFlip={bookFlipState.pagesToFlip}
+          targetPage={bookFlipState.targetPage}
+          totalPagesInBook={bookFlipState.totalPagesInBook}
+          onComplete={() => {
+            const pending = bookFlipState.pendingSession;
+            setBookFlipState(null);
+            setActiveSession(pending);
+            setView('studio');
+          }}
+        />
+      )}
     </div>
   );
 }

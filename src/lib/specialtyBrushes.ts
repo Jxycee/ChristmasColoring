@@ -1,10 +1,12 @@
 import type { BrushSettings, BrushType, SpecialtyBrushType } from '../types';
 
+
 export interface SpecialtyRgb {
   r: number;
   g: number;
   b: number;
 }
+
 
 export interface SpecialtyStampState {
   fxDistCarry: number;
@@ -12,6 +14,7 @@ export interface SpecialtyStampState {
   fxHasStamped: boolean;
   fxSeed: number;
 }
+
 
 export interface SpecialtyPoint {
   x: number;
@@ -21,6 +24,7 @@ export interface SpecialtyPoint {
   tiltY: number;
   pointerType: string;
 }
+
 
 const SPECIALTY_SET: ReadonlySet<BrushType> = new Set<BrushType>([
   'chrome',
@@ -43,18 +47,22 @@ const SPECIALTY_SET: ReadonlySet<BrushType> = new Set<BrushType>([
   'ribbon',
 ]);
 
+
 export function isSpecialtyBrush(type: BrushType): type is SpecialtyBrushType {
   return SPECIALTY_SET.has(type);
 }
+
 
 function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
 }
 
+
 function hash(seed: number, salt: number): number {
   const s = Math.sin(seed * 127.1 + salt * 311.7) * 43758.5453123;
   return s - Math.floor(s);
 }
+
 
 function mixRgb(a: SpecialtyRgb, b: SpecialtyRgb, t: number): SpecialtyRgb {
   const k = clamp(t, 0, 1);
@@ -64,6 +72,7 @@ function mixRgb(a: SpecialtyRgb, b: SpecialtyRgb, t: number): SpecialtyRgb {
     b: Math.round(a.b + (b.b - a.b) * k),
   };
 }
+
 
 function rgbToHsl(rgb: SpecialtyRgb): { h: number; s: number; l: number } {
   const r = rgb.r / 255;
@@ -81,6 +90,7 @@ function rgbToHsl(rgb: SpecialtyRgb): { h: number; s: number; l: number } {
   else h = (r - g) / d + 4;
   return { h: h / 6, s, l };
 }
+
 
 function hslToRgb(hIn: number, sIn: number, lIn: number): SpecialtyRgb {
   const h = ((hIn % 1) + 1) % 1;
@@ -108,6 +118,7 @@ function hslToRgb(hIn: number, sIn: number, lIn: number): SpecialtyRgb {
   };
 }
 
+
 function shiftHsl(
   rgb: SpecialtyRgb,
   dhDeg: number,
@@ -118,15 +129,20 @@ function shiftHsl(
   return hslToRgb(hsl.h + dhDeg / 360, clamp(hsl.s + ds, 0, 1), clamp(hsl.l + dl, 0.05, 0.98));
 }
 
+
 function rgba(c: SpecialtyRgb, a: number): string {
   return `rgba(${c.r},${c.g},${c.b},${clamp(a, 0, 1).toFixed(3)})`;
 }
 
+
 const WHITE: SpecialtyRgb = { r: 255, g: 255, b: 255 };
+
 
 // ── 1. METALS & PATINA ──────────────────────────────────────────────────────
 
+
 let chromeScratchCanvas: HTMLCanvasElement | null = null;
+
 
 function getChromeScratch(sizePx: number): {
   canvas: HTMLCanvasElement;
@@ -147,91 +163,155 @@ function getChromeScratch(sizePx: number): {
   return { canvas: chromeScratchCanvas, ctx };
 }
 
+
+interface ChromePalette {
+  skyZenith: SpecialtyRgb;
+  skyHighlight: SpecialtyRgb;
+  specularRidge: SpecialtyRgb;
+  deepHorizon: SpecialtyRgb;
+  warmBounce: SpecialtyRgb;
+  midGround: SpecialtyRgb;
+  fresnelRim: SpecialtyRgb;
+}
+
+
+let cachedChromeKey = '';
+let cachedChromePalette: ChromePalette | null = null;
+
+
+function getChromePalette(baseRgb: SpecialtyRgb): ChromePalette {
+  const key = `${baseRgb.r},${baseRgb.g},${baseRgb.b}`;
+  if (cachedChromePalette && cachedChromeKey === key) {
+    return cachedChromePalette;
+  }
+
+
+  const hsl = rgbToHsl(baseRgb);
+  const isNeutral = hsl.s < 0.14;
+
+
+  // Preserve the user's chosen tint (silver, gold, rose gold, emerald, ruby, cobalt chrome)
+  const tintMid: SpecialtyRgb = isNeutral
+    ? mixRgb(baseRgb, { r: 196, g: 208, b: 220 }, 0.45)
+    : hslToRgb(hsl.h, clamp(hsl.s * 0.92 + 0.08, 0.2, 0.92), clamp(hsl.l, 0.44, 0.64));
+
+
+  const skyZenith: SpecialtyRgb = isNeutral
+    ? { r: 176, g: 198, b: 222 }
+    : shiftHsl(tintMid, -10, -0.04, 0.14);
+
+
+  const skyHighlight: SpecialtyRgb = isNeutral
+    ? { r: 228, g: 240, b: 252 }
+    : mixRgb(hslToRgb(hsl.h, clamp(hsl.s * 0.72, 0.14, 0.75), 0.84), WHITE, 0.36);
+
+
+  const specularRidge: SpecialtyRgb = isNeutral
+    ? WHITE
+    : mixRgb(skyHighlight, WHITE, 0.84);
+
+
+  const deepHorizon: SpecialtyRgb = isNeutral
+    ? { r: 24, g: 32, b: 44 }
+    : hslToRgb(hsl.h, clamp(hsl.s * 0.86, 0.18, 0.86), 0.11);
+
+
+  const warmBounce: SpecialtyRgb = isNeutral
+    ? { r: 196, g: 184, b: 170 }
+    : shiftHsl(tintMid, 16, -0.06, 0.08);
+
+
+  const midGround: SpecialtyRgb = isNeutral
+    ? { r: 122, g: 136, b: 152 }
+    : shiftHsl(tintMid, -8, 0.04, -0.1);
+
+
+  const fresnelRim: SpecialtyRgb = isNeutral
+    ? { r: 36, g: 44, b: 56 }
+    : hslToRgb(hsl.h, clamp(hsl.s * 0.82, 0.16, 0.82), 0.16);
+
+
+  cachedChromeKey = key;
+  cachedChromePalette = {
+    skyZenith,
+    skyHighlight,
+    specularRidge,
+    deepHorizon,
+    warmBounce,
+    midGround,
+    fresnelRim,
+  };
+  return cachedChromePalette;
+}
+
+
+function evaluateStudioDome(uIn: number, pal: ChromePalette): SpecialtyRgb {
+  const u = clamp(uIn, 0, 1);
+  // Single-horizon studio reflection dome:
+  // 0.00 cool upper sky zenith -> 0.24 bright sky dome -> 0.34 soft overhead sheen
+  // -> 0.50 crisp deep dark horizon -> 0.65 warm ground bounce -> 1.00 lower studio reflection
+  if (u < 0.24) {
+    return mixRgb(pal.skyZenith, pal.skyHighlight, u / 0.24);
+  }
+  if (u < 0.34) {
+    const t = (u - 0.24) / 0.1;
+    return mixRgb(pal.skyHighlight, pal.specularRidge, t * 0.72);
+  }
+  if (u < 0.45) {
+    const t = (u - 0.34) / 0.11;
+    return mixRgb(mixRgb(pal.skyHighlight, pal.specularRidge, 0.72), pal.skyHighlight, t);
+  }
+  if (u < 0.51) {
+    const t = (u - 0.45) / 0.06;
+    return mixRgb(pal.skyHighlight, pal.deepHorizon, Math.pow(t, 1.25));
+  }
+  if (u < 0.65) {
+    const t = (u - 0.51) / 0.14;
+    return mixRgb(pal.deepHorizon, pal.warmBounce, Math.pow(t, 0.78));
+  }
+  if (u < 0.8) {
+    const t = (u - 0.65) / 0.15;
+    return mixRgb(pal.warmBounce, mixRgb(pal.warmBounce, pal.specularRidge, 0.45), t);
+  }
+  const t = (u - 0.8) / 0.2;
+  return mixRgb(mixRgb(pal.warmBounce, pal.specularRidge, 0.45), pal.midGround, t);
+}
+
+
 /**
- * Evaluates a rich, mirror-polished studio chrome reflection color at any world-space
- * coordinate (wx, wy). Because the environment map lives in page space rather than rotating
- * with stroke direction, users can freely color back-and-forth across bumpers, teapots,
- * ornaments, or fenders and every overlapping stroke merges seamlessly into liquid metal.
+ * Evaluates a single-horizon mirror studio dome reflection at world-space (wx, wy).
+ * Uses a single sweeping organic horizon curve across the page (no repeating stripes)
+ * so broad fills cohere into a smooth, seamless liquid-metal reflection.
  */
 function sampleWorldChromeColor(
   wx: number,
   wy: number,
   baseRgb: SpecialtyRgb
 ): SpecialtyRgb {
-  const hsl = rgbToHsl(baseRgb);
-  const isNeutral = hsl.s < 0.14;
-
-  // Preserve the user's chosen tint (silver, gold, rose gold, emerald, ruby, cobalt chrome!)
-  const tintMid: SpecialtyRgb = isNeutral
-    ? mixRgb(baseRgb, { r: 196, g: 208, b: 220 }, 0.45)
-    : hslToRgb(hsl.h, clamp(hsl.s * 0.92 + 0.08, 0.2, 0.92), clamp(hsl.l, 0.44, 0.64));
-
-  const skyHighlight: SpecialtyRgb = isNeutral
-    ? { r: 230, g: 241, b: 250 }
-    : mixRgb(hslToRgb(hsl.h, clamp(hsl.s * 0.72, 0.14, 0.75), 0.84), WHITE, 0.35);
-
-  const deepHorizon: SpecialtyRgb = isNeutral
-    ? { r: 30, g: 39, b: 52 }
-    : hslToRgb(hsl.h, clamp(hsl.s * 0.85, 0.18, 0.85), 0.13);
-
-  const warmBounce: SpecialtyRgb = isNeutral
-    ? { r: 184, g: 176, b: 168 }
-    : shiftHsl(tintMid, 16, -0.06, 0.08);
-
-  const midSilver: SpecialtyRgb = isNeutral
-    ? { r: 136, g: 150, b: 166 }
-    : shiftHsl(tintMid, -8, 0.04, -0.08);
-
-  // Smooth gently undulating studio-reflection band period (~78px vertical wave, curved horizontally)
-  const warpedY =
-    wy +
-    Math.sin(wx * 0.021) * 14 +
-    Math.cos(wx * 0.0085 + wy * 0.006) * 9;
-  const period = 76;
-  const u = (((warpedY % period) + period) % period) / period;
-
-  // Classic high-contrast liquid chrome environment stops:
-  // 0.00 sky -> 0.18 bright specular -> 0.36 cool reflection -> 0.48 sharp dark horizon
-  // -> 0.62 warm ground bounce -> 0.82 secondary specular rim -> 1.00 sky
-  if (u < 0.18) {
-    return mixRgb(skyHighlight, WHITE, u / 0.18);
-  }
-  if (u < 0.38) {
-    const t = (u - 0.18) / 0.2;
-    return mixRgb(WHITE, skyHighlight, t * 0.85);
-  }
-  if (u < 0.49) {
-    const t = (u - 0.38) / 0.11;
-    // Crisp mirror horizon transition
-    return mixRgb(skyHighlight, deepHorizon, Math.pow(t, 1.35));
-  }
-  if (u < 0.62) {
-    const t = (u - 0.49) / 0.13;
-    return mixRgb(deepHorizon, warmBounce, Math.pow(t, 0.75));
-  }
-  if (u < 0.78) {
-    const t = (u - 0.62) / 0.16;
-    return mixRgb(warmBounce, WHITE, Math.pow(t, 1.2) * 0.92);
-  }
-  if (u < 0.9) {
-    const t = (u - 0.78) / 0.12;
-    return mixRgb(mixRgb(warmBounce, WHITE, 0.92), midSilver, t);
-  }
-  const t = (u - 0.9) / 0.1;
-  return mixRgb(midSilver, skyHighlight, t);
+  const pal = getChromePalette(baseRgb);
+  const horizonY =
+    460 +
+    Math.sin(wx * 0.0042) * 56 +
+    Math.cos(wx * 0.0019 + 0.7) * 32;
+  // Smooth single-horizon mapping across the entire page height (zero modulo striping)
+  const domeV = Math.tanh((wy - horizonY) / 380);
+  const u = clamp(0.5 + 0.5 * domeV, 0.02, 0.98);
+  return evaluateStudioDome(u, pal);
 }
 
+
 /**
- * LIQUID CHROME: Seamless world-space mirror reflection paint brush.
- * Coloring back-and-forth across any shape merges cleanly into glossy liquid metal
- * with crisp horizon reflections, bright specular bands, and soft feathered edges.
+ * LIQUID CHROME: True single-horizon mirror studio dome + cylindrical tangent-normal reflection.
+ * Combines a smooth page-wide studio dome reflection with a cylindrical cross-section highlight
+ * perpendicular to the stroke direction (crisp white specular ridge, cool upper sky dome,
+ * deep dark horizon reflection, warm lower ground bounce, and soft dark fresnel rim bevel).
  */
 function stampLiquidChrome(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
   radius: number,
-  _angle: number,
+  angle: number,
   opacity: number,
   baseRgb: SpecialtyRgb,
   _stampIndex: number
@@ -240,30 +320,82 @@ function stampLiquidChrome(
   const pad = 2;
   const dim = Math.ceil((r + pad) * 2);
   const scratch = getChromeScratch(dim);
+  const pal = getChromePalette(baseRgb);
 
-  // Sample vertical points of the world-space studio chrome environment across [y - r, y + r]
-  const buildWorldChromeGradient = (
+
+  // Perpendicular cross-section axis across the cylindrical stroke, oriented consistently
+  // with upper-left studio lighting so back-and-forth strokes never flip upside down
+  let nx = -Math.sin(angle);
+  let ny = Math.cos(angle);
+  if (nx * 0.25 + ny * 0.97 < 0) {
+    nx = -nx;
+    ny = -ny;
+  }
+
+
+  // World-space studio dome elevation shifts the cylindrical horizon organically across the page
+  const horizonY =
+    460 +
+    Math.sin(x * 0.0042) * 56 +
+    Math.cos(x * 0.0019 + 0.7) * 32;
+  const worldDomeV = Math.tanh((y - horizonY) / 380);
+
+
+  const buildChromeGradient = (
     targetCtx: CanvasRenderingContext2D,
-    topY: number,
-    botY: number
+    centerX: number,
+    centerY: number
   ) => {
-    const grad = targetCtx.createLinearGradient(0, topY, 0, botY);
-    const stops = Math.min(18, Math.max(8, Math.ceil((2 * r) / 5)));
+    const grad = targetCtx.createLinearGradient(
+      centerX - nx * r,
+      centerY - ny * r,
+      centerX + nx * r,
+      centerY + ny * r
+    );
+    const stops = 12;
     for (let i = 0; i <= stops; i++) {
       const f = i / stops;
-      const sampleY = y - r + f * (2 * r);
-      const col = sampleWorldChromeColor(x, sampleY, baseRgb);
+      const s = f * 2 - 1; // -1 (top rim) -> 0 (center) -> +1 (bottom rim)
+
+
+      // Cylindrical normal bends reflection across the single-horizon studio dome
+      const cylV = Math.sin(s * Math.PI * 0.48);
+      const u = clamp(0.5 + 0.42 * cylV + 0.16 * worldDomeV, 0.02, 0.98);
+      let col = evaluateStudioDome(u, pal);
+
+
+      // Subtle world-space dome cohesion across broad overlapping fills
+      const worldCol = sampleWorldChromeColor(x + nx * s * r, y + ny * s * r, baseRgb);
+      col = mixRgb(col, worldCol, 0.22);
+
+
+      // Crisp white specular ridge along the upper cylindrical crest
+      const specDist = (s + 0.34) / 0.13;
+      const specular = Math.exp(-(specDist * specDist));
+      if (specular > 0.01) {
+        col = mixRgb(col, pal.specularRidge, specular * 0.88);
+      }
+
+
+      // Soft dark fresnel rim bevel along both grazing edges of the cylinder
+      const edge = clamp((Math.abs(s) - 0.7) / 0.3, 0, 1);
+      if (edge > 0) {
+        col = mixRgb(col, pal.fresnelRim, Math.pow(edge, 1.55) * 0.58);
+      }
+
+
       grad.addColorStop(f, rgba(col, 1));
     }
     return grad;
   };
+
 
   if (!scratch) {
     // Non-DOM fallback (e.g. headless unit test)
     ctx.save();
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = clamp(opacity * 0.85, 0.08, 1);
-    ctx.fillStyle = buildWorldChromeGradient(ctx, y - r, y + r);
+    ctx.fillStyle = buildChromeGradient(ctx, x, y);
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.fill();
@@ -271,14 +403,17 @@ function stampLiquidChrome(
     return;
   }
 
+
   const { canvas: sc, ctx: sctx } = scratch;
   const cx = dim * 0.5;
   const cy = dim * 0.5;
 
+
   sctx.save();
   sctx.clearRect(0, 0, dim, dim);
 
-  // 1. Paint soft-feathered circular dab mask so overlapping strokes blend smoothly like paint
+
+  // 1. Paint soft-feathered circular dab mask so overlapping strokes blend smoothly like liquid metal
   const maskGrad = sctx.createRadialGradient(cx, cy, r * 0.42, cx, cy, r);
   maskGrad.addColorStop(0, 'rgba(0,0,0,1)');
   maskGrad.addColorStop(0.76, 'rgba(0,0,0,0.92)');
@@ -288,19 +423,22 @@ function stampLiquidChrome(
   sctx.arc(cx, cy, r, 0, Math.PI * 2);
   sctx.fill();
 
-  // 2. Fill the feathered dab with the exact world-space liquid chrome reflection band
+
+  // 2. Fill the feathered dab with the single-horizon studio dome + cylindrical chrome reflection
   sctx.globalCompositeOperation = 'source-in';
-  sctx.fillStyle = buildWorldChromeGradient(sctx, cy - r, cy + r);
+  sctx.fillStyle = buildChromeGradient(sctx, cx, cy);
   sctx.fillRect(0, 0, dim, dim);
   sctx.restore();
+
 
   // 3. Composite smoothly onto the paint canvas
   ctx.save();
   ctx.globalCompositeOperation = 'source-over';
-  ctx.globalAlpha = clamp(opacity * 0.72, 0.1, 0.96);
+  ctx.globalAlpha = clamp(opacity * 0.78, 0.1, 0.96);
   ctx.drawImage(sc, 0, 0, dim, dim, x - cx, y - cy, dim, dim);
   ctx.restore();
 }
+
 
 /**
  * GOLD LEAF: Hammered irregular torn-edge foil flakes with warm gilt sheen and bright ridge glints.
@@ -318,6 +456,7 @@ function stampGoldLeaf(
   const richGold = shiftHsl(baseRgb, 0, 0.14, 0.02);
   const burnished = shiftHsl(baseRgb, -10, 0.1, -0.22);
 
+
   const flakes = clamp(Math.round(radius * 0.22), 2, 5);
   for (let f = 0; f < flakes; f++) {
     const r1 = hash(seed, f * 13 + 1);
@@ -330,10 +469,12 @@ function stampGoldLeaf(
     const fR = radius * (0.32 + r3 * 0.42);
     const rot = hash(seed, f * 13 + 4) * Math.PI * 2;
 
+
     ctx.save();
     ctx.translate(fx, fy);
     ctx.rotate(rot);
     ctx.globalCompositeOperation = 'source-over';
+
 
     // Torn irregular 7-vertex leaf polygon
     ctx.beginPath();
@@ -348,6 +489,7 @@ function stampGoldLeaf(
     }
     ctx.closePath();
 
+
     const grad = ctx.createLinearGradient(-fR, -fR * 0.7, fR, fR * 0.7);
     grad.addColorStop(0, rgba(brightGilt, opacity * 0.96));
     grad.addColorStop(0.42, rgba(richGold, opacity * 0.92));
@@ -355,6 +497,7 @@ function stampGoldLeaf(
     grad.addColorStop(1, rgba(brightGilt, opacity * 0.85));
     ctx.fillStyle = grad;
     ctx.fill();
+
 
     // Fine hammered specular highlight crease
     ctx.strokeStyle = rgba(WHITE, opacity * 0.52);
@@ -366,6 +509,7 @@ function stampGoldLeaf(
     ctx.restore();
   }
 }
+
 
 /**
  * BRUSHED METAL: Directional silky satin steel streaks with fine parallel hairlines.
@@ -383,10 +527,12 @@ function stampBrushedMetal(
   const hi = mixRgb(baseRgb, WHITE, 0.55);
   const lo = shiftHsl(baseRgb, 0, -0.05, -0.22);
 
+
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(angle);
   ctx.globalCompositeOperation = 'source-over';
+
 
   // Soft satin metallic undercoat
   const baseGrad = ctx.createLinearGradient(0, -radius, 0, radius);
@@ -398,6 +544,7 @@ function stampBrushedMetal(
   ctx.beginPath();
   ctx.ellipse(0, 0, radius * 1.1, radius * 0.9, 0, 0, Math.PI * 2);
   ctx.fill();
+
 
   // Fine parallel machined hairline scratches
   const lines = clamp(Math.round(radius * 0.8), 7, 22);
@@ -416,6 +563,7 @@ function stampBrushedMetal(
   }
   ctx.restore();
 }
+
 
 /**
  * IRIDESCENT FOIL: Pearlescent holographic metallic band whose hue shifts smoothly along the stroke.
@@ -439,10 +587,12 @@ function stampIridescentFoil(
   const midPrismB = shiftHsl(anchoredBase, phaseDeg * 0.5 + 118, 0.22, 0.06);
   const edgeHi = shiftHsl(anchoredBase, phaseDeg * 0.5 + 195, 0.16, -0.12);
 
+
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(angle);
   ctx.globalCompositeOperation = 'source-over';
+
 
   const grad = ctx.createLinearGradient(0, -radius, 0, radius);
   grad.addColorStop(0, rgba(edgeLo, opacity * 0.88));
@@ -451,10 +601,12 @@ function stampIridescentFoil(
   grad.addColorStop(0.68, rgba(midPrismB, opacity * 0.92));
   grad.addColorStop(1, rgba(edgeHi, opacity * 0.84));
 
+
   ctx.fillStyle = grad;
   ctx.beginPath();
   ctx.ellipse(0, 0, radius * 0.9, radius, 0, 0, Math.PI * 2);
   ctx.fill();
+
 
   // Thin pearlescent specular glint along the holographic crest
   ctx.fillStyle = rgba(WHITE, opacity * 0.66);
@@ -463,6 +615,7 @@ function stampIridescentFoil(
   ctx.fill();
   ctx.restore();
 }
+
 
 /**
  * WEATHERED RUST: Authentic multi-layered pitted iron-oxide oxidation for cars, trucks, and metal.
@@ -482,6 +635,7 @@ function stampWeatheredRust(
   // If user selects a teal/green hue, create authentic copper verdigris patina; otherwise classic iron-oxide rust
   const isPatina = hsl.s > 0.18 && hsl.h >= 0.36 && hsl.h <= 0.58;
 
+
   const dustyEdge: SpecialtyRgb = isPatina
     ? shiftHsl(baseRgb, 12, 0.08, 0.22)
     : mixRgb(baseRgb, { r: 214, g: 138, b: 71 }, 0.58);
@@ -495,8 +649,10 @@ function stampWeatheredRust(
     ? shiftHsl(baseRgb, -18, -0.05, -0.34)
     : mixRgb(baseRgb, { r: 58, g: 24, b: 12 }, 0.72);
 
+
   ctx.save();
   ctx.globalCompositeOperation = 'source-over';
+
 
   // 1. Soft dusty oxidation bleed halo around weathered patch
   const bleedR = radius * 1.28;
@@ -508,6 +664,7 @@ function stampWeatheredRust(
   ctx.beginPath();
   ctx.arc(x, y, bleedR, 0, Math.PI * 2);
   ctx.fill();
+
 
   // 2. Irregular flaky oxidation blotches (multi-tone crust)
   const blotches = clamp(Math.round(radius * 0.32), 4, 10);
@@ -522,12 +679,14 @@ function stampWeatheredRust(
     const by = y + Math.sin(ang) * dist;
     const br = Math.max(1.6, radius * (0.12 + r3 * 0.24));
 
+
     const tone = r4 > 0.65 ? flakyMid : r4 > 0.28 ? burntCrust : dustyEdge;
     ctx.fillStyle = rgba(tone, opacity * (0.48 + r3 * 0.34));
     ctx.beginPath();
     ctx.ellipse(bx, by, br * 1.25, br * 0.8, r1 * Math.PI, 0, Math.PI * 2);
     ctx.fill();
   }
+
 
   // 3. Porous pitted rust stipple & dark iron-oxide corrosion specks
   const pits = clamp(Math.round(radius * 1.15), 10, 32);
@@ -541,15 +700,19 @@ function stampWeatheredRust(
     const py = y + Math.sin(ang) * dist;
     const ps = 0.75 + r3 * clamp(radius * 0.1, 1.1, 2.8);
 
+
     const pitColor = r3 > 0.62 ? deepPit : r3 > 0.3 ? burntCrust : dustyEdge;
     ctx.fillStyle = rgba(pitColor, opacity * (0.62 + r3 * 0.32));
     ctx.fillRect(px - ps * 0.5, py - ps * 0.5, ps, ps * (0.75 + r1 * 0.5));
   }
 
+
   ctx.restore();
 }
 
+
 // ── 2. NATURE & WEATHER ─────────────────────────────────────────────────────
+
 
 /**
  * LUSH GRASS: Curved tapered organic grass blades fanning upward with root-to-tip shading.
@@ -567,6 +730,7 @@ function stampLushGrass(
   const tipColor = shiftHsl(baseRgb, 14, 0.12, 0.16);
   const blades = clamp(Math.round(radius * 0.34), 4, 10);
 
+
   ctx.save();
   ctx.globalCompositeOperation = 'source-over';
   for (let i = 0; i < blades; i++) {
@@ -579,11 +743,13 @@ function stampLushGrass(
     const lean = (r1 - 0.5) * radius * 0.95;
     const halfW = Math.max(1, radius * (0.06 + r2 * 0.05));
 
+
     const shade = shiftHsl(r3 > 0.5 ? tipColor : baseRgb, (r2 - 0.5) * 14, 0, (r3 - 0.5) * 0.1);
     const grad = ctx.createLinearGradient(bx, by, bx + lean, by - height);
     grad.addColorStop(0, rgba(rootColor, opacity * 0.94));
     grad.addColorStop(0.55, rgba(baseRgb, opacity * 0.92));
     grad.addColorStop(1, rgba(shade, opacity * 0.88));
+
 
     ctx.fillStyle = grad;
     ctx.beginPath();
@@ -595,6 +761,7 @@ function stampLushGrass(
   }
   ctx.restore();
 }
+
 
 /**
  * FRESH SNOW: Soft pillowy snowdrift puffs with icy shadow underside and crisp frosty top rim.
@@ -611,6 +778,7 @@ function stampFreshSnow(
   const snowTop = mixRgb(baseRgb, WHITE, 0.82);
   const iceShadow = mixRgb(baseRgb, { r: 174, g: 202, b: 224 }, 0.55);
 
+
   ctx.save();
   ctx.globalCompositeOperation = 'source-over';
   const puffs = 3;
@@ -622,6 +790,7 @@ function stampFreshSnow(
     const py = y + (r2 - 0.5) * radius * 0.5;
     const pr = radius * (0.52 + r3 * 0.38);
 
+
     // Subtle icy underside shadow
     const shGrad = ctx.createRadialGradient(px, py + pr * 0.25, 0, px, py + pr * 0.25, pr * 1.05);
     shGrad.addColorStop(0, rgba(iceShadow, opacity * 0.32));
@@ -630,6 +799,7 @@ function stampFreshSnow(
     ctx.beginPath();
     ctx.arc(px, py + pr * 0.22, pr * 1.02, 0, Math.PI * 2);
     ctx.fill();
+
 
     // Pillowy bright snow body
     const bodyGrad = ctx.createRadialGradient(px - pr * 0.2, py - pr * 0.28, pr * 0.1, px, py, pr);
@@ -642,6 +812,7 @@ function stampFreshSnow(
     ctx.fill();
   }
 
+
   // Powdery icy sparkle grains
   for (let g = 0; g < 4; g++) {
     const gx = x + (hash(seed, 50 + g * 3) - 0.5) * radius * 1.5;
@@ -653,6 +824,7 @@ function stampFreshSnow(
   }
   ctx.restore();
 }
+
 
 /**
  * PLUSH FUR: Layered tapered soft fur/hair wisps oriented along stroke direction.
@@ -670,10 +842,12 @@ function stampPlushFur(
   const undercoat = shiftHsl(baseRgb, -5, 0.04, -0.16);
   const highlightStrand = shiftHsl(baseRgb, 8, -0.04, 0.2);
 
+
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(angle);
   ctx.globalCompositeOperation = 'source-over';
+
 
   const strands = clamp(Math.round(radius * 0.65), 7, 18);
   for (let i = 0; i < strands; i++) {
@@ -684,6 +858,7 @@ function stampPlushFur(
     const sx = (r2 - 0.5) * radius * 0.55;
     const len = radius * (0.75 + r3 * 0.9);
     const curve = (r2 - 0.5) * radius * 0.35;
+
 
     const tone = r3 > 0.72 ? highlightStrand : r3 > 0.28 ? baseRgb : undercoat;
     ctx.strokeStyle = rgba(tone, opacity * (0.45 + r3 * 0.42));
@@ -696,6 +871,7 @@ function stampPlushFur(
   }
   ctx.restore();
 }
+
 
 /**
  * SOFT CLOUDS: Volumetric billowy cumulus puffs with warm sunlit top and airy shadow base.
@@ -712,6 +888,7 @@ function stampSoftClouds(
   const sunlit = mixRgb(baseRgb, WHITE, 0.68);
   const shadow = shiftHsl(baseRgb, -12, 0.06, -0.14);
 
+
   ctx.save();
   ctx.globalCompositeOperation = 'source-over';
   const lobes = 4;
@@ -722,6 +899,7 @@ function stampSoftClouds(
     const lx = x + (r1 - 0.5) * radius * 0.95;
     const ly = y + (r2 - 0.5) * radius * 0.65;
     const lr = radius * (0.48 + r3 * 0.42);
+
 
     const grad = ctx.createRadialGradient(lx - lr * 0.15, ly - lr * 0.28, lr * 0.08, lx, ly + lr * 0.1, lr);
     grad.addColorStop(0, rgba(sunlit, opacity * 0.42));
@@ -735,6 +913,7 @@ function stampSoftClouds(
   }
   ctx.restore();
 }
+
 
 /**
  * PINE & FOLIAGE: Botanical clustered leaves and evergreen sprigs with sunlit highlights.
@@ -752,6 +931,7 @@ function stampFoliage(
   const deepLeaf = shiftHsl(baseRgb, -8, 0.08, -0.16);
   const sunlitLeaf = shiftHsl(baseRgb, 14, 0.1, 0.16);
 
+
   ctx.save();
   ctx.globalCompositeOperation = 'source-over';
   const leaves = clamp(Math.round(radius * 0.28), 4, 8);
@@ -767,6 +947,7 @@ function stampFoliage(
     const wid = len * (0.34 + r1 * 0.2);
     const leafRot = angle + (r2 - 0.5) * 2.4;
 
+
     const tone = r3 > 0.66 ? sunlitLeaf : r3 > 0.28 ? baseRgb : deepLeaf;
     ctx.save();
     ctx.translate(lx, ly);
@@ -778,6 +959,7 @@ function stampFoliage(
     ctx.quadraticCurveTo(0, wid, -len * 0.5, 0);
     ctx.closePath();
     ctx.fill();
+
 
     // Subtle midrib vein highlight
     ctx.strokeStyle = rgba(mixRgb(sunlitLeaf, WHITE, 0.35), opacity * 0.35);
@@ -791,7 +973,9 @@ function stampFoliage(
   ctx.restore();
 }
 
+
 // ── 3. COZY TEXTURES ────────────────────────────────────────────────────────
+
 
 /**
  * KNIT SWEATER: Interlocking stockinette V-stitch yarn loops oriented along the stroke.
@@ -808,13 +992,16 @@ function stampKnitSweater(
   const yarnHi = mixRgb(baseRgb, WHITE, 0.38);
   const yarnShadow = shiftHsl(baseRgb, -4, 0.08, -0.22);
 
+
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(angle);
   ctx.globalCompositeOperation = 'source-over';
 
+
   const stitchH = radius * 0.72;
   const stitchW = radius * 0.42;
+
 
   // Draw 2 side-by-side knitted V-loops across the stroke width
   const drawStitch = (offsetY: number, scale: number) => {
@@ -828,11 +1015,13 @@ function stampKnitSweater(
       const gx1 = sw * 0.55;
       const gy1 = side * sh * 0.1;
 
+
       const grad = ctx.createLinearGradient(gx0, gy0 - 3, gx1, gy1 + 3);
       grad.addColorStop(0, rgba(yarnShadow, opacity * 0.9));
       grad.addColorStop(0.45, rgba(baseRgb, opacity * 0.96));
       grad.addColorStop(0.75, rgba(yarnHi, opacity * 0.92));
       grad.addColorStop(1, rgba(yarnShadow, opacity * 0.85));
+
 
       ctx.strokeStyle = grad;
       ctx.lineWidth = Math.max(1.8, radius * 0.24 * scale);
@@ -841,6 +1030,7 @@ function stampKnitSweater(
       ctx.moveTo(-sw * 0.55, side * sh * 0.55);
       ctx.quadraticCurveTo(0, side * sh * 0.32, sw * 0.55, side * sh * 0.08);
       ctx.stroke();
+
 
       // Tiny fuzzy wool highlight fiber
       ctx.strokeStyle = rgba(yarnHi, opacity * 0.45);
@@ -853,10 +1043,12 @@ function stampKnitSweater(
     }
   };
 
+
   drawStitch(-radius * 0.36, 0.82);
   drawStitch(radius * 0.36, 0.82);
   ctx.restore();
 }
+
 
 /**
  * WOOD GRAIN: Warm fibrous directional timber streaks with organic cathedral grain ripples.
@@ -874,16 +1066,19 @@ function stampWoodGrain(
   const darkRing = shiftHsl(baseRgb, -6, 0.08, -0.2);
   const lightFiber = shiftHsl(baseRgb, 8, -0.04, 0.16);
 
+
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(angle);
   ctx.globalCompositeOperation = 'source-over';
+
 
   // Warm timber wash base
   ctx.fillStyle = rgba(baseRgb, opacity * 0.34);
   ctx.beginPath();
   ctx.ellipse(0, 0, radius * 0.85, radius * 0.95, 0, 0, Math.PI * 2);
   ctx.fill();
+
 
   // Flowing parallel wood grain rings modulated by smooth sine wave
   const rings = clamp(Math.round(radius * 0.36), 5, 12);
@@ -903,6 +1098,7 @@ function stampWoodGrain(
   ctx.restore();
 }
 
+
 /**
  * DELICATE LACE: Scalloped eyelet floral trim loops with fine thread highlight stitches.
  */
@@ -918,10 +1114,12 @@ function stampDelicateLace(
   const threadHi = mixRgb(baseRgb, WHITE, 0.55);
   const shadow = shiftHsl(baseRgb, 0, -0.05, -0.2);
 
+
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(angle);
   ctx.globalCompositeOperation = 'source-over';
+
 
   // Delicate shadow underlay for contrast over pale fabrics
   ctx.strokeStyle = rgba(shadow, opacity * 0.25);
@@ -930,12 +1128,14 @@ function stampDelicateLace(
   ctx.arc(0, 1, radius * 0.65, 0, Math.PI * 2);
   ctx.stroke();
 
+
   // Outer scalloped picot ring
   ctx.strokeStyle = rgba(baseRgb, opacity * 0.94);
   ctx.lineWidth = Math.max(1.1, radius * 0.12);
   ctx.beginPath();
   ctx.arc(0, 0, radius * 0.64, 0, Math.PI * 2);
   ctx.stroke();
+
 
   // Inner eyelet lace petals & picot dots
   const petals = 6;
@@ -950,12 +1150,14 @@ function stampDelicateLace(
     ctx.lineTo(px, py);
     ctx.stroke();
 
+
     // Scalloped outer picot bead
     ctx.fillStyle = rgba(threadHi, opacity * 0.94);
     ctx.beginPath();
     ctx.arc(Math.cos(a) * radius * 0.84, Math.sin(a) * radius * 0.84, Math.max(0.9, radius * 0.1), 0, Math.PI * 2);
     ctx.fill();
   }
+
 
   // Crisp eyelet center ring
   ctx.fillStyle = rgba(baseRgb, opacity * 0.92);
@@ -964,6 +1166,7 @@ function stampDelicateLace(
   ctx.fill();
   ctx.restore();
 }
+
 
 /**
  * SOFT PLAID: Cross-woven flannel tartan bands aligned cleanly to canvas coordinates
@@ -980,20 +1183,24 @@ function stampSoftPlaid(
   const accentLine = shiftHsl(baseRgb, 42, 0.15, 0.24);
   const deepBand = shiftHsl(baseRgb, -10, 0.1, -0.2);
 
+
   ctx.save();
   ctx.globalCompositeOperation = 'source-over';
   ctx.beginPath();
   ctx.arc(x, y, radius, 0, Math.PI * 2);
   ctx.clip();
 
+
   // Base flannel tint
   ctx.fillStyle = rgba(baseRgb, opacity * 0.22);
   ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+
 
   // World-space aligned warp & weft plaid bands so repeated strokes register cleanly!
   const pitch = Math.max(16, Math.round(radius * 0.9));
   const startX = Math.floor((x - radius) / pitch) * pitch;
   const startY = Math.floor((y - radius) / pitch) * pitch;
+
 
   for (let gx = startX; gx <= x + radius + pitch; gx += pitch) {
     ctx.fillStyle = rgba(deepBand, opacity * 0.24);
@@ -1008,10 +1215,13 @@ function stampSoftPlaid(
     ctx.fillRect(x - radius, gy + pitch * 0.58, radius * 2, Math.max(1.2, pitch * 0.09));
   }
 
+
   ctx.restore();
 }
 
+
 // ── 4. WHIMSICAL ACCENTS ────────────────────────────────────────────────────
+
 
 /**
  * FLOATING HEARTS: Softly shaded glossy miniature hearts with subtle white catchlights.
@@ -1028,6 +1238,7 @@ function stampFloatingHearts(
   const hi = mixRgb(baseRgb, WHITE, 0.52);
   const deep = shiftHsl(baseRgb, -6, 0.1, -0.14);
 
+
   const count = 1 + (hash(seed, 1) > 0.55 ? 1 : 0);
   for (let i = 0; i < count; i++) {
     const r1 = hash(seed, i * 7 + 2);
@@ -1038,15 +1249,18 @@ function stampFloatingHearts(
     const s = (i === 0 ? 0.62 + r3 * 0.34 : 0.3 + r3 * 0.24) * radius;
     const rot = (r1 - 0.5) * 0.65;
 
+
     ctx.save();
     ctx.translate(x + ox, y + oy);
     ctx.rotate(rot);
     ctx.globalCompositeOperation = 'source-over';
 
+
     const grad = ctx.createRadialGradient(-s * 0.28, -s * 0.32, s * 0.08, 0, 0, s * 1.15);
     grad.addColorStop(0, rgba(hi, opacity * 0.96));
     grad.addColorStop(0.55, rgba(baseRgb, opacity * 0.92));
     grad.addColorStop(1, rgba(deep, opacity * 0.9));
+
 
     ctx.fillStyle = grad;
     ctx.beginPath();
@@ -1056,6 +1270,7 @@ function stampFloatingHearts(
     ctx.closePath();
     ctx.fill();
 
+
     // Glossy specular catchlight dot
     ctx.fillStyle = rgba(WHITE, opacity * 0.78);
     ctx.beginPath();
@@ -1064,6 +1279,7 @@ function stampFloatingHearts(
     ctx.restore();
   }
 }
+
 
 /**
  * FALLING PETALS: Graceful shaded botanical flower petals drifting along the stroke curve.
@@ -1081,6 +1297,7 @@ function stampFallingPetals(
   const tipTint = mixRgb(baseRgb, WHITE, 0.5);
   const baseTint = shiftHsl(baseRgb, -10, 0.12, -0.14);
 
+
   const count = 2;
   for (let i = 0; i < count; i++) {
     const r1 = hash(seed, i * 9 + 1);
@@ -1092,15 +1309,18 @@ function stampFallingPetals(
     const wid = len * (0.52 + r1 * 0.22);
     const rot = angle + (r2 - 0.5) * 1.8;
 
+
     ctx.save();
     ctx.translate(px, py);
     ctx.rotate(rot);
     ctx.globalCompositeOperation = 'source-over';
 
+
     const grad = ctx.createLinearGradient(-len * 0.5, 0, len * 0.5, 0);
     grad.addColorStop(0, rgba(baseTint, opacity * 0.9));
     grad.addColorStop(0.6, rgba(baseRgb, opacity * 0.88));
     grad.addColorStop(1, rgba(tipTint, opacity * 0.92));
+
 
     ctx.fillStyle = grad;
     ctx.beginPath();
@@ -1113,6 +1333,7 @@ function stampFallingPetals(
     ctx.restore();
   }
 }
+
 
 /**
  * DREAMY BOKEH: Translucent soft-focus photographic light discs with crisp optical rims.
@@ -1129,6 +1350,7 @@ function stampDreamyBokeh(
   const bright = mixRgb(shiftHsl(baseRgb, (hash(seed, 1) - 0.5) * 28, 0.14, 0.16), WHITE, 0.42);
   const count = 2;
 
+
   for (let i = 0; i < count; i++) {
     const r1 = hash(seed, 10 + i * 5);
     const r2 = hash(seed, 11 + i * 5);
@@ -1136,6 +1358,7 @@ function stampDreamyBokeh(
     const bx = x + (r1 - 0.5) * radius * 1.4;
     const by = y + (r2 - 0.5) * radius * 1.4;
     const br = radius * (0.34 + r3 * 0.56);
+
 
     ctx.save();
     ctx.globalCompositeOperation = 'screen';
@@ -1151,6 +1374,7 @@ function stampDreamyBokeh(
     ctx.restore();
   }
 }
+
 
 /**
  * SATIN RIBBON: Calligraphic silky ribbon band whose width and highlight sheen twist smoothly with stroke angle.
@@ -1172,10 +1396,12 @@ function stampSatinRibbon(
   const halfLen = radius * 1.05;
   const halfThick = Math.max(1.2, radius * (0.14 + twist * 0.26));
 
+
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(nibAngle);
   ctx.globalCompositeOperation = 'source-over';
+
 
   const grad = ctx.createLinearGradient(-halfLen, 0, halfLen, 0);
   grad.addColorStop(0, rgba(silkDeep, opacity * 0.92));
@@ -1184,12 +1410,14 @@ function stampSatinRibbon(
   grad.addColorStop(0.8, rgba(baseRgb, opacity * 0.94));
   grad.addColorStop(1, rgba(silkDeep, opacity * 0.88));
 
+
   ctx.fillStyle = grad;
   ctx.beginPath();
   ctx.ellipse(0, 0, halfLen, halfThick, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 }
+
 
 function getSpecialtySpacing(type: SpecialtyBrushType, baseRadius: number): number {
   switch (type) {
@@ -1225,6 +1453,7 @@ function getSpecialtySpacing(type: SpecialtyBrushType, baseRadius: number): numb
   }
 }
 
+
 /**
  * Renders any of the 18 specialty material, nature, texture, or whimsy brushes
  * with accurate stroke-distance accumulation so 120Hz Apple Pencil drags stay crisp.
@@ -1241,6 +1470,7 @@ export function renderSpecialtyBrushSegment(
   if (!isSpecialtyBrush(settings.type)) return;
   const brushType = settings.type;
 
+
   const dx = to.x - from.x;
   const dy = to.y - from.y;
   const dist = Math.hypot(dx, dy);
@@ -1248,8 +1478,10 @@ export function renderSpecialtyBrushSegment(
   const spacing = getSpecialtySpacing(brushType, baseRadius);
   const strokeAngle = dist > 0.25 ? Math.atan2(dy, dx) : -0.35;
 
+
   const pStart = resolvePressureFn(from, settings.pressureSensitivity);
   const pEnd = resolvePressureFn(to, settings.pressureSensitivity);
+
 
   const emitStamp = (sx: number, sy: number, pressure: number) => {
     const radius = Math.max(1.8, baseRadius * (0.42 + pressure * 0.68));
@@ -1257,6 +1489,7 @@ export function renderSpecialtyBrushSegment(
     const idx = state.fxStampIndex;
     const stampSeed = state.fxSeed + idx * 17.53;
     state.fxStampIndex += 1;
+
 
     switch (brushType) {
       case 'chrome':
@@ -1316,6 +1549,7 @@ export function renderSpecialtyBrushSegment(
     }
   };
 
+
   ctx.save();
   if (!state.fxHasStamped) {
     emitStamp(from.x, from.y, pStart);
@@ -1326,6 +1560,7 @@ export function renderSpecialtyBrushSegment(
       return;
     }
   }
+
 
   let nextDist = spacing - state.fxDistCarry;
   while (nextDist <= dist) {

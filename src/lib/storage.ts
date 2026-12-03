@@ -16,6 +16,7 @@ import type { User } from 'firebase/auth';
 import { db, handleFirestoreError, OperationType } from './firebase';
 import type { LineStyle, SavedProject } from '../types';
 
+
 // Volumetric limits synchronized verbatim with firebase-blueprint.json & firestore.rules
 const MAX_TITLE_LEN = 120;
 const MAX_CATEGORY_LEN = 60;
@@ -26,6 +27,7 @@ const MAX_CUSTOM_LINE_ART_LEN = 260000;
 const MAX_FX_LAYER_LEN = 180000;
 const ID_REGEX = /^[a-zA-Z0-9_-]{1,128}$/;
 
+
 // Local IndexedDB store for instant offline iPad support, full-res artwork caching & undo/redo history
 const DB_NAME = 'hearth_and_hue_studio_db';
 const DB_VERSION = 2;
@@ -33,6 +35,7 @@ const STORE_PROJECTS = 'projects';
 const STORE_HISTORY = 'project_history';
 const MAX_LOCAL_UNDO_SNAPSHOTS = 10;
 const MAX_LOCAL_REDO_SNAPSHOTS = 10;
+
 
 export interface PersistedProjectHistory {
   projectId: string;
@@ -43,6 +46,7 @@ export interface PersistedProjectHistory {
   redoFxSnapshots?: string[];
   updatedAtMs: number;
 }
+
 
 function openLocalDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -60,6 +64,7 @@ function openLocalDb(): Promise<IDBDatabase> {
     req.onerror = () => reject(req.error);
   });
 }
+
 
 export async function loadLocalProjects(): Promise<SavedProject[]> {
   try {
@@ -80,6 +85,7 @@ export async function loadLocalProjects(): Promise<SavedProject[]> {
   }
 }
 
+
 export async function saveLocalProject(project: SavedProject): Promise<void> {
   try {
     const database = await openLocalDb();
@@ -93,6 +99,7 @@ export async function saveLocalProject(project: SavedProject): Promise<void> {
     console.warn('Local IndexedDB write skipped:', err);
   }
 }
+
 
 export async function deleteLocalProject(projectId: string): Promise<void> {
   try {
@@ -113,6 +120,7 @@ export async function deleteLocalProject(projectId: string): Promise<void> {
     console.warn('Local IndexedDB delete skipped:', err);
   }
 }
+
 
 export async function saveLocalProjectHistory(
   projectId: string,
@@ -142,6 +150,7 @@ export async function saveLocalProjectHistory(
     console.warn('Local IndexedDB history write skipped:', err);
   }
 }
+
 
 export async function loadLocalProjectHistory(
   projectId: string
@@ -182,6 +191,7 @@ export async function loadLocalProjectHistory(
   }
 }
 
+
 export async function deleteLocalProjectHistory(projectId: string): Promise<void> {
   if (!projectId) return;
   try {
@@ -197,14 +207,144 @@ export async function deleteLocalProjectHistory(projectId: string): Promise<void
   }
 }
 
+
+/**
+ * Exports all locally saved projects from IndexedDB as a portable JSON backup string.
+ */
+export async function exportLocalVaultBackup(): Promise<string> {
+  const projects = await loadLocalProjects();
+  return JSON.stringify(
+    {
+      version: 1,
+      exportedAtMs: Date.now(),
+      projects,
+    },
+    null,
+    2
+  );
+}
+
+
+/**
+ * Safely merges/restores projects from a JSON vault backup into IndexedDB
+ * without overwriting existing newer projects. Returns the number of restored projects.
+ */
+export async function importLocalVaultBackup(jsonText: string): Promise<number> {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(jsonText);
+  } catch {
+    throw new Error('Invalid backup JSON: could not parse file contents.');
+  }
+
+
+  const rawItems: unknown[] | null = Array.isArray(parsed)
+    ? parsed
+    : parsed && typeof parsed === 'object' && Array.isArray((parsed as { projects?: unknown[] }).projects)
+      ? (parsed as { projects: unknown[] }).projects
+      : null;
+
+
+  if (!rawItems) {
+    throw new Error('Invalid backup format: expected a projects array.');
+  }
+
+
+  const existingProjects = await loadLocalProjects();
+  const existingById = new Map<string, SavedProject>();
+  for (const proj of existingProjects) {
+    existingById.set(proj.id, proj);
+  }
+
+
+  let restoredCount = 0;
+
+
+  for (const raw of rawItems) {
+    if (!raw || typeof raw !== 'object') continue;
+    const rec = raw as Record<string, unknown>;
+    const id = typeof rec.id === 'string' && ID_REGEX.test(rec.id) ? rec.id : '';
+    if (!id) continue;
+
+
+    const now = Date.now();
+    const createdAtMs =
+      typeof rec.createdAtMs === 'number' && Number.isFinite(rec.createdAtMs)
+        ? rec.createdAtMs
+        : now;
+    const updatedAtMs =
+      typeof rec.updatedAtMs === 'number' && Number.isFinite(rec.updatedAtMs)
+        ? rec.updatedAtMs
+        : createdAtMs;
+
+
+    const incomingPaint = typeof rec.paintLayerDataUrl === 'string' ? rec.paintLayerDataUrl : '';
+    const existing = existingById.get(id);
+
+
+    if (existing) {
+      const existingHasPaint = existing.paintLayerDataUrl.trim().length > 100;
+      const incomingHasPaint = incomingPaint.trim().length > 100;
+      // Never wipe a newer local project (unless existing is missing paint data and backup has it)
+      if (existing.updatedAtMs >= updatedAtMs && (existingHasPaint || !incomingHasPaint)) {
+        continue;
+      }
+      // Never replace an existing painted project with an empty paint layer from backup
+      if (existingHasPaint && !incomingHasPaint) {
+        continue;
+      }
+    }
+
+
+    const sourceType: SavedProject['sourceType'] =
+      rec.sourceType === 'custom' || rec.sourceType === 'blank' ? rec.sourceType : 'stock';
+    const lineStyle: LineStyle =
+      rec.lineStyle === 'fine' || rec.lineStyle === 'bold' ? rec.lineStyle : 'standard';
+
+
+    const sanitized: SavedProject = {
+      id,
+      ownerId: typeof rec.ownerId === 'string' && rec.ownerId ? rec.ownerId : 'local',
+      title: (typeof rec.title === 'string' && rec.title.trim() ? rec.title.trim() : 'Untitled Sketch').slice(
+        0,
+        MAX_TITLE_LEN
+      ),
+      category: (
+        typeof rec.category === 'string' && rec.category.trim() ? rec.category.trim() : 'Christmas'
+      ).slice(0, MAX_CATEGORY_LEN),
+      sourceType,
+      stockPageId: (typeof rec.stockPageId === 'string' ? rec.stockPageId : '').slice(0, MAX_STOCK_ID_LEN),
+      lineStyle,
+      thumbnailDataUrl: typeof rec.thumbnailDataUrl === 'string' ? rec.thumbnailDataUrl : '',
+      paintLayerDataUrl: incomingPaint,
+      customLineArtDataUrl: typeof rec.customLineArtDataUrl === 'string' ? rec.customLineArtDataUrl : '',
+      fxLayerJson: typeof rec.fxLayerJson === 'string' ? rec.fxLayerJson : '',
+      createdAtMs,
+      updatedAtMs,
+      syncedToCloud: Boolean(rec.syncedToCloud),
+    };
+
+
+    await saveLocalProject(sanitized);
+    existingById.set(id, sanitized);
+    restoredCount++;
+  }
+
+
+  return restoredCount;
+}
+
+
 export function generateSafeProjectId(): string {
   const rand = Math.random().toString(36).slice(2, 10);
   const id = `proj_${Date.now()}_${rand}`;
   return ID_REGEX.test(id) ? id : `proj_${Date.now()}`;
 }
 
+
 /**
  * Downscales a canvas data URL if needed so it strictly obeys Firestore document size rules.
+ * Never returns an empty string for a valid non-empty input image.
  */
 export async function fitDataUrlToLimit(
   dataUrl: string,
@@ -213,46 +353,116 @@ export async function fitDataUrlToLimit(
 ): Promise<string> {
   if (!dataUrl || dataUrl.length <= maxBytes) return dataUrl;
 
+
   return new Promise<string>((resolve) => {
     const img = new Image();
     img.onload = () => {
-      const scales = [1, 0.8, 0.65, 0.5, 0.35];
-      const qualities = [0.85, 0.72, 0.58, 0.45];
+      const scales = [1, 0.85, 0.72, 0.6, 0.48, 0.38, 0.3, 0.22];
+      const qualities = [0.85, 0.72, 0.58, 0.45, 0.32, 0.22];
+      let smallestCandidate = '';
 
-      for (const scale of scales) {
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.max(120, Math.round(img.width * scale));
-        canvas.height = Math.max(120, Math.round(img.height * scale));
-        const ctx = canvas.getContext('2d');
-        if (!ctx) break;
-        if (mime === 'image/jpeg') {
-          ctx.fillStyle = '#FFFFFF';
-          ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      const consider = (candidate: string): boolean => {
+        if (!candidate) return false;
+        if (!smallestCandidate || candidate.length < smallestCandidate.length) {
+          smallestCandidate = candidate;
         }
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        return candidate.length <= maxBytes;
+      };
 
-        if (mime === 'image/png') {
-          const out = canvas.toDataURL('image/png');
-          if (out.length <= maxBytes) {
-            resolve(out);
-            return;
+
+      const tryFormat = (targetMime: 'image/webp' | 'image/jpeg' | 'image/png'): string | null => {
+        for (const scale of scales) {
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(96, Math.round(img.width * scale));
+          canvas.height = Math.max(96, Math.round(img.height * scale));
+          const ctx = canvas.getContext('2d');
+          if (!ctx) break;
+
+
+          if (targetMime === 'image/jpeg') {
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+          } else {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
           }
-        } else {
-          for (const q of qualities) {
-            const out = canvas.toDataURL(mime, q);
-            if (out.length <= maxBytes) {
-              resolve(out);
-              return;
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+
+          if (targetMime === 'image/png') {
+            const out = canvas.toDataURL('image/png');
+            if (consider(out)) return out;
+          } else {
+            for (const q of qualities) {
+              const out = canvas.toDataURL(targetMime, q);
+              if (consider(out)) return out;
             }
           }
         }
+        return null;
+      };
+
+
+      // Primary requested format
+      const primary = tryFormat(mime);
+      if (primary) {
+        resolve(primary);
+        return;
       }
-      resolve('');
+
+
+      // If WebP still exceeds maxBytes, fall back to JPEG across the full scale/quality ladder
+      if (mime === 'image/webp') {
+        const jpegFallback = tryFormat('image/jpeg');
+        if (jpegFallback) {
+          resolve(jpegFallback);
+          return;
+        }
+      } else if (mime === 'image/png') {
+        // For PNG (e.g. transparent line art), try alpha-capable WebP before JPEG
+        const webpFallback = tryFormat('image/webp');
+        if (webpFallback) {
+          resolve(webpFallback);
+          return;
+        }
+        const jpegFallback = tryFormat('image/jpeg');
+        if (jpegFallback) {
+          resolve(jpegFallback);
+          return;
+        }
+      }
+
+
+      // Never return '' for a valid non-empty dataUrl: return the smallest encoded candidate or original
+      resolve(smallestCandidate || dataUrl);
     };
     img.onerror = () => resolve('');
     img.src = dataUrl;
   });
 }
+
+
+function isPermissionOrSchemaError(error: unknown): boolean {
+  const code =
+    error && typeof error === 'object' && 'code' in error
+      ? String((error as { code?: unknown }).code || '').toLowerCase()
+      : '';
+  if (
+    code.includes('permission-denied') ||
+    code.includes('invalid-argument') ||
+    code.includes('failed-precondition')
+  ) {
+    return true;
+  }
+  const msg = (error instanceof Error ? error.message : String(error)).toLowerCase();
+  return (
+    msg.includes('permission') ||
+    msg.includes('insufficient') ||
+    msg.includes('invalid') ||
+    msg.includes('schema')
+  );
+}
+
 
 export async function syncUserProfileToCloud(user: User): Promise<void> {
   if (!user.uid || !user.emailVerified) return;
@@ -261,6 +471,7 @@ export async function syncUserProfileToCloud(user: User): Promise<void> {
   const displayName = (user.displayName || 'Artist').slice(0, 120);
   const email = (user.email || '').slice(0, 254);
   const photoURL = (user.photoURL || '').slice(0, 500);
+
 
   try {
     const snap = await getDoc(ref);
@@ -286,12 +497,14 @@ export async function syncUserProfileToCloud(user: User): Promise<void> {
   }
 }
 
+
 export function subscribeUserCloudProjects(
   uid: string,
   onProjects: (projects: SavedProject[]) => void
 ): Unsubscribe {
   const path = 'projects';
   const q = query(collection(db, path), where('ownerId', '==', uid));
+
 
   return onSnapshot(
     q,
@@ -334,6 +547,7 @@ export function subscribeUserCloudProjects(
   );
 }
 
+
 export interface SaveProjectInput {
   id?: string;
   title: string;
@@ -347,12 +561,14 @@ export interface SaveProjectInput {
   fxLayerJson?: string;
 }
 
+
 export interface SaveProjectOptions {
   /** When false, saves immediately to local IndexedDB without writing to Firestore yet. Defaults to true. */
   syncCloud?: boolean;
   /** Optional original creation timestamp to preserve across autosaves. */
   createdAtMs?: number;
 }
+
 
 export async function saveProjectHybrid(
   input: SaveProjectInput,
@@ -367,10 +583,12 @@ export async function saveProjectHybrid(
   const now = Date.now();
   const canSyncCloud = Boolean(syncCloud && user && user.emailVerified);
 
+
   const fxLayerSafe =
     typeof input.fxLayerJson === 'string' && input.fxLayerJson.length <= MAX_FX_LAYER_LEN
       ? input.fxLayerJson
       : '';
+
 
   // Save full-fidelity version to local IndexedDB immediately
   const localProject: SavedProject = {
@@ -390,6 +608,7 @@ export async function saveProjectHybrid(
     syncedToCloud: false,
   };
   await saveLocalProject(localProject);
+
 
   // Sync compressed payload to Firestore if requested and signed in with verified Google account
   if (canSyncCloud && user) {
@@ -411,10 +630,22 @@ export async function saveProjectHybrid(
       'image/png'
     );
 
-    try {
+
+    // Hard data-loss guard: never overwrite Firestore paintLayerDataUrl with an empty/oversized payload
+    const hasNonEmptyInputPaint =
+      typeof input.paintLayerDataUrl === 'string' && input.paintLayerDataUrl.length > 100;
+    if (hasNonEmptyInputPaint && (!paintSafe || paintSafe.length > MAX_PAINT_LAYER_LEN)) {
+      console.warn(
+        'Cloud sync skipped to prevent paint layer wipe: compressed paintLayerDataUrl was empty or exceeded limit. Local full-res copy preserved.'
+      );
+      return localProject;
+    }
+
+
+    const writeToCloud = async (includeFxLayer: boolean): Promise<void> => {
       const existingSnap = await getDoc(ref);
       if (!existingSnap.exists()) {
-        await setDoc(ref, {
+        const createPayload: Record<string, unknown> = {
           ownerId: user.uid,
           title,
           category,
@@ -424,31 +655,60 @@ export async function saveProjectHybrid(
           thumbnailDataUrl: thumbSafe,
           paintLayerDataUrl: paintSafe,
           customLineArtDataUrl: customLineSafe,
-          fxLayerJson: fxLayerSafe,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
-        });
+        };
+        if (includeFxLayer) {
+          createPayload.fxLayerJson = fxLayerSafe;
+        }
+        await setDoc(ref, createPayload);
       } else {
-        await updateDoc(ref, {
+        const updatePayload: Record<string, unknown> = {
           title,
           category,
           lineStyle: input.lineStyle,
           thumbnailDataUrl: thumbSafe,
           paintLayerDataUrl: paintSafe,
-          fxLayerJson: fxLayerSafe,
           updatedAt: serverTimestamp(),
-        });
+        };
+        if (includeFxLayer) {
+          updatePayload.fxLayerJson = fxLayerSafe;
+        }
+        await updateDoc(ref, updatePayload);
       }
+    };
+
+
+    try {
+      await writeToCloud(true);
       localProject.syncedToCloud = true;
       localProject.updatedAtMs = Date.now();
       await saveLocalProject(localProject);
     } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, path);
+      // If Firestore rules/schema haven't been redeployed for fxLayerJson yet, retry once without it
+      if (isPermissionOrSchemaError(error)) {
+        try {
+          await writeToCloud(false);
+          console.warn(
+            'Cloud sync succeeded after retrying without fxLayerJson (schema/rules compatibility fallback).'
+          );
+          localProject.syncedToCloud = true;
+          localProject.updatedAtMs = Date.now();
+          await saveLocalProject(localProject);
+          return localProject;
+        } catch (retryError) {
+          handleFirestoreError(retryError, OperationType.WRITE, path);
+        }
+      } else {
+        handleFirestoreError(error, OperationType.WRITE, path);
+      }
     }
   }
 
+
   return localProject;
 }
+
 
 export async function renameProjectHybrid(
   project: SavedProject,
@@ -461,6 +721,7 @@ export async function renameProjectHybrid(
     title: safeTitle,
     updatedAtMs: Date.now(),
   });
+
 
   if (user && user.emailVerified && project.syncedToCloud) {
     const path = `projects/${project.id}`;
@@ -475,11 +736,13 @@ export async function renameProjectHybrid(
   }
 }
 
+
 export async function deleteProjectHybrid(
   project: SavedProject,
   user: User | null
 ): Promise<void> {
   await deleteLocalProject(project.id);
+
 
   if (user && user.emailVerified && project.syncedToCloud) {
     const path = `projects/${project.id}`;

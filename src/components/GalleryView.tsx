@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
   Check,
@@ -19,6 +19,7 @@ import {
   getStockPagePreviewUrl,
 } from '../data/stockPages';
 import { renderRasterLineArtToOverlay } from '../lib/lineArtConverter';
+import { exportLocalVaultBackup, importLocalVaultBackup } from '../lib/storage';
 
 interface GalleryViewProps {
   user: User | null;
@@ -28,6 +29,7 @@ interface GalleryViewProps {
   onDeleteProject: (project: SavedProject) => Promise<void>;
   onBrowseLibrary: () => void;
   onSignIn: () => void;
+  onVaultRestored?: () => void;
 }
 
 function formatDate(ms: number): string {
@@ -119,21 +121,44 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
   onDeleteProject,
   onBrowseLibrary,
   onSignIn,
+  onVaultRestored,
 }) => {
+  const [vaultNotice, setVaultNotice] = useState<string>('');
+  const [showVaultMenu, setShowVaultMenu] = useState(false);
+  const [sortMode, setSortMode] = useState<'book' | 'recent'>('book');
+  const [pendingRestore, setPendingRestore] = useState<{ text: string; count: number } | null>(null);
+
+  useEffect(() => {
+    if (!showVaultMenu) return;
+    const onKey = (ev: KeyboardEvent) => { if (ev.key === 'Escape') setShowVaultMenu(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [showVaultMenu]);
   const [search, setSearch] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftTitle, setDraftTitle] = useState('');
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [exportingId, setExportingId] = useState<string | null>(null);
 
+  // Chronological coloring book page numbers (based on createdAtMs — date first edited)
+  const pageNumberById = useMemo(() => {
+    const ordered = [...projects].sort((a, b) => a.createdAtMs - b.createdAtMs);
+    const map = new Map<string, number>();
+    ordered.forEach((p, idx) => map.set(p.id, idx + 1));
+    return map;
+  }, [projects]);
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return projects;
-    return projects.filter(
+    const sorted = [...projects].sort((a, b) =>
+      sortMode === 'book' ? a.createdAtMs - b.createdAtMs : b.updatedAtMs - a.updatedAtMs
+    );
+    if (!q) return sorted;
+    return sorted.filter(
       (p) =>
         p.title.toLowerCase().includes(q) || p.category.toLowerCase().includes(q)
     );
-  }, [projects, search]);
+  }, [projects, search, sortMode]);
 
   const handleConfirmRename = async (project: SavedProject) => {
     if (draftTitle.trim()) {
@@ -152,7 +177,7 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
   };
 
   return (
-    <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
+    <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 pb-[max(2.5rem,env(safe-area-inset-bottom))]">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 border-b border-[#E6E2DA] mb-6">
         <div>
           <h1 className="font-display text-3xl sm:text-4xl font-semibold text-[#1F1D1B] tracking-tight">
@@ -164,18 +189,156 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
           </p>
         </div>
 
-        <div className="relative w-full sm:w-72">
-          <Search className="w-4 h-4 text-[#7A746B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search saved artworks…"
-            aria-label="Search saved artworks"
-            className="w-full min-h-[44px] pl-10 pr-4 py-2 rounded-xl border border-[#DFDBD2] bg-white text-sm text-[#1F1D1B] placeholder:text-[#8E877D] focus:outline-none focus:ring-2 focus:ring-[#1E4D3B]/30 focus:border-[#1E4D3B]"
-          />
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+          <div className="inline-flex rounded-xl border border-[#DFDBD2] bg-white p-0.5 shrink-0" role="group" aria-label="Sort gallery">
+            <button
+              type="button"
+              onClick={() => setSortMode('book')}
+              className={`min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                sortMode === 'book' ? 'bg-[#1E4D3B] text-white' : 'text-[#5C574F] hover:text-[#1F1D1B]'
+              }`}
+            >
+              Book Order
+            </button>
+            <button
+              type="button"
+              onClick={() => setSortMode('recent')}
+              className={`min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                sortMode === 'recent' ? 'bg-[#1E4D3B] text-white' : 'text-[#5C574F] hover:text-[#1F1D1B]'
+              }`}
+            >
+              Recent
+            </button>
+          </div>
+          <div className="relative flex-1 sm:w-64">
+            <Search className="w-4 h-4 text-[#7A746B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search saved artworks…"
+              aria-label="Search saved artworks"
+              className="w-full min-h-[44px] pl-10 pr-4 py-2 rounded-xl border border-[#DFDBD2] bg-white text-sm text-[#1F1D1B] placeholder:text-[#8E877D] focus:outline-none focus:ring-2 focus:ring-[#1E4D3B]/30 focus:border-[#1E4D3B]"
+            />
+          </div>
+          <div className="relative shrink-0">
+            <button
+              type="button"
+              onClick={() => setShowVaultMenu((v) => !v)}
+              aria-expanded={showVaultMenu}
+              aria-haspopup="menu"
+              title="Vault Backup & Restore"
+              className="min-h-[44px] min-w-[44px] px-3 py-2 rounded-xl border border-[#DFDBD2] bg-white text-xs font-semibold text-[#1F1D1B] hover:bg-[#F3F0EA] transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <HardDrive className="w-4 h-4 text-[#1E4D3B]" />
+              <span className="hidden sm:inline">Vault</span>
+            </button>
+            {showVaultMenu && (
+              <>
+                <div
+                  className="fixed inset-0 z-20"
+                  aria-hidden="true"
+                  onClick={() => setShowVaultMenu(false)}
+                />
+                <div
+                  role="menu"
+                  className="absolute right-0 mt-2 w-56 rounded-2xl border border-[#DFDBD2] bg-[#FAF9F7]/98 backdrop-blur-xl shadow-xl p-1.5 z-30 space-y-1"
+                >
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={async () => {
+                    setShowVaultMenu(false);
+                    const json = await exportLocalVaultBackup();
+                    const blob = new Blob([json], { type: 'application/json' });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `hearth-hue-vault-backup-${new Date().toISOString().slice(0, 10)}.json`;
+                    a.click();
+                    window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+                    setVaultNotice('Vault backup downloaded safely.');
+                  }}
+                  className="w-full min-h-[44px] px-3 py-2 rounded-xl text-left text-xs font-semibold text-[#1F1D1B] hover:bg-[#EFECE5] inline-flex items-center gap-2 cursor-pointer"
+                >
+                  <Download className="w-4 h-4 text-[#1E4D3B]" />
+                  <span>Backup Vault (.json)</span>
+                </button>
+                <label
+                  role="menuitem"
+                  className="w-full min-h-[44px] px-3 py-2 rounded-xl text-left text-xs font-semibold text-[#1F1D1B] hover:bg-[#EFECE5] inline-flex items-center gap-2 cursor-pointer"
+                >
+                  <HardDrive className="w-4 h-4 text-[#C89132]" />
+                  <span>Restore from Backup…</span>
+                  <input
+                    type="file"
+                    accept=".json,application/json"
+                    className="hidden"
+                    onChange={async (e) => {
+                      setShowVaultMenu(false);
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      const text = await file.text();
+                      try {
+                        const parsed = JSON.parse(text);
+                        const list = Array.isArray(parsed?.projects) ? parsed.projects : Array.isArray(parsed) ? parsed : [];
+                        setPendingRestore({ text, count: list.length });
+                      } catch {
+                        setVaultNotice('That file is not a valid Hearth & Hue Vault backup.');
+                      }
+                      e.target.value = '';
+                    }}
+                  />
+                </label>
+                </div>
+              </>
+            )}
+          </div>
         </div>
       </div>
+      {pendingRestore && (
+        <div className="mb-4 rounded-xl border border-[#C89132]/40 bg-[#FAF3E6] px-4 py-3 text-xs text-[#5B3D24] flex flex-wrap items-center justify-between gap-3">
+          <span>
+            Ready to merge <strong>{pendingRestore.count}</strong> saved{' '}
+            {pendingRestore.count === 1 ? 'artwork' : 'artworks'} from your backup into this device? Existing newer drawings will never be overwritten.
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setPendingRestore(null)}
+              className="min-h-[40px] px-3 py-1.5 rounded-lg border border-[#DFDBD2] bg-white font-semibold text-[#1F1D1B] cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={async () => {
+                const payload = pendingRestore.text;
+                setPendingRestore(null);
+                const count = await importLocalVaultBackup(payload);
+                setVaultNotice(
+                  count > 0
+                    ? `Restored ${count} artwork${count === 1 ? '' : 's'} into your book!`
+                    : 'All artworks in that backup are already up to date.'
+                );
+                onVaultRestored?.();
+              }}
+              className="min-h-[40px] px-3.5 py-1.5 rounded-lg bg-[#1E4D3B] text-white font-semibold cursor-pointer"
+            >
+              Confirm Restore
+            </button>
+          </div>
+        </div>
+      )}
+
+      {vaultNotice && (
+        <div className="mb-4 rounded-xl border border-[#1E4D3B]/25 bg-[#1E4D3B]/5 px-4 py-2.5 text-xs text-[#1E4D3B] flex items-center justify-between">
+          <span>{vaultNotice}</span>
+          <button type="button" onClick={() => setVaultNotice('')} className="font-semibold underline cursor-pointer">
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {!user && (
         <div className="mb-8 rounded-2xl border border-[#E6E2DA] bg-white p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -227,13 +390,16 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
             return (
               <article
                 key={project.id}
-                className="bg-white rounded-2xl border border-[#E6E2DA] overflow-hidden flex flex-col"
+                className="bg-white rounded-2xl border border-[#E6E2DA] overflow-hidden flex flex-col transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md focus-within:ring-2 focus-within:ring-[#1E4D3B]/40"
               >
                 <button
                   type="button"
                   onClick={() => onOpenProject(project)}
-                  className="aspect-[3/4] bg-[#F5F2EC] p-3 overflow-hidden cursor-pointer group"
+                  className="relative aspect-[3/4] bg-[#F5F2EC] p-3 overflow-hidden cursor-pointer group"
                 >
+                  <span className="absolute top-3 left-3 z-10 px-2.5 py-1 rounded-full bg-[#1F1D1B]/75 backdrop-blur-xs text-[11px] font-semibold text-[#FAF9F7] tabular-nums shadow-xs">
+                    Page {pageNumberById.get(project.id) ?? 1}
+                  </span>
                   {project.thumbnailDataUrl ? (
                     <img
                       src={project.thumbnailDataUrl}

@@ -16,6 +16,9 @@ import {
   RotateCcw,
   RotateCw,
   Save,
+  CheckCircle2,
+  CloudSnow,
+  Sparkles,
   Trash2,
   Undo2,
   X,
@@ -61,6 +64,7 @@ import {
 } from '../lib/brushFavorites';
 import {
   exportAnimatedLoopVideo,
+  exportTimelapseVideo,
   getSupportedVideoMimeType,
 } from '../lib/videoExporter';
 import { renderRasterLineArtToOverlay } from '../lib/lineArtConverter';
@@ -97,6 +101,21 @@ import { buildAutoShadeStrip } from '../lib/colorHarmonies';
 import { BRUSH_ICONS } from './brushIcons';
 import { BrushLibraryDrawer } from './BrushLibraryDrawer';
 import { MiniNavigator } from './MiniNavigator';
+import { FinishKeepsakeModal } from './FinishKeepsakeModal';
+import { applyMagicRegionFill, type MagicFillMode } from '../lib/magicFills';
+import {
+  AMBIENT_MOODS,
+  renderAmbientOverlayFrame,
+  type AmbientMoodId,
+} from '../lib/ambientOverlays';
+import {
+  KEEPSAKE_PRESETS,
+  LINE_TINT_OPTIONS,
+  renderKeepsakeComposite,
+  shareOrDownloadBlob,
+  type KeepsakePresetId,
+  type LineTintId,
+} from '../lib/keepsakeFinish';
 
 interface ColoringStudioProps {
   session: StudioSession;
@@ -195,7 +214,50 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
   const [saveNotice, setSaveNotice] = useState<string>('');
   const [pageLoading, setPageLoading] = useState(true);
   const [showClearConfirm, setShowClearConfirm] = useState(false);
-  const [showExportModal, setShowExportModal] = useState(false);
+  const [magicFillMode, setMagicFillMode] = useState<MagicFillMode>('solid');
+  const [fadeDragGuide, setFadeDragGuide] = useState<{
+    startX: number;
+    startY: number;
+    endX: number;
+    endY: number;
+  } | null>(null);
+  const fadeDragRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    endX: number;
+    endY: number;
+  } | null>(null);
+  const [ambientMood, setAmbientMood] = useState<AmbientMoodId>('none');
+  const [showMoodPopover, setShowMoodPopover] = useState(false);
+  useEffect(() => {
+    if (!showMoodPopover) return;
+    const onKey = (ev: KeyboardEvent) => { if (ev.key === 'Escape') setShowMoodPopover(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [showMoodPopover]);
+  const [showKeepsakeModal, setShowKeepsakeModal] = useState(false);
+  const [keepsakePreset, setKeepsakePreset] = useState<KeepsakePresetId>('hearth-cardstock');
+  const [keepsakeLineTint, setKeepsakeLineTint] = useState<LineTintId>('ink');
+  const [keepsakeSignature, setKeepsakeSignature] = useState('');
+  const [timelapseFrames, setTimelapseFrames] = useState<string[]>([]);
+  const timelapseFramesRef = useRef<string[]>([]);
+  const timelapseCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const timelapseIdleHandleRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (timelapseIdleHandleRef.current !== null) {
+        const win = window as Window & { cancelIdleCallback?: (id: number) => void };
+        if (typeof win.cancelIdleCallback === 'function') {
+          win.cancelIdleCallback(timelapseIdleHandleRef.current);
+        } else {
+          window.clearTimeout(timelapseIdleHandleRef.current);
+        }
+        timelapseIdleHandleRef.current = null;
+      }
+    };
+  }, []);
   const [showBrushLibrary, setShowBrushLibrary] = useState(false);
 
   userRef.current = user;
@@ -229,7 +291,12 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
   const [focusMode, setFocusMode] = useState(false);
 
   // iPad & Apple Pencil Ergonomics
-  const [applePencilOnly, setApplePencilOnly] = useState(false);
+  const [applePencilOnly, setApplePencilOnly] = useState<boolean>(() => {
+    try { return window.localStorage.getItem('hh_pencil_only') === '1'; } catch { return false; }
+  });
+  useEffect(() => {
+    try { window.localStorage.setItem('hh_pencil_only', applePencilOnly ? '1' : '0'); } catch {}
+  }, [applePencilOnly]);
   const [paperTextureOn, setPaperTextureOn] = useState(true);
   const [livePressure, setLivePressure] = useState<number>(0);
 
@@ -298,12 +365,9 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
   } | null>(null);
 
   // Export Modal State (Still HD Photo + Looping Animated Video)
-  const [exportMode, setExportMode] = useState<'photo' | 'video'>('photo');
   const [exportFormat, setExportFormat] = useState<'png' | 'jpeg'>('png');
   const [exportScale, setExportScale] = useState<2 | 3>(2);
   const [exporting, setExporting] = useState(false);
-  const [videoProgress, setVideoProgress] = useState(0);
-  const [exportError, setExportError] = useState('');
 
   const videoSupported = useMemo(() => Boolean(getSupportedVideoMimeType()), []);
 
@@ -343,7 +407,10 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
     []
   );
 
-  // Render the dedicated Animated FX canvas at a specific time
+  const ambientMoodRef = useRef<AmbientMoodId>('none');
+  ambientMoodRef.current = ambientMood;
+
+  // Render the dedicated Animated FX + 60fps Ambient Overlay canvas at a specific time
   const drawFxCanvasNow = useCallback((timeSec: number) => {
     const canvas = fxCanvasRef.current;
     if (!canvas) return;
@@ -352,22 +419,23 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
     ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
     const committed = fxStrokesRef.current;
     const live = activeFxStrokeRef.current;
-    if (committed.length === 0 && !live) return;
+    const mood = ambientMoodRef.current;
+    if (committed.length === 0 && !live && mood === 'none') return;
     if (committed.length > 0) {
       renderAnimatedFxLayer(ctx, committed, timeSec, 1);
     }
     if (live && live.nodes.length > 0) {
       renderAnimatedFxLayer(ctx, [live], timeSec, 1);
     }
+    if (mood !== 'none') {
+      renderAmbientOverlayFrame(ctx, mood, CANVAS_W, CANVAS_H, timeSec, 0.9);
+    }
   }, []);
 
-  // Continuous 60fps Animated Light FX loop (automatically pauses when no FX strokes exist or motion is paused)
+  // Continuous 60fps Animated Light FX + Ambient loop (pauses cleanly when idle)
   useEffect(() => {
-    if (!hasAnimatedFx) {
-      drawFxCanvasNow(fxTimeSecRef.current);
-      return;
-    }
-    if (!fxPlaying) {
+    const needsLoop = hasAnimatedFx || ambientMood !== 'none';
+    if (!needsLoop || !fxPlaying) {
       drawFxCanvasNow(fxTimeSecRef.current);
       return;
     }
@@ -385,7 +453,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
 
     rafId = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(rafId);
-  }, [drawFxCanvasNow, fxPlaying, hasAnimatedFx]);
+  }, [ambientMood, drawFxCanvasNow, fxPlaying, hasAnimatedFx]);
 
   const showSaveFeedback = useCallback((message: string, durationMs = 1800) => {
     setSaveNotice(message);
@@ -657,6 +725,61 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
       );
       syncHistoryFlags();
       setMinimapVersion((v) => v + 1);
+
+      // Fast GPU blit into reused offscreen canvas + idle-deferred JPEG encode (0ms main-thread stall on 120Hz Pencil)
+      try {
+        if (!timelapseCanvasRef.current) {
+          const off = document.createElement('canvas');
+          off.width = 360;
+          off.height = 480;
+          timelapseCanvasRef.current = off;
+        }
+        const tlC = timelapseCanvasRef.current;
+        const tlCtx = tlC.getContext('2d');
+        if (tlCtx) {
+          tlCtx.fillStyle = '#FCFBF8';
+          tlCtx.fillRect(0, 0, 360, 480);
+          tlCtx.drawImage(canvas, 0, 0, 360, 480);
+          if (fxCanvasRef.current) tlCtx.drawImage(fxCanvasRef.current, 0, 0, 360, 480);
+          if (lineArtCanvasRef.current) tlCtx.drawImage(lineArtCanvasRef.current, 0, 0, 360, 480);
+
+          const win = window as Window & {
+            requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+            cancelIdleCallback?: (id: number) => void;
+          };
+          if (timelapseIdleHandleRef.current !== null) {
+            if (typeof win.cancelIdleCallback === 'function') {
+              win.cancelIdleCallback(timelapseIdleHandleRef.current);
+            } else {
+              window.clearTimeout(timelapseIdleHandleRef.current);
+            }
+          }
+          const encodeFrame = () => {
+            timelapseIdleHandleRef.current = null;
+            try {
+              const dataUrl = tlC.toDataURL('image/jpeg', 0.68);
+              const nextFrames = [...timelapseFramesRef.current, dataUrl];
+              if (nextFrames.length > 120) {
+                const thinned = [nextFrames[0]];
+                for (let i = 1; i < nextFrames.length - 1; i += 2) thinned.push(nextFrames[i]);
+                thinned.push(nextFrames[nextFrames.length - 1]);
+                timelapseFramesRef.current = thinned;
+              } else {
+                timelapseFramesRef.current = nextFrames;
+              }
+              setTimelapseFrames(timelapseFramesRef.current);
+            } catch {
+              // Ignore deferred timelapse encode error
+            }
+          };
+          timelapseIdleHandleRef.current =
+            typeof win.requestIdleCallback === 'function'
+              ? win.requestIdleCallback(encodeFrame, { timeout: 250 })
+              : window.setTimeout(encodeFrame, 0);
+        }
+      } catch {
+        // Ignore timelapse capture error
+      }
 
       if (autosave) {
         void persistCurrentState({ syncCloudNow: false, showToast: true });
@@ -1462,6 +1585,9 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
     if (showBrushLibrary) {
       setShowBrushLibrary(false);
     }
+    if (showMoodPopover) {
+      setShowMoodPopover(false);
+    }
 
     setLivePressure(e.pointerType === 'pen' ? e.pressure : 0.72);
 
@@ -1472,9 +1598,36 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
       return;
     }
 
-    // Tap-to-Fill Bucket tool
+    // Tap-to-Fill Bucket tool (Solid + Magic Fills: Pillow 3D, Drag-Directed Fade, Metallic, Glitter)
     if (brush.type === 'fill') {
-      const filled = floodFillRegion(canvas, lineCanvas, pt.x, pt.y, brush.color, 38);
+      if (magicFillMode === 'fade') {
+        fadeDragRef.current = {
+          pointerId: e.pointerId,
+          startX: pt.x,
+          startY: pt.y,
+          endX: pt.x,
+          endY: pt.y,
+        };
+        setFadeDragGuide({ startX: pt.x, startY: pt.y, endX: pt.x, endY: pt.y });
+        return;
+      }
+      let filled = false;
+      if (magicFillMode === 'solid') {
+        filled = floodFillRegion(canvas, lineCanvas, pt.x, pt.y, brush.color, 38);
+      } else {
+        const pCtx = canvas.getContext('2d', { willReadFrequently: true });
+        if (pCtx) {
+          filled = applyMagicRegionFill({
+            paintCtx: pCtx,
+            lineArtCanvas: lineCanvas,
+            startX: pt.x,
+            startY: pt.y,
+            primaryHex: brush.color,
+            opacity: brush.opacity,
+            mode: magicFillMode,
+          });
+        }
+      }
       if (filled) pushHistorySnapshot();
       return;
     }
@@ -1528,6 +1681,18 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
 
   const handleViewportPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.pointerType === 'touch' && isMultiTouchActiveRef.current) return;
+    if (fadeDragRef.current && fadeDragRef.current.pointerId === e.pointerId) {
+      const pt = clientToCanvasPoint(e);
+      fadeDragRef.current.endX = pt.x;
+      fadeDragRef.current.endY = pt.y;
+      setFadeDragGuide({
+        startX: fadeDragRef.current.startX,
+        startY: fadeDragRef.current.startY,
+        endX: pt.x,
+        endY: pt.y,
+      });
+      return;
+    }
     if (drawingPointerIdRef.current !== e.pointerId || !lastStrokePointRef.current) {
       return;
     }
@@ -1616,6 +1781,32 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
   };
 
   const handleViewportPointerUpOrCancel = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (fadeDragRef.current && fadeDragRef.current.pointerId === e.pointerId) {
+      const drag = fadeDragRef.current;
+      fadeDragRef.current = null;
+      setFadeDragGuide(null);
+      if (e.type !== 'pointercancel' && !isMultiTouchActiveRef.current) {
+        const canvas = paintCanvasRef.current;
+        const lineCanvas = lineArtCanvasRef.current;
+        const pCtx = canvas?.getContext('2d', { willReadFrequently: true });
+        if (pCtx && lineCanvas) {
+          const dist = Math.hypot(drag.endX - drag.startX, drag.endY - drag.startY);
+          const filled = applyMagicRegionFill({
+            paintCtx: pCtx,
+            lineArtCanvas: lineCanvas,
+            startX: drag.startX,
+            startY: drag.startY,
+            endX: dist >= 8 ? drag.endX : undefined,
+            endY: dist >= 8 ? drag.endY : undefined,
+            primaryHex: brush.color,
+            opacity: brush.opacity,
+            mode: 'fade',
+          });
+          if (filled) pushHistorySnapshot();
+        }
+      }
+      return;
+    }
     if (drawingPointerIdRef.current !== e.pointerId) return;
 
     const meta = strokeStartMetaRef.current;
@@ -1701,13 +1892,23 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
         ctx.drawImage(paintCanvas, 0, 0, outW, outH);
       }
 
-      // Render crisp vector Animated Light FX at full HD output scale
+      // Render crisp vector Animated Light FX + active Seasonal Atmosphere at full HD output scale
       if (fxStrokesRef.current.length > 0) {
         renderAnimatedFxLayer(
           ctx,
           fxStrokesRef.current,
           fxTimeSecRef.current,
           outW / CANVAS_W
+        );
+      }
+      if (ambientMoodRef.current !== 'none') {
+        renderAmbientOverlayFrame(
+          ctx,
+          ambientMoodRef.current,
+          outW,
+          outH,
+          fxTimeSecRef.current,
+          0.9
         );
       }
 
@@ -1780,7 +1981,6 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
 
   const handleHighResExport = async () => {
     setExporting(true);
-    setExportError('');
     try {
       const outW = exportScale === 3 ? 3000 : 2400;
       const outH = exportScale === 3 ? 4000 : 3200;
@@ -1800,7 +2000,6 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
-      setShowExportModal(false);
     } finally {
       setExporting(false);
     }
@@ -1812,8 +2011,6 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
     if (!paintCanvas || !lineCanvas) return;
 
     setExporting(true);
-    setVideoProgress(0);
-    setExportError('');
     try {
       // Build crisp 1080x1440 line art for video if stock page
       let videoLineCanvas: HTMLCanvasElement = lineCanvas;
@@ -1856,13 +2053,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
       link.click();
       document.body.removeChild(link);
       window.setTimeout(() => URL.revokeObjectURL(blobUrl), 8000);
-      setShowExportModal(false);
     } catch (err) {
-      setExportError(
-        err instanceof Error
-          ? err.message
-          : 'Could not record video loop in this browser. Try HD Photo export instead.'
-      );
     } finally {
       setExporting(false);
     }
@@ -2079,25 +2270,104 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
               <span className="hidden sm:inline">{saving ? 'Saving…' : 'Save'}</span>
             </button>
 
+            <div className="relative" data-studio-overlay="true">
+              <button
+                type="button"
+                onClick={() => setShowMoodPopover((v) => !v)}
+                aria-expanded={showMoodPopover}
+                aria-haspopup="menu"
+                title="60fps Seasonal Atmosphere"
+                className={`relative min-h-[44px] min-w-[44px] px-2.5 py-2 rounded-xl border text-xs font-semibold transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                  ambientMood !== 'none'
+                    ? 'border-[#C89132] bg-[#C89132]/15 text-[#7A5311]'
+                    : 'border-[#DFDBD2] bg-white text-[#5C574F] hover:bg-[#F3F0EA]'
+                }`}
+              >
+                <CloudSnow className="w-4 h-4" />
+                <span className="hidden lg:inline">
+                  {ambientMood === 'none'
+                    ? 'Mood'
+                    : AMBIENT_MOODS.find((m) => m.id === ambientMood)?.label}
+                </span>
+                {ambientMood !== 'none' && (
+                  <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#C89132]" />
+                )}
+              </button>
+
+              {showMoodPopover && (
+                <>
+                  <div
+                    className="fixed inset-0 z-30"
+                    aria-hidden="true"
+                    onClick={() => setShowMoodPopover(false)}
+                  />
+                  <div
+                    role="menu"
+                    className="absolute right-0 mt-2 w-60 rounded-2xl border border-[#DFDBD2] bg-[#FAF9F7]/98 backdrop-blur-xl shadow-xl p-1.5 z-40"
+                  >
+                  <div className="px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-[#7A746B]">
+                    Seasonal Atmosphere (60fps)
+                  </div>
+                  {AMBIENT_MOODS.map((m) => {
+                    const active = ambientMood === m.id;
+                    return (
+                      <button
+                        key={m.id}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={active}
+                        onClick={() => {
+                          setAmbientMood(m.id);
+                          setShowMoodPopover(false);
+                          showSaveFeedback(
+                            m.id === 'none' ? 'Atmosphere Off' : `Atmosphere: ${m.label}`,
+                            1500
+                          );
+                        }}
+                        className={`w-full min-h-[44px] px-3 py-2 rounded-xl text-left text-xs font-semibold flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[#1E4D3B] text-white'
+                            : 'text-[#1F1D1B] hover:bg-[#EFECE5]'
+                        }`}
+                      >
+                        <span className="flex items-center gap-2 min-w-0">
+                          <span
+                            className="w-2.5 h-2.5 rounded-full shrink-0 border border-black/10"
+                            style={{ backgroundColor: m.accentHex }}
+                          />
+                          <span className="truncate">{m.label}</span>
+                        </span>
+                        {active && <Check className="w-4 h-4 shrink-0" />}
+                      </button>
+                    );
+                  })}
+                  </div>
+                </>
+              )}
+            </div>
+
             <button
               type="button"
               onClick={() => {
-                setExportError('');
-                setVideoProgress(0);
-                setExportMode(hasAnimatedFx && videoSupported ? 'video' : 'photo');
-                setShowExportModal(true);
+                setShowMoodPopover(false);
+                setShowKeepsakeModal(true);
               }}
-              className="min-h-[42px] px-3 sm:px-3.5 py-2 rounded-xl bg-[#1E4D3B] text-white text-xs font-semibold hover:bg-[#173D2E] transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              title="Finish, Keepsake Polish & Timelapse Replay"
+              className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#1E4D3B] text-white text-xs font-semibold hover:bg-[#173D2E] transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shadow-xs"
             >
-              <Download className="w-4 h-4" />
-              <span className="hidden sm:inline">Export</span>
+              <CheckCircle2 className="w-4 h-4 text-[#F2D399]" />
+              <span className="hidden sm:inline">Finish</span>
             </button>
+
+
+
+            <div className="w-px h-6 bg-[#DFDBD2] mx-0.5 hidden sm:block" aria-hidden="true" />
 
             <button
               type="button"
               onClick={() => setShowPaletteDrawer((v) => !v)}
               aria-label="Toggle color palettes"
-              className={`min-w-[42px] min-h-[42px] rounded-xl border flex items-center justify-center transition-colors cursor-pointer ${
+              className={`min-w-[44px] min-h-[44px] rounded-xl border flex items-center justify-center transition-colors cursor-pointer ${
                 showPaletteDrawer
                   ? 'border-[#1E4D3B] bg-[#1E4D3B]/10 text-[#1E4D3B]'
                   : 'border-[#DFDBD2] bg-white text-[#1F1D1B]'
@@ -2527,6 +2797,41 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
               className="absolute inset-0 w-full h-full pointer-events-none"
             />
 
+            {/* Live Drag-Directed Fade Vector Guide */}
+            {fadeDragGuide && (
+              <svg
+                viewBox={`0 0 ${CANVAS_W} ${CANVAS_H}`}
+                className="absolute inset-0 w-full h-full pointer-events-none"
+              >
+                <line
+                  x1={fadeDragGuide.startX}
+                  y1={fadeDragGuide.startY}
+                  x2={fadeDragGuide.endX}
+                  y2={fadeDragGuide.endY}
+                  stroke="#1E4D3B"
+                  strokeWidth={3}
+                  strokeDasharray="8 6"
+                  strokeLinecap="round"
+                />
+                <circle
+                  cx={fadeDragGuide.startX}
+                  cy={fadeDragGuide.startY}
+                  r={8}
+                  fill={brush.color}
+                  stroke="#FFFFFF"
+                  strokeWidth={2.5}
+                />
+                <circle
+                  cx={fadeDragGuide.endX}
+                  cy={fadeDragGuide.endY}
+                  r={6}
+                  fill="#FAF9F7"
+                  stroke="#1E4D3B"
+                  strokeWidth={2.5}
+                />
+              </svg>
+            )}
+
             {pageLoading && (
               <div className="absolute inset-0 bg-[#FAF9F7]/90 flex items-center justify-center">
                 <span className="text-sm font-medium text-[#1E4D3B]">
@@ -2775,214 +3080,138 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
       )}
 
       {/* Dual-Mode Export Modal (HD Photo + Animated Looping Video) */}
-      {showExportModal && (
+      {brush.type === 'fill' && !focusMode && (
         <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-50 bg-[#1F1D1B]/55 backdrop-blur-sm flex items-center justify-center p-4"
-          onClick={() => {
-            if (!exporting) setShowExportModal(false);
-          }}
+          data-studio-overlay="true"
+          style={{ top: 'max(4.5rem, calc(env(safe-area-inset-top) + 4rem))' }}
+          className="fixed left-4 z-30 flex flex-wrap items-center gap-2 max-w-[calc(100vw-2rem)] rounded-2xl border border-[#DFDBD2] bg-[#FAF9F7]/95 backdrop-blur-xl px-2 py-1.5 shadow-lg"
         >
-          <div
-            className="bg-white rounded-2xl border border-[#E6E2DA] max-w-md w-full p-6 shadow-xl space-y-5"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start justify-between">
-              <div>
-                <h3 className="font-display text-2xl font-semibold text-[#1F1D1B]">
-                  Export Artwork
-                </h3>
-                <p className="text-xs text-[#6B655D] mt-1">
-                  Save a print-ready HD photo or a seamless looping video
-                </p>
-              </div>
-              <button
-                type="button"
-                disabled={exporting}
-                onClick={() => setShowExportModal(false)}
-                aria-label="Close export modal"
-                className="min-w-[40px] min-h-[40px] rounded-lg text-[#5C574F] hover:bg-[#F3F0EA] disabled:opacity-40 flex items-center justify-center cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* Mode Switcher */}
-            <div className="grid grid-cols-2 gap-2 bg-[#F3F0EA] p-1 rounded-xl">
-              <button
-                type="button"
-                disabled={exporting}
-                onClick={() => {
-                  setExportError('');
-                  setExportMode('photo');
-                }}
-                className={`min-h-[42px] rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
-                  exportMode === 'photo'
-                    ? 'bg-white text-[#1F1D1B] shadow-sm'
-                    : 'text-[#5C574F] hover:text-[#1F1D1B]'
-                }`}
-              >
-                <ImageIcon className="w-4 h-4" />
-                <span>HD Photo</span>
-              </button>
-              <button
-                type="button"
-                disabled={exporting}
-                onClick={() => {
-                  setExportError('');
-                  setExportMode('video');
-                }}
-                className={`min-h-[42px] rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
-                  exportMode === 'video'
-                    ? 'bg-white text-[#1F1D1B] shadow-sm'
-                    : 'text-[#5C574F] hover:text-[#1F1D1B]'
-                }`}
-              >
-                <Film className="w-4 h-4" />
-                <span>Animated Loop</span>
-              </button>
-            </div>
-
-            {exportMode === 'photo' ? (
-              <div className="space-y-4">
-                <div>
-                  <label className="block text-xs font-semibold text-[#5C574F] mb-2">
-                    Resolution
-                  </label>
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <button
-                      type="button"
-                      onClick={() => setExportScale(2)}
-                      className={`min-h-[56px] p-3 rounded-xl border text-left cursor-pointer ${
-                        exportScale === 2
-                          ? 'border-[#1E4D3B] bg-[#1E4D3B]/8 text-[#1F1D1B]'
-                          : 'border-[#E6E2DA] text-[#5C574F]'
-                      }`}
-                    >
-                      <span className="block text-sm font-semibold">Print HD</span>
-                      <span className="block text-xs text-[#6B655D] tabular-nums">
-                        2400 × 3200 px
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setExportScale(3)}
-                      className={`min-h-[56px] p-3 rounded-xl border text-left cursor-pointer ${
-                        exportScale === 3
-                          ? 'border-[#1E4D3B] bg-[#1E4D3B]/8 text-[#1F1D1B]'
-                          : 'border-[#E6E2DA] text-[#5C574F]'
-                      }`}
-                    >
-                      <span className="block text-sm font-semibold">Ultra Poster</span>
-                      <span className="block text-xs text-[#6B655D] tabular-nums">
-                        3000 × 4000 px
-                      </span>
-                    </button>
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-[#5C574F] mb-2">
-                    File Format
-                  </label>
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <button
-                      type="button"
-                      onClick={() => setExportFormat('png')}
-                      className={`min-h-[44px] rounded-xl border text-sm font-medium cursor-pointer ${
-                        exportFormat === 'png'
-                          ? 'border-[#1E4D3B] bg-[#1E4D3B]/8 text-[#1F1D1B]'
-                          : 'border-[#E6E2DA] text-[#5C574F]'
-                      }`}
-                    >
-                      Lossless PNG
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setExportFormat('jpeg')}
-                      className={`min-h-[44px] rounded-xl border text-sm font-medium cursor-pointer ${
-                        exportFormat === 'jpeg'
-                          ? 'border-[#1E4D3B] bg-[#1E4D3B]/8 text-[#1F1D1B]'
-                          : 'border-[#E6E2DA] text-[#5C574F]'
-                      }`}
-                    >
-                      High-Quality JPG
-                    </button>
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  disabled={exporting}
-                  onClick={() => void handleHighResExport()}
-                  className="w-full min-h-[48px] rounded-xl bg-[#1E4D3B] text-white text-sm font-semibold hover:bg-[#173D2E] disabled:opacity-50 inline-flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <Download className="w-4 h-4" />
-                  <span>
-                    {exporting ? 'Rendering High-Res Photo…' : 'Download High-Res Photo'}
-                  </span>
-                </button>
-              </div>
-            ) : (
-              <div className="space-y-4">
-                <div className="rounded-xl border border-[#E6E2DA] bg-[#FAF9F7] p-4 space-y-1.5">
-                  <p className="text-sm font-semibold text-[#1F1D1B]">
-                    4-Second Seamless Video Loop
-                  </p>
-                  <p className="text-xs text-[#5C574F] leading-relaxed">
-                    Captures your living firelight, water shimmer, diamond glitter, and
-                    butterflies at 1080 × 1440 px · 30 fps with full crisp ink lines.
-                  </p>
-                  {!hasAnimatedFx && (
-                    <p className="text-xs text-[#8F5B14] pt-1">
-                      Tip: Paint with any Animated Light FX brush (Glitter, Fire, Water,
-                      Sparkles, Glow, or Butterflies) to bring motion into your video.
-                    </p>
-                  )}
-                </div>
-
-                {exporting && (
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between text-xs font-medium text-[#1E4D3B]">
-                      <span>Recording seamless loop…</span>
-                      <span className="tabular-nums">{videoProgress}%</span>
-                    </div>
-                    <div className="w-full h-2 rounded-full bg-[#ECE8E0] overflow-hidden">
-                      <div
-                        className="h-full bg-[#1E4D3B] transition-[width] duration-150"
-                        style={{ width: `${videoProgress}%` }}
-                      />
-                    </div>
-                  </div>
-                )}
-
-                {exportError && (
-                  <p className="text-xs text-[#B5384B] bg-[#B5384B]/8 rounded-xl px-3.5 py-2.5">
-                    {exportError}
-                  </p>
-                )}
-
-                <button
-                  type="button"
-                  disabled={exporting || !videoSupported}
-                  onClick={() => void handleAnimatedVideoExport()}
-                  className="w-full min-h-[48px] rounded-xl bg-[#1E4D3B] text-white text-sm font-semibold hover:bg-[#173D2E] disabled:opacity-50 inline-flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <Film className="w-4 h-4" />
-                  <span>
-                    {exporting
-                      ? `Rendering Loop (${videoProgress}%)…`
-                      : videoSupported
-                      ? 'Record & Download Looping Video'
-                      : 'Video Recording Unsupported on This Browser'}
-                  </span>
-                </button>
-              </div>
-            )}
-          </div>
+          {(
+            [
+              { id: 'solid', label: 'Solid' },
+              { id: 'pillow', label: 'Pillow 3D' },
+              { id: 'fade', label: 'Fade (Drag)' },
+              { id: 'metallic', label: 'Metallic' },
+              { id: 'glitter', label: 'Glitter' },
+            ] as const
+          ).map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              onClick={() => setMagicFillMode(m.id)}
+              className={`min-h-[44px] min-w-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                magicFillMode === m.id
+                  ? 'bg-[#1E4D3B] text-white shadow-xs'
+                  : 'text-[#5C574F] hover:bg-[#EFECE5]'
+              }`}
+            >
+              {m.label}
+            </button>
+          ))}
         </div>
       )}
+
+      <FinishKeepsakeModal
+        isOpen={showKeepsakeModal}
+        title={title}
+        timelapseFrames={timelapseFrames}
+        presets={KEEPSAKE_PRESETS}
+        lineTints={LINE_TINT_OPTIONS}
+        selectedPreset={keepsakePreset}
+        selectedLineTint={keepsakeLineTint}
+        signatureText={keepsakeSignature}
+        hasAnimatedFx={hasAnimatedFx}
+        videoSupported={videoSupported}
+        onExportHdPhoto={async (format) => {
+          const mime = format === 'jpeg' ? 'image/jpeg' : 'image/png';
+          const dataUrl = await buildCompositedDataUrl(2400, 3200, mime, 0.95, true);
+          if (!dataUrl) return;
+          const res = await fetch(dataUrl);
+          const blob = await res.blob();
+          await shareOrDownloadBlob(
+            blob,
+            `${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-hd.${format === 'jpeg' ? 'jpg' : 'png'}`,
+            `${title} HD`
+          );
+        }}
+        onExportFxLoopVideo={async (onProgress) => {
+          if (!paintCanvasRef.current || !lineArtCanvasRef.current) return;
+          const result = await exportAnimatedLoopVideo({
+            paintCanvas: paintCanvasRef.current,
+            lineArtCanvas: lineArtCanvasRef.current,
+            fxStrokes: fxStrokesRef.current,
+            paperTextureOn,
+            baseWidth: CANVAS_W,
+            baseHeight: CANVAS_H,
+            onProgress,
+          });
+          await shareOrDownloadBlob(
+            result.blob,
+            `${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-loop.${result.extension}`,
+            `${title} Animated Loop`
+          );
+        }}
+        onSelectPreset={(id) => setKeepsakePreset(id as KeepsakePresetId)}
+        onSelectLineTint={(id) => setKeepsakeLineTint(id as LineTintId)}
+        onChangeSignature={setKeepsakeSignature}
+        renderPreviewDataUrl={() => {
+          if (!paintCanvasRef.current || !lineArtCanvasRef.current) return '';
+          const comp = renderKeepsakeComposite({
+            paintCanvas: paintCanvasRef.current,
+            lineArtCanvas: lineArtCanvasRef.current,
+            fxCanvas: fxCanvasRef.current,
+            preset: keepsakePreset,
+            lineTint: keepsakeLineTint,
+            signatureText: keepsakeSignature,
+            dateText: new Date().toLocaleDateString('en-US', {
+              month: 'short',
+              day: 'numeric',
+              year: 'numeric',
+            }),
+          });
+          return comp.toDataURL('image/png');
+        }}
+        onShareOrDownloadPng={async () => {
+          if (!paintCanvasRef.current || !lineArtCanvasRef.current) return;
+          const comp = renderKeepsakeComposite({
+            paintCanvas: paintCanvasRef.current,
+            lineArtCanvas: lineArtCanvasRef.current,
+            fxCanvas: fxCanvasRef.current,
+            preset: keepsakePreset,
+            lineTint: keepsakeLineTint,
+            signatureText: keepsakeSignature,
+            dateText: new Date().toLocaleDateString('en-US', {
+              month: 'short',
+              day: 'numeric',
+              year: 'numeric',
+            }),
+          });
+          const blob = await new Promise<Blob | null>((res) => comp.toBlob(res, 'image/png'));
+          if (blob) {
+            await shareOrDownloadBlob(
+              blob,
+              `${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-keepsake.png`,
+              title
+            );
+          }
+        }}
+        onExportTimelapseVideo={async (speedMultiplier) => {
+          const result = await exportTimelapseVideo({
+            frames: timelapseFramesRef.current,
+            width: 720,
+            height: 960,
+            fps: 30,
+            frameDurationMs: Math.max(70, Math.round(240 / speedMultiplier)),
+          });
+          await shareOrDownloadBlob(
+            result.blob,
+            `${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-timelapse.${result.extension}`,
+            `${title} Timelapse`
+          );
+        }}
+        onClose={() => setShowKeepsakeModal(false)}
+      />
+
     </div>
   );
 };
