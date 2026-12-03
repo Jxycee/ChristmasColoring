@@ -84,6 +84,7 @@ import {
   type HistoryStackState,
 } from '../lib/historyStack';
 import {
+  clampPanToViewport,
   computeFocalZoomPan,
   mapClientPointToRotatedCanvas,
   MAX_STUDIO_ZOOM,
@@ -232,7 +233,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
   const [paperTextureOn, setPaperTextureOn] = useState(true);
   const [livePressure, setLivePressure] = useState<number>(0);
 
-  // Viewport Zoom (up to 1200%), Pan & Two-Finger Rotation state
+  // Viewport Zoom (up to 1200%), Pan & Free Two-Finger Rotation state
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [rotation, setRotation] = useState(0);
@@ -243,24 +244,53 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
   panRef.current = pan;
   rotationRef.current = rotation;
 
-  const activePointersRef = useRef<Map<number, { x: number; y: number; type: string }>>(
-    new Map()
-  );
+  // Fresh refs for native non-passive touch & gesture listeners
+  const applePencilOnlyRef = useRef(applePencilOnly);
+  const brushRef = useRef(brush);
+  const pageLoadingRef = useRef(pageLoading);
+  applePencilOnlyRef.current = applePencilOnly;
+  brushRef.current = brush;
+  pageLoadingRef.current = pageLoading;
+
   const drawingPointerIdRef = useRef<number | null>(null);
   const lastStrokePointRef = useRef<StrokePoint | null>(null);
-  const pinchStartRef = useRef<{
-    dist: number;
-    zoom: number;
+  const strokeStartMetaRef = useRef<{
+    pointerType: string;
+    startClientX: number;
+    startClientY: number;
+    maxClientDrag: number;
+    startTime: number;
+  } | null>(null);
+  const recentShortTouchDotsRef = useRef<Array<{ time: number; historyIndex: number }>>([]);
+
+  const isMultiTouchActiveRef = useRef(false);
+  const multiTouchCooldownUntilRef = useRef(0);
+  const touchGestureRef = useRef<{
+    rawStartDist: number;
+    zoomAnchorDist: number;
+    zoomUnlocked: boolean;
+    startZoom: number;
     midX: number;
     midY: number;
     focalRelX: number;
     focalRelY: number;
-    panX: number;
-    panY: number;
+    startPanX: number;
+    startPanY: number;
     angleRad: number;
-    rotation: number;
-    rotationUnlocked: boolean;
+    startRotation: number;
+    rotUnlocked: boolean;
+    rotUnlockOffsetDeg: number;
   } | null>(null);
+  const singleTouchRef = useRef<{
+    startX: number;
+    startY: number;
+    lastX: number;
+    lastY: number;
+    startTime: number;
+    moved: boolean;
+    isPanning: boolean;
+  } | null>(null);
+  const lastSingleTapRef = useRef<{ x: number; y: number; time: number } | null>(null);
   const multiTapRef = useRef<{
     maxFingers: number;
     startTime: number;
@@ -689,38 +719,467 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [handleUndo, handleRedo, showBrushLibrary]);
 
-  // Smooth focal-point wheel / trackpad pinch zoom up to 1200%
+  const clampPan = useCallback(
+    (rawPan: { x: number; y: number }, targetZoom: number, targetRot: number) => {
+      const vp = viewportRef.current;
+      const paper = paperContainerRef.current;
+      return clampPanToViewport({
+        panX: rawPan.x,
+        panY: rawPan.y,
+        viewportW: vp?.clientWidth || 720,
+        viewportH: vp?.clientHeight || 720,
+        paperBaseW: paper?.offsetWidth || 540,
+        paperBaseH: paper?.offsetHeight || 720,
+        zoom: targetZoom,
+        rotationDeg: targetRot,
+      });
+    },
+    []
+  );
+
+  const handleResetView = useCallback(() => {
+    zoomRef.current = 1;
+    panRef.current = { x: 0, y: 0 };
+    rotationRef.current = 0;
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+    setRotation(0);
+  }, []);
+
+  const cancelActiveTouchStroke = useCallback(() => {
+    const hadDrawing = drawingPointerIdRef.current !== null || activeFxStrokeRef.current !== null;
+    drawingPointerIdRef.current = null;
+    lastStrokePointRef.current = null;
+    strokeStartMetaRef.current = null;
+    activeFxStrokeRef.current = null;
+    resetBrushStrokeState(engineStateRef.current);
+    setLivePressure(0);
+
+    if (hadDrawing) {
+      const { entries, index } = historyStackRef.current;
+      if (index >= 0 && index < entries.length) {
+        applyHistoryEntry(entries[index]);
+      } else {
+        drawFxCanvasNow(fxTimeSecRef.current);
+      }
+    }
+  }, [applyHistoryEntry, drawFxCanvasNow]);
+
+  const rollbackRecentShortTouchDots = useCallback(
+    (maxAgeMs: number) => {
+      const now = Date.now();
+      const recent = recentShortTouchDotsRef.current;
+      let rolledBack = false;
+
+      while (recent.length > 0) {
+        const last = recent[recent.length - 1];
+        if (
+          now - last.time <= maxAgeMs &&
+          historyStackRef.current.index === last.historyIndex &&
+          historyStackRef.current.index > 0
+        ) {
+          recent.pop();
+          const prevIndex = historyStackRef.current.index - 1;
+          const trimmedEntries = historyStackRef.current.entries.slice(0, prevIndex + 1);
+          historyStackRef.current = {
+            entries: trimmedEntries,
+            index: prevIndex,
+          };
+          rolledBack = true;
+        } else {
+          break;
+        }
+      }
+
+      if (rolledBack) {
+        const current = historyStackRef.current.entries[historyStackRef.current.index];
+        if (current) {
+          applyHistoryEntry(current);
+          syncHistoryFlags();
+          void persistCurrentState({ syncCloudNow: false, showToast: false });
+        }
+      }
+    },
+    [applyHistoryEntry, persistCurrentState, syncHistoryFlags]
+  );
+
+  const handleUndoRef = useRef(handleUndo);
+  const handleRedoRef = useRef(handleRedo);
+  const handleResetViewRef = useRef(handleResetView);
+  const cancelActiveTouchStrokeRef = useRef(cancelActiveTouchStroke);
+  const rollbackRecentShortTouchDotsRef = useRef(rollbackRecentShortTouchDots);
+  handleUndoRef.current = handleUndo;
+  handleRedoRef.current = handleRedo;
+  handleResetViewRef.current = handleResetView;
+  cancelActiveTouchStrokeRef.current = cancelActiveTouchStroke;
+  rollbackRecentShortTouchDotsRef.current = rollbackRecentShortTouchDots;
+
+  // Standard trackpad & mouse wheel: Pinch/Ctrl+Scroll zooms up to 1200%; regular scroll pans smoothly
   useEffect(() => {
     const vp = viewportRef.current;
     if (!vp) return;
     const onWheel = (e: WheelEvent) => {
-      // Zoom on trackpad pinch (ctrlKey) or regular scroll wheel over the drafting board
-      if (Math.abs(e.deltaY) < 0.5) return;
-      e.preventDefault();
-      const rect = vp.getBoundingClientRect();
-      const focalRelX = e.clientX - (rect.left + rect.width / 2);
-      const focalRelY = e.clientY - (rect.top + rect.height / 2);
-      const factor = Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0022));
-      const startZoom = zoomRef.current;
-      const nextZoom = clampZoom(startZoom * factor);
-      if (nextZoom === startZoom) return;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('[data-studio-overlay="true"]')) return;
 
-      const nextPan = computeFocalZoomPan({
-        startZoom,
-        nextZoom,
-        startPanX: panRef.current.x,
-        startPanY: panRef.current.y,
-        startRotDeg: rotationRef.current,
-        nextRotDeg: rotationRef.current,
-        focalRelX,
-        focalRelY,
-      });
-      setZoom(nextZoom);
+      e.preventDefault();
+
+      // Trackpad pinch (browser fires wheel with ctrlKey=true) or Ctrl/Cmd + wheel => focal zoom up to 1200%
+      if (e.ctrlKey || e.metaKey) {
+        if (Math.abs(e.deltaY) < 0.25) return;
+        const rect = vp.getBoundingClientRect();
+        const focalRelX = e.clientX - (rect.left + rect.width / 2);
+        const focalRelY = e.clientY - (rect.top + rect.height / 2);
+        const clampedDelta = Math.max(-90, Math.min(90, e.deltaY));
+        const factor = Math.exp(-clampedDelta * 0.01);
+        const startZoom = zoomRef.current;
+        const nextZoom = clampZoom(startZoom * factor);
+        if (nextZoom === startZoom) return;
+
+        const rawPan = computeFocalZoomPan({
+          startZoom,
+          nextZoom,
+          startPanX: panRef.current.x,
+          startPanY: panRef.current.y,
+          startRotDeg: rotationRef.current,
+          nextRotDeg: rotationRef.current,
+          focalRelX,
+          focalRelY,
+        });
+        const nextPan = clampPan(rawPan, nextZoom, rotationRef.current);
+        zoomRef.current = nextZoom;
+        panRef.current = nextPan;
+        setZoom(nextZoom);
+        setPan(nextPan);
+        return;
+      }
+
+      // Standard two-finger trackpad scroll / vertical swipe => smooth panning (never zooms!)
+      const nextPan = clampPan(
+        {
+          x: panRef.current.x - e.deltaX,
+          y: panRef.current.y - e.deltaY,
+        },
+        zoomRef.current,
+        rotationRef.current
+      );
+      panRef.current = nextPan;
       setPan(nextPan);
     };
+
     vp.addEventListener('wheel', onWheel, { passive: false });
     return () => vp.removeEventListener('wheel', onWheel);
-  }, []);
+  }, [clampPan]);
+
+  // Native non-passive iPad Touch & Safari Gesture Engine:
+  // - Blocks Safari browser-level pinch hijack (unlocking full 65%-1200% studio zoom!)
+  // - Smooth 2-finger focal pinch-zoom, pan & free 360° spin (zero-jump deadzones, no mid-drag snapping)
+  // - Double-tap anywhere on the board to reset to 100%, centered & unrotated (0°)
+  // - 2-finger tap Undo / 3-finger tap Redo & 1-finger pan in Apple Pencil Only mode
+  useEffect(() => {
+    const vp = viewportRef.current;
+    if (!vp) return;
+
+    const isOverlayTarget = (target: EventTarget | null): boolean =>
+      target instanceof HTMLElement && Boolean(target.closest('[data-studio-overlay="true"]'));
+
+    const isClientInsidePaper = (clientX: number, clientY: number): boolean => {
+      const canvas = paintCanvasRef.current;
+      if (!canvas) return false;
+      const rect = canvas.getBoundingClientRect();
+      const mapped = mapClientPointToRotatedCanvas({
+        clientX,
+        clientY,
+        rectLeft: rect.left,
+        rectTop: rect.top,
+        rectWidth: rect.width,
+        rectHeight: rect.height,
+        offsetWidth: canvas.offsetWidth,
+        offsetHeight: canvas.offsetHeight,
+        canvasWidth: canvas.width,
+        canvasHeight: canvas.height,
+        zoom: zoomRef.current,
+        rotationDeg: rotationRef.current,
+      });
+      return mapped.x >= -12 && mapped.x <= CANVAS_W + 12 && mapped.y >= -12 && mapped.y <= CANVAS_H + 12;
+    };
+
+    const anchorTwoFingerGesture = (t0: Touch, t1: Touch) => {
+      const rawDist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+      const midX = (t0.clientX + t1.clientX) / 2;
+      const midY = (t0.clientY + t1.clientY) / 2;
+      const vpRect = vp.getBoundingClientRect();
+      const angleRad = Math.atan2(t1.clientY - t0.clientY, t1.clientX - t0.clientX);
+      touchGestureRef.current = {
+        rawStartDist: rawDist,
+        zoomAnchorDist: Math.max(40, rawDist),
+        zoomUnlocked: false,
+        startZoom: zoomRef.current,
+        midX,
+        midY,
+        focalRelX: midX - (vpRect.left + vpRect.width / 2),
+        focalRelY: midY - (vpRect.top + vpRect.height / 2),
+        startPanX: panRef.current.x,
+        startPanY: panRef.current.y,
+        angleRad,
+        startRotation: rotationRef.current,
+        rotUnlocked: false,
+        rotUnlockOffsetDeg: 0,
+      };
+    };
+
+    const onSafariGesture = (e: Event) => {
+      if (isOverlayTarget(e.target)) return;
+      e.preventDefault();
+    };
+
+    const onTouchStart = (e: TouchEvent) => {
+      if (pageLoadingRef.current) return;
+      if (isOverlayTarget(e.target) && !isMultiTouchActiveRef.current) return;
+
+      if (e.touches.length >= 2) {
+        e.preventDefault();
+        isMultiTouchActiveRef.current = true;
+        singleTouchRef.current = null;
+        lastSingleTapRef.current = null;
+
+        // Cancel any in-flight 1st-finger drawing and roll back any accidental dot from the last 140ms
+        cancelActiveTouchStrokeRef.current();
+        rollbackRecentShortTouchDotsRef.current(140);
+
+        anchorTwoFingerGesture(e.touches[0], e.touches[1]);
+        multiTapRef.current = {
+          maxFingers: Math.max(multiTapRef.current?.maxFingers || 0, e.touches.length),
+          startTime: multiTapRef.current?.startTime || Date.now(),
+          moved: multiTapRef.current?.moved || false,
+        };
+        return;
+      }
+
+      if (e.touches.length === 1) {
+        if (isMultiTouchActiveRef.current || Date.now() < multiTouchCooldownUntilRef.current) {
+          e.preventDefault();
+          return;
+        }
+        const t = e.touches[0];
+        singleTouchRef.current = {
+          startX: t.clientX,
+          startY: t.clientY,
+          lastX: t.clientX,
+          lastY: t.clientY,
+          startTime: Date.now(),
+          moved: false,
+          isPanning: applePencilOnlyRef.current,
+        };
+      }
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (isOverlayTarget(e.target) && !isMultiTouchActiveRef.current) return;
+
+      if (e.touches.length >= 2) {
+        e.preventDefault();
+        isMultiTouchActiveRef.current = true;
+        const t0 = e.touches[0];
+        const t1 = e.touches[1];
+        if (!touchGestureRef.current) {
+          anchorTwoFingerGesture(t0, t1);
+        }
+        const g = touchGestureRef.current;
+        if (!g) return;
+
+        const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+        const midX = (t0.clientX + t1.clientX) / 2;
+        const midY = (t0.clientY + t1.clientY) / 2;
+        const currentAngleRad = Math.atan2(t1.clientY - t0.clientY, t1.clientX - t0.clientX);
+        const rawDeltaDeg = shortestAngleDeltaDeg(g.angleRad, currentAngleRad);
+
+        if (
+          Math.abs(dist - g.rawStartDist) > 8 ||
+          Math.hypot(midX - g.midX, midY - g.midY) > 10 ||
+          Math.abs(rawDeltaDeg) > 4
+        ) {
+          if (multiTapRef.current) multiTapRef.current.moved = true;
+        }
+
+        // Smooth zero-jump pinch zoom from 65% up to 1200%
+        if (!g.zoomUnlocked && Math.abs(dist - g.rawStartDist) >= 7) {
+          g.zoomUnlocked = true;
+          g.zoomAnchorDist = Math.max(40, dist);
+        }
+        const nextZoom = g.zoomUnlocked
+          ? clampZoom(g.startZoom * (Math.max(24, dist) / g.zoomAnchorDist))
+          : g.startZoom;
+
+        // Smooth zero-jump free 360° rotation with NO mid-drag cardinal snapping traps
+        if (!g.rotUnlocked && Math.abs(rawDeltaDeg) >= 3.5) {
+          g.rotUnlocked = true;
+          g.rotUnlockOffsetDeg = rawDeltaDeg;
+        }
+        const nextRot = g.rotUnlocked
+          ? normalizeAngleDeg(g.startRotation + (rawDeltaDeg - g.rotUnlockOffsetDeg))
+          : g.startRotation;
+
+        const rawPan = computeFocalZoomPan({
+          startZoom: g.startZoom,
+          nextZoom,
+          startPanX: g.startPanX,
+          startPanY: g.startPanY,
+          startRotDeg: g.startRotation,
+          nextRotDeg: nextRot,
+          focalRelX: g.focalRelX,
+          focalRelY: g.focalRelY,
+          deltaMidX: midX - g.midX,
+          deltaMidY: midY - g.midY,
+        });
+        const nextPan = clampPan(rawPan, nextZoom, nextRot);
+
+        zoomRef.current = nextZoom;
+        panRef.current = nextPan;
+        rotationRef.current = nextRot;
+        setZoom(nextZoom);
+        setPan(nextPan);
+        setRotation(nextRot);
+        return;
+      }
+
+      if (isMultiTouchActiveRef.current) {
+        e.preventDefault();
+        return;
+      }
+
+      if (e.touches.length === 1 && singleTouchRef.current) {
+        const t = e.touches[0];
+        const s = singleTouchRef.current;
+        if (Math.hypot(t.clientX - s.startX, t.clientY - s.startY) > 10) {
+          s.moved = true;
+        }
+        if (s.isPanning) {
+          e.preventDefault();
+          const stepX = t.clientX - s.lastX;
+          const stepY = t.clientY - s.lastY;
+          s.lastX = t.clientX;
+          s.lastY = t.clientY;
+          const nextPan = clampPan(
+            { x: panRef.current.x + stepX, y: panRef.current.y + stepY },
+            zoomRef.current,
+            rotationRef.current
+          );
+          panRef.current = nextPan;
+          setPan(nextPan);
+        }
+      }
+    };
+
+    const onTouchEndOrCancel = (e: TouchEvent) => {
+      if (isMultiTouchActiveRef.current) {
+        if (e.touches.length >= 2) {
+          // Re-anchor cleanly when going e.g. 3 fingers -> 2 fingers
+          anchorTwoFingerGesture(e.touches[0], e.touches[1]);
+          return;
+        }
+        if (e.touches.length === 1) {
+          // One finger remains after 2-finger gesture: hold multi-touch lock until last finger lifts
+          touchGestureRef.current = null;
+          return;
+        }
+
+        // All fingers lifted from multi-touch gesture
+        isMultiTouchActiveRef.current = false;
+        multiTouchCooldownUntilRef.current = Date.now() + 140;
+        touchGestureRef.current = null;
+
+        if (multiTapRef.current) {
+          const elapsed = Date.now() - multiTapRef.current.startTime;
+          if (!multiTapRef.current.moved && elapsed < 280) {
+            if (multiTapRef.current.maxFingers === 2) {
+              handleUndoRef.current();
+            } else if (multiTapRef.current.maxFingers >= 3) {
+              handleRedoRef.current();
+            }
+          } else {
+            // Gentle settle only on release if within 2° of straight 0° / ±90° / 180°
+            const settled = snapAngleNearCardinals(rotationRef.current, 2.0);
+            if (settled !== rotationRef.current) {
+              rotationRef.current = settled;
+              setRotation(settled);
+            }
+          }
+          multiTapRef.current = null;
+        }
+        return;
+      }
+
+      // Single-finger tap -> check for Double-Tap to reset to 100%, centered & unrotated (0°)
+      if (e.touches.length === 0 && singleTouchRef.current) {
+        const s = singleTouchRef.current;
+        singleTouchRef.current = null;
+        const now = Date.now();
+        const isCleanTap = !s.moved && now - s.startTime < 260;
+
+        if (isCleanTap) {
+          const prev = lastSingleTapRef.current;
+          if (
+            prev &&
+            now - prev.time < 340 &&
+            Math.hypot(s.startX - prev.x, s.startY - prev.y) < 48
+          ) {
+            const viewTransformed =
+              Math.abs(zoomRef.current - 1) > 0.02 ||
+              Math.abs(rotationRef.current) >= 1 ||
+              Math.hypot(panRef.current.x, panRef.current.y) > 8;
+            const inPaper = isClientInsidePaper(s.startX, s.startY);
+            const activeType = brushRef.current.type;
+            const allowDoubleTapReset =
+              applePencilOnlyRef.current ||
+              !inPaper ||
+              (viewTransformed && activeType !== 'fill' && activeType !== 'eyedropper');
+
+            if (allowDoubleTapReset) {
+              lastSingleTapRef.current = null;
+              cancelActiveTouchStrokeRef.current();
+              rollbackRecentShortTouchDotsRef.current(420);
+              handleResetViewRef.current();
+              return;
+            }
+          }
+          lastSingleTapRef.current = { x: s.startX, y: s.startY, time: now };
+        } else {
+          lastSingleTapRef.current = null;
+        }
+      }
+    };
+
+    const onWindowBlur = () => {
+      isMultiTouchActiveRef.current = false;
+      touchGestureRef.current = null;
+      singleTouchRef.current = null;
+      multiTapRef.current = null;
+      drawingPointerIdRef.current = null;
+      lastStrokePointRef.current = null;
+      strokeStartMetaRef.current = null;
+    };
+
+    vp.addEventListener('gesturestart', onSafariGesture, { passive: false });
+    vp.addEventListener('gesturechange', onSafariGesture, { passive: false });
+    vp.addEventListener('gestureend', onSafariGesture, { passive: false });
+    vp.addEventListener('touchstart', onTouchStart, { passive: false });
+    vp.addEventListener('touchmove', onTouchMove, { passive: false });
+    vp.addEventListener('touchend', onTouchEndOrCancel, { passive: false });
+    vp.addEventListener('touchcancel', onTouchEndOrCancel, { passive: false });
+    window.addEventListener('blur', onWindowBlur);
+
+    return () => {
+      vp.removeEventListener('gesturestart', onSafariGesture);
+      vp.removeEventListener('gesturechange', onSafariGesture);
+      vp.removeEventListener('gestureend', onSafariGesture);
+      vp.removeEventListener('touchstart', onTouchStart);
+      vp.removeEventListener('touchmove', onTouchMove);
+      vp.removeEventListener('touchend', onTouchEndOrCancel);
+      vp.removeEventListener('touchcancel', onTouchEndOrCancel);
+      window.removeEventListener('blur', onWindowBlur);
+    };
+  }, [clampPan]);
 
   // Flush pending autosave / cloud sync if Safari hides or closes the tab
   useEffect(() => {
@@ -961,7 +1420,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
     return pt.pressure > 0 && pt.pressure !== 0.5 ? pt.pressure : 0.72;
   };
 
-  // Full-Viewport Pointer Handlers: captures 2-finger pinch/pan/rotate anywhere on the drafting board (even at 1200% zoom!)
+  // Single-Pointer Drawing Handlers (Multi-touch pinch/pan/rotate is cleanly owned by native TouchEvents above)
   const handleViewportPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (pageLoading) return;
     const vp = viewportRef.current;
@@ -969,51 +1428,22 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
     const lineCanvas = lineArtCanvasRef.current;
     if (!vp || !canvas || !lineCanvas) return;
 
-    vp.setPointerCapture(e.pointerId);
-    activePointersRef.current.set(e.pointerId, {
-      x: e.clientX,
-      y: e.clientY,
-      type: e.pointerType,
-    });
+    // Ignore touch pointers while a 2-finger gesture is active or cooling down
+    if (
+      e.pointerType === 'touch' &&
+      (isMultiTouchActiveRef.current || Date.now() < multiTouchCooldownUntilRef.current)
+    ) {
+      return;
+    }
 
-    // Multi-touch focal pinch-zoom (up to 1200%), pan, rotate & 2/3-finger tap Undo/Redo
-    if (activePointersRef.current.size >= 2) {
-      // Cancel any in-flight single-finger stroke if second finger lands immediately
-      if (activeFxStrokeRef.current) {
-        activeFxStrokeRef.current = null;
-        drawFxCanvasNow(fxTimeSecRef.current);
-      }
-      drawingPointerIdRef.current = null;
-      lastStrokePointRef.current = null;
-      resetBrushStrokeState(engineStateRef.current);
+    // Ignore secondary non-primary buttons or additional touch pointers while already drawing
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (drawingPointerIdRef.current !== null && drawingPointerIdRef.current !== e.pointerId) {
+      return;
+    }
 
-      const pts = Array.from(activePointersRef.current.values());
-      const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
-      const midX = (pts[0].x + pts[1].x) / 2;
-      const midY = (pts[0].y + pts[1].y) / 2;
-      const vpRect = vp.getBoundingClientRect();
-      const angleRad = Math.atan2(pts[1].y - pts[0].y, pts[1].x - pts[0].x);
-      pinchStartRef.current = {
-        dist: Math.max(10, dist),
-        zoom: zoomRef.current,
-        midX,
-        midY,
-        focalRelX: midX - (vpRect.left + vpRect.width / 2),
-        focalRelY: midY - (vpRect.top + vpRect.height / 2),
-        panX: panRef.current.x,
-        panY: panRef.current.y,
-        angleRad,
-        rotation: rotationRef.current,
-        rotationUnlocked: Math.abs(rotationRef.current) > 0.5,
-      };
-      multiTapRef.current = {
-        maxFingers: Math.max(
-          multiTapRef.current?.maxFingers || 0,
-          activePointersRef.current.size
-        ),
-        startTime: multiTapRef.current?.startTime || Date.now(),
-        moved: false,
-      };
+    // Apple Pencil Only (Palm Rejection) mode ignores bare finger touches for drawing
+    if (applePencilOnly && e.pointerType === 'touch') {
       return;
     }
 
@@ -1022,9 +1452,10 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
     const inPaper = pt.x >= -12 && pt.x <= CANVAS_W + 12 && pt.y >= -12 && pt.y <= CANVAS_H + 12;
     if (!inPaper) return;
 
-    // Apple Pencil Only (Palm Rejection) mode ignores bare finger touches for drawing
-    if (applePencilOnly && e.pointerType === 'touch') {
-      return;
+    try {
+      vp.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore synthetic or non-capturable pointers
     }
 
     // Auto-close Brush Library drawer as soon as user starts coloring on the page
@@ -1050,6 +1481,13 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
 
     // Begin live Apple Pencil / brush stroke
     drawingPointerIdRef.current = e.pointerId;
+    strokeStartMetaRef.current = {
+      pointerType: e.pointerType || 'mouse',
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      maxClientDrag: 0,
+      startTime: Date.now(),
+    };
     resetBrushStrokeState(engineStateRef.current);
     lastStrokePointRef.current = pt;
 
@@ -1089,71 +1527,22 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
   };
 
   const handleViewportPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === 'touch' && isMultiTouchActiveRef.current) return;
+    if (drawingPointerIdRef.current !== e.pointerId || !lastStrokePointRef.current) {
+      return;
+    }
+
     const canvas = paintCanvasRef.current;
     if (!canvas) return;
 
-    if (activePointersRef.current.has(e.pointerId)) {
-      activePointersRef.current.set(e.pointerId, {
-        x: e.clientX,
-        y: e.clientY,
-        type: e.pointerType,
-      });
-    }
-
-    // Handle 2-finger Focal Pinch Zoom (up to 1200%), Pan & Smooth Canvas Rotation
-    if (activePointersRef.current.size >= 2 && pinchStartRef.current) {
-      const pts = Array.from(activePointersRef.current.values());
-      const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
-      const midX = (pts[0].x + pts[1].x) / 2;
-      const midY = (pts[0].y + pts[1].y) / 2;
-      const currentAngleRad = Math.atan2(pts[1].y - pts[0].y, pts[1].x - pts[0].x);
-      const rawDeltaDeg = shortestAngleDeltaDeg(
-        pinchStartRef.current.angleRad,
-        currentAngleRad
+    if (strokeStartMetaRef.current) {
+      const drag = Math.hypot(
+        e.clientX - strokeStartMetaRef.current.startClientX,
+        e.clientY - strokeStartMetaRef.current.startClientY
       );
-
-      if (
-        Math.abs(dist - pinchStartRef.current.dist) > 10 ||
-        Math.hypot(midX - pinchStartRef.current.midX, midY - pinchStartRef.current.midY) > 10 ||
-        Math.abs(rawDeltaDeg) > 6
-      ) {
-        if (multiTapRef.current) multiTapRef.current.moved = true;
+      if (drag > strokeStartMetaRef.current.maxClientDrag) {
+        strokeStartMetaRef.current.maxClientDrag = drag;
       }
-
-      if (!pinchStartRef.current.rotationUnlocked && Math.abs(rawDeltaDeg) > 6) {
-        pinchStartRef.current.rotationUnlocked = true;
-      }
-
-      const nextZoom = clampZoom(
-        pinchStartRef.current.zoom * (dist / pinchStartRef.current.dist)
-      );
-      const nextRot = pinchStartRef.current.rotationUnlocked
-        ? snapAngleNearCardinals(pinchStartRef.current.rotation + rawDeltaDeg, 3.5)
-        : pinchStartRef.current.rotation;
-
-      const nextPan = computeFocalZoomPan({
-        startZoom: pinchStartRef.current.zoom,
-        nextZoom,
-        startPanX: pinchStartRef.current.panX,
-        startPanY: pinchStartRef.current.panY,
-        startRotDeg: pinchStartRef.current.rotation,
-        nextRotDeg: nextRot,
-        focalRelX: pinchStartRef.current.focalRelX,
-        focalRelY: pinchStartRef.current.focalRelY,
-        deltaMidX: midX - pinchStartRef.current.midX,
-        deltaMidY: midY - pinchStartRef.current.midY,
-      });
-
-      setZoom(nextZoom);
-      setPan(nextPan);
-      if (pinchStartRef.current.rotationUnlocked) {
-        setRotation(nextRot);
-      }
-      return;
-    }
-
-    if (drawingPointerIdRef.current !== e.pointerId || !lastStrokePointRef.current) {
-      return;
     }
 
     const nativeEvt = e.nativeEvent as PointerEvent;
@@ -1227,39 +1616,64 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
   };
 
   const handleViewportPointerUpOrCancel = (e: React.PointerEvent<HTMLDivElement>) => {
-    activePointersRef.current.delete(e.pointerId);
+    if (drawingPointerIdRef.current !== e.pointerId) return;
 
-    // Trigger 2-finger tap Undo / 3-finger tap Redo when all fingers lift quickly without dragging
-    if (activePointersRef.current.size === 0 && multiTapRef.current) {
-      const elapsed = Date.now() - multiTapRef.current.startTime;
-      if (!multiTapRef.current.moved && elapsed < 280) {
-        if (multiTapRef.current.maxFingers === 2) {
-          handleUndo();
-        } else if (multiTapRef.current.maxFingers >= 3) {
-          handleRedo();
-        }
-      }
-      multiTapRef.current = null;
-      pinchStartRef.current = null;
-    }
+    const meta = strokeStartMetaRef.current;
+    drawingPointerIdRef.current = null;
+    lastStrokePointRef.current = null;
+    strokeStartMetaRef.current = null;
+    resetBrushStrokeState(engineStateRef.current);
+    setLivePressure(0);
 
-    if (drawingPointerIdRef.current === e.pointerId) {
-      drawingPointerIdRef.current = null;
-      lastStrokePointRef.current = null;
-      resetBrushStrokeState(engineStateRef.current);
-      setLivePressure(0);
-
-      if (activeFxStrokeRef.current) {
-        if (activeFxStrokeRef.current.nodes.length > 0) {
-          fxStrokesRef.current = [...fxStrokesRef.current, activeFxStrokeRef.current];
-          setHasAnimatedFx(true);
-        }
-        activeFxStrokeRef.current = null;
+    // If cancelled (e.g. Safari cancelled touch as 2nd finger landed), roll back stroke cleanly
+    if (e.type === 'pointercancel' || isMultiTouchActiveRef.current) {
+      activeFxStrokeRef.current = null;
+      const { entries, index } = historyStackRef.current;
+      if (index >= 0 && index < entries.length) {
+        applyHistoryEntry(entries[index]);
+      } else {
         drawFxCanvasNow(fxTimeSecRef.current);
       }
-
-      pushHistorySnapshot();
+      return;
     }
+
+    if (activeFxStrokeRef.current) {
+      if (activeFxStrokeRef.current.nodes.length > 0) {
+        fxStrokesRef.current = [...fxStrokesRef.current, activeFxStrokeRef.current];
+        setHasAnimatedFx(true);
+      }
+      activeFxStrokeRef.current = null;
+      drawFxCanvasNow(fxTimeSecRef.current);
+    }
+
+    pushHistorySnapshot();
+
+    // Track very brief stationary taps/clicks so a double-tap/double-click view reset leaves zero stray dots
+    if (
+      meta &&
+      (meta.pointerType === 'touch' || meta.pointerType === 'mouse') &&
+      meta.maxClientDrag < 10 &&
+      Date.now() - meta.startTime < 240
+    ) {
+      recentShortTouchDotsRef.current = [
+        ...recentShortTouchDotsRef.current.slice(-2),
+        { time: Date.now(), historyIndex: historyStackRef.current.index },
+      ];
+    }
+  };
+
+  // Desktop mouse/trackpad double-click to reset view to 100%, centered & 0°
+  const handleViewportDoubleClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('[data-studio-overlay="true"]')) return;
+    const viewTransformed =
+      Math.abs(zoomRef.current - 1) > 0.02 ||
+      Math.abs(rotationRef.current) >= 1 ||
+      Math.hypot(panRef.current.x, panRef.current.y) > 8;
+    if (!viewTransformed) return;
+    if (brush.type === 'fill' || brush.type === 'eyedropper') return;
+    rollbackRecentShortTouchDots(450);
+    handleResetView();
   };
 
   // Helper to composite final still artwork at any target resolution (Paper + Paint + FX + Full-Res Ink)
@@ -1471,7 +1885,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
     const startZoom = zoomRef.current;
     const factor = direction > 0 ? 1.38 : 1 / 1.38;
     const nextZoom = clampZoom(startZoom * factor);
-    const nextPan = computeFocalZoomPan({
+    const rawPan = computeFocalZoomPan({
       startZoom,
       nextZoom,
       startPanX: panRef.current.x,
@@ -1481,18 +1895,17 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
       focalRelX: 0,
       focalRelY: 0,
     });
+    const nextPan = clampPan(rawPan, nextZoom, rotationRef.current);
+    zoomRef.current = nextZoom;
+    panRef.current = nextPan;
     setZoom(nextZoom);
     setPan(nextPan);
   };
 
-  const handleResetView = () => {
-    setZoom(1);
-    setPan({ x: 0, y: 0 });
-    setRotation(0);
-  };
-
   const handleNudgeRotation = (deltaDeg: number) => {
-    setRotation((prev) => snapAngleNearCardinals(normalizeAngleDeg(prev + deltaDeg), 2));
+    const nextRot = snapAngleNearCardinals(normalizeAngleDeg(rotationRef.current + deltaDeg), 2);
+    rotationRef.current = nextRot;
+    setRotation(nextRot);
   };
 
   const showMiniNavigator = zoom > 1.65;
@@ -1578,7 +1991,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
               </button>
             </div>
 
-            <div className="hidden xl:flex items-center bg-[#EFECE6] p-1 rounded-xl">
+            <div className="hidden lg:flex items-center bg-[#EFECE6] p-1 rounded-xl">
               <button
                 type="button"
                 onClick={() => handleNudgeRotation(-15)}
@@ -1837,6 +2250,8 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
           onPointerMove={handleViewportPointerMove}
           onPointerUp={handleViewportPointerUpOrCancel}
           onPointerCancel={handleViewportPointerUpOrCancel}
+          onLostPointerCapture={handleViewportPointerUpOrCancel}
+          onDoubleClick={handleViewportDoubleClick}
           className="flex-1 relative flex items-center justify-center overflow-hidden p-3 sm:p-6 touch-none"
         >
           {/* Mini Corner Navigator (auto-appears when zoomed in beyond 165%) */}
@@ -1852,13 +2267,18 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
             paperContainerRef={paperContainerRef}
             paperTextureOn={paperTextureOn}
             snapshotVersion={minimapVersion}
-            onPanTo={setPan}
+            onPanTo={(nextPan) => {
+              const clamped = clampPan(nextPan, zoomRef.current, rotationRef.current);
+              panRef.current = clamped;
+              setPan(clamped);
+            }}
             onResetView={handleResetView}
           />
 
           {/* Discreet Floating Controls when Focus Mode is active */}
           {focusMode && (
             <div
+              data-studio-overlay="true"
               onPointerDown={(e) => e.stopPropagation()}
               className="absolute top-3 right-3 z-30 bg-[#FAF9F7]/94 backdrop-blur-md border border-[#DFDBD2] rounded-xl shadow-md p-1.5 flex items-center gap-1"
             >
@@ -1905,6 +2325,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
           {/* Floating Compact Brush Slider Bar at Bottom of Canvas (Hidden in Focus Mode) */}
           {!focusMode && (
             <div
+              data-studio-overlay="true"
               onPointerDown={(e) => e.stopPropagation()}
               className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 bg-[#FAF9F7]/95 backdrop-blur-md border border-[#DFDBD2] rounded-2xl shadow-lg px-4 py-2.5 flex items-center gap-4 sm:gap-5 max-w-[95%] overflow-x-auto studio-scroll"
             >

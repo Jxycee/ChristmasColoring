@@ -188,3 +188,39 @@ export function mapMinimapPointToPan(params: {
   };
 }
 
+/**
+ * Clamps viewport pan (panX, panY) so the page can never be accidentally flung off-screen,
+ * while still allowing effortless scrolling to every corner even at 1200% zoom and any rotation.
+ */
+export function clampPanToViewport(params: {
+  panX: number;
+  panY: number;
+  viewportW: number;
+  viewportH: number;
+  paperBaseW: number;
+  paperBaseH: number;
+  zoom: number;
+  rotationDeg: number;
+}): { x: number; y: number } {
+  const rad = (params.rotationDeg * Math.PI) / 180;
+  const absCos = Math.abs(Math.cos(rad));
+  const absSin = Math.abs(Math.sin(rad));
+
+  const scaledW = Math.max(1, params.paperBaseW * params.zoom);
+  const scaledH = Math.max(1, params.paperBaseH * params.zoom);
+
+  // Axis-aligned bounding half-extents of the rotated, scaled page
+  const boundHalfW = (scaledW * absCos + scaledH * absSin) * 0.5;
+  const boundHalfH = (scaledW * absSin + scaledH * absCos) * 0.5;
+
+  // Keep a generous margin so every corner can be centered, without letting the page vanish
+  const maxPanX = Math.max(120, boundHalfW + params.viewportW * 0.18);
+  const maxPanY = Math.max(120, boundHalfH + params.viewportH * 0.18);
+
+  return {
+    x: Math.max(-maxPanX, Math.min(maxPanX, params.panX)),
+    y: Math.max(-maxPanY, Math.min(maxPanY, params.panY)),
+  };
+}
+
+

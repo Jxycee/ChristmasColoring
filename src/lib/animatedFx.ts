@@ -163,7 +163,7 @@ function getSpacingForFxType(type: AnimatedFxBrushType, size: number): number {
     case 'fire':
       return Math.max(8, radius * 0.62);
     case 'water':
-      return Math.max(12, radius * 0.92);
+      return Math.max(5.5, radius * 0.36);
     case 'butterflies':
       return Math.max(36, radius * 2.25);
   }
@@ -847,7 +847,7 @@ function renderFireStroke(
   }
 }
 
-// ── 5. Water Shimmer & Dew (Glossy 3D drops + gently drifting sunlit ripples) ─
+// ── 5. Water Ripples & Sheen (Continuous translucent liquid surface + drifting sunlit waves) ─
 
 function renderWaterStroke(
   ctx: CanvasRenderingContext2D,
@@ -855,123 +855,167 @@ function renderWaterStroke(
   phaseRad: number,
   baseRgb: Rgb
 ): void {
+  const nodes = stroke.nodes;
+  if (nodes.length === 0) return;
+
   const baseRadius = Math.max(4, stroke.size / 2);
-  const waterTint = luminousVariant(baseRgb, 0, 0.66, 0.12);
-  const deepEdge = mixRgb(waterTint, { r: 22, g: 58, b: 86 }, 0.48);
-  const causticLight = mixRgb(waterTint, PURE_WHITE, 0.72);
+  const strokeAlpha = clamp(stroke.opacity, 0.16, 1);
 
-  for (let ni = 0; ni < stroke.nodes.length; ni++) {
-    const node = stroke.nodes[ni];
-    const radius = baseRadius * (0.48 + node.p * 0.58);
-    const alpha = clamp(stroke.opacity * (0.76 + node.p * 0.24), 0.22, 1);
-    const phase = hash(node.s, 1) * Math.PI * 2;
+  // Derive natural aqueous shades anchored to the user's selected color
+  const waterBody = luminousVariant(baseRgb, 0, 0.52, 0.1);
+  const deepTrough = mixRgb(waterBody, { r: 14, g: 48, b: 74 }, 0.56);
+  const midCurrent = mixRgb(waterBody, { r: 165, g: 224, b: 248 }, 0.28);
+  const sunlitCrest = mixRgb(waterBody, PURE_WHITE, 0.78);
 
-    // Gentle sunlit water-surface shimmer ripple drifting softly horizontally
-    const rippleDrift = Math.sin(phaseRad + phase) * radius * 0.34;
-    const rippleGlow = 0.55 + 0.45 * Math.sin(phaseRad * 2 + phase);
-
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    const sheenW = radius * 1.45;
-    const sheenH = Math.max(1.8, radius * 0.22);
-    const sheenGrad = ctx.createLinearGradient(
-      node.x - sheenW + rippleDrift,
-      node.y,
-      node.x + sheenW + rippleDrift,
-      node.y
-    );
-    sheenGrad.addColorStop(0, rgba(PURE_WHITE, 0));
-    sheenGrad.addColorStop(0.5, rgba(causticLight, alpha * 0.46 * rippleGlow));
-    sheenGrad.addColorStop(1, rgba(PURE_WHITE, 0));
-    ctx.fillStyle = sheenGrad;
+  const traceSmoothWaterPath = () => {
     ctx.beginPath();
-    ctx.ellipse(
-      node.x + rippleDrift,
-      node.y + radius * 0.28,
-      sheenW,
-      sheenH,
-      0,
-      0,
-      Math.PI * 2
-    );
+    if (nodes.length === 1) {
+      ctx.arc(nodes[0].x, nodes[0].y, baseRadius * 0.85, 0, Math.PI * 2);
+      return;
+    }
+    ctx.moveTo(nodes[0].x, nodes[0].y);
+    for (let i = 1; i < nodes.length - 1; i++) {
+      const mx = (nodes[i].x + nodes[i + 1].x) * 0.5;
+      const my = (nodes[i].y + nodes[i + 1].y) * 0.5;
+      ctx.quadraticCurveTo(nodes[i].x, nodes[i].y, mx, my);
+    }
+    const last = nodes[nodes.length - 1];
+    ctx.lineTo(last.x, last.y);
+  };
+
+  // 1. Continuous translucent liquid glaze (reads as unified water surface, never isolated dots)
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.globalCompositeOperation = 'source-over';
+  if (nodes.length === 1) {
+    const n = nodes[0];
+    const r = baseRadius * (0.95 + n.p * 0.25);
+    const pool = ctx.createRadialGradient(n.x, n.y, r * 0.15, n.x, n.y, r * 1.15);
+    pool.addColorStop(0, rgba(midCurrent, strokeAlpha * 0.34));
+    pool.addColorStop(0.7, rgba(waterBody, strokeAlpha * 0.24));
+    pool.addColorStop(1, rgba(waterBody, 0));
+    ctx.fillStyle = pool;
+    ctx.beginPath();
+    ctx.ellipse(n.x, n.y, r * 1.15, r * 0.78, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.restore();
-
-    // Primary glossy translucent 3D dewdrop with subtle caustic refraction breathing
-    const dropR = radius * (0.4 + hash(node.s, 2) * 0.26);
-    const dx = node.x + (hash(node.s, 3) - 0.5) * radius * 0.45;
-    const dy = node.y + (hash(node.s, 4) - 0.5) * radius * 0.38;
-    const causticPulse = 0.78 + 0.22 * Math.sin(phaseRad + phase + 0.9);
-
-    ctx.save();
-    ctx.translate(dx, dy);
-
-    // Subtle underside contact shadow
-    ctx.fillStyle = rgba(deepEdge, alpha * 0.24);
-    ctx.beginPath();
-    ctx.ellipse(dropR * 0.1, dropR * 0.22, dropR * 1.0, dropR * 0.84, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Translucent lens body
-    const bodyGrad = ctx.createRadialGradient(
-      -dropR * 0.26,
-      -dropR * 0.28,
-      dropR * 0.08,
-      0,
-      0,
-      dropR
-    );
-    bodyGrad.addColorStop(0, rgba(PURE_WHITE, alpha * 0.32));
-    bodyGrad.addColorStop(0.55, rgba(waterTint, alpha * 0.24));
-    bodyGrad.addColorStop(0.86, rgba(causticLight, alpha * 0.42 * causticPulse));
-    bodyGrad.addColorStop(1, rgba(deepEdge, alpha * 0.44));
-
-    ctx.fillStyle = bodyGrad;
-    ctx.beginPath();
-    ctx.ellipse(0, 0, dropR, dropR * 0.88, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Crisp bottom-right caustic refraction arc
-    ctx.strokeStyle = rgba(causticLight, alpha * 0.72 * causticPulse);
-    ctx.lineWidth = Math.max(0.8, dropR * 0.14);
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.arc(0, 0, dropR * 0.74, 0.22, Math.PI * 0.68);
+  } else {
+    traceSmoothWaterPath();
+    ctx.strokeStyle = rgba(waterBody, strokeAlpha * 0.26);
+    ctx.lineWidth = stroke.size * 1.02;
     ctx.stroke();
 
-    // Razor-sharp top-left pure white specular pill highlight
-    ctx.fillStyle = rgba(PURE_WHITE, Math.min(1, alpha * 0.96));
-    ctx.beginPath();
-    ctx.ellipse(
-      -dropR * 0.34,
-      -dropR * 0.3,
-      dropR * 0.26,
-      dropR * 0.15,
-      -Math.PI / 5,
-      0,
-      Math.PI * 2
-    );
-    ctx.fill();
+    // Soft deeper translucent core current
+    traceSmoothWaterPath();
+    ctx.strokeStyle = rgba(midCurrent, strokeAlpha * 0.16);
+    ctx.lineWidth = stroke.size * 0.62;
+    ctx.stroke();
+  }
+  ctx.restore();
 
-    ctx.restore();
+  // 2. Flowing animated liquid ripple bands (paired cool wave troughs + drifting sunlit crests)
+  // Since recorded water node spacing already scales with brush radius, a fixed stride of 3
+  // keeps ripples silky and proportionally spaced at every brush size (both 100% zoom and close-up)
+  const waveStride = 3;
+  for (let ni = 0; ni < nodes.length; ni += waveStride) {
+    const node = nodes[ni];
+    const r = baseRadius * (0.58 + node.p * 0.48);
+    const a = strokeAlpha * (0.72 + node.p * 0.28);
+    const seed = node.s;
+    const wavePhase = hash(seed, 1) * Math.PI * 2;
+    const gentleTilt = (hash(seed, 2) - 0.5) * 0.16; // Horizontal water-plane bias
 
-    // Occasional delicate sunlit water-glint sparkle
-    if (hash(node.s, 7) > 0.62) {
-      const glintWave = Math.pow(0.5 + 0.5 * Math.sin(phaseRad * 2 + phase), 6);
-      if (glintWave > 0.25) {
-        drawSparkleStar(
-          ctx,
-          dx - dropR * 0.36,
-          dy - dropR * 0.32,
-          Math.max(2.6, dropR * (0.72 + glintWave * 0.55)),
-          0.14,
-          0,
-          causticLight,
-          alpha * glintWave * 0.9,
-          false
-        );
-      }
+    // Draw 2 staggered horizontal wave ribbons per sample band
+    for (let b = 0; b < 2; b++) {
+      const salt = b * 17 + 5;
+      const laneOffsetY = (b === 0 ? -0.28 : 0.28) * r + (hash(seed, salt) - 0.5) * r * 0.26;
+      const laneOffsetX = (hash(seed, salt + 1) - 0.5) * r * 0.45;
+      const drift = Math.sin(phaseRad + wavePhase + b * 2.1) * r * 0.36;
+      const waveLen = r * (0.9 + hash(seed, salt + 2) * 0.65);
+      const waveAmp = Math.max(1.1, r * 0.11);
+      const shimmer = 0.58 + 0.42 * Math.sin(phaseRad + wavePhase * 1.4 + b * 1.7);
+
+      const cx = node.x + laneOffsetX + drift;
+      const cy = node.y + laneOffsetY;
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(gentleTilt);
+      ctx.lineCap = 'round';
+
+      // Cool underside trough shadow (gives instant 3D liquid surface read even when zoomed out)
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.strokeStyle = rgba(deepTrough, a * 0.24 * (0.75 + 0.25 * shimmer));
+      ctx.lineWidth = Math.max(1.3, r * 0.14);
+      ctx.beginPath();
+      ctx.moveTo(-waveLen * 0.55, waveAmp * 0.9);
+      ctx.bezierCurveTo(
+        -waveLen * 0.18,
+        waveAmp * 1.55,
+        waveLen * 0.18,
+        waveAmp * 0.15,
+        waveLen * 0.55,
+        waveAmp * 0.85
+      );
+      ctx.stroke();
+
+      // Translucent luminous sunlit wave crest gliding along the ripple
+      ctx.globalCompositeOperation = 'lighter';
+      const crestGrad = ctx.createLinearGradient(-waveLen * 0.55, 0, waveLen * 0.55, 0);
+      crestGrad.addColorStop(0, rgba(sunlitCrest, 0));
+      crestGrad.addColorStop(0.28, rgba(sunlitCrest, a * 0.42 * shimmer));
+      crestGrad.addColorStop(0.55, rgba(PURE_WHITE, a * 0.58 * shimmer));
+      crestGrad.addColorStop(0.82, rgba(sunlitCrest, a * 0.32 * shimmer));
+      crestGrad.addColorStop(1, rgba(sunlitCrest, 0));
+
+      ctx.strokeStyle = crestGrad;
+      ctx.lineWidth = Math.max(1.1, r * 0.11);
+      ctx.beginPath();
+      ctx.moveTo(-waveLen * 0.55, 0);
+      ctx.bezierCurveTo(
+        -waveLen * 0.18,
+        -waveAmp * 0.75,
+        waveLen * 0.18,
+        waveAmp * 0.65,
+        waveLen * 0.55,
+        -waveAmp * 0.1
+      );
+      ctx.stroke();
+
+      ctx.restore();
     }
+  }
+
+  // 3. Subtle expanding elliptical pond ripples (calm liquid rings, never glitter or stickers)
+  const ringStride = Math.max(4, Math.round(nodes.length / 4));
+  const tNorm = phaseRad / (Math.PI * 2);
+  for (let ni = 0; ni < nodes.length; ni += ringStride) {
+    const node = nodes[ni];
+    const r = baseRadius * (0.72 + node.p * 0.35);
+    const cycleOffset = hash(node.s, 41);
+    const progress = (tNorm + cycleOffset) % 1; // 0 -> 1 seamlessly over 4s loop
+    const ringAlpha = Math.sin(progress * Math.PI) * strokeAlpha * 0.44;
+    if (ringAlpha <= 0.02) continue;
+
+    const rx = r * (0.28 + progress * 0.82);
+    const ry = rx * 0.36; // Perspective water-surface oval
+
+    ctx.save();
+    ctx.translate(node.x, node.y);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.strokeStyle = rgba(deepTrough, ringAlpha * 0.42);
+    ctx.lineWidth = Math.max(0.9, r * 0.065 * (1 - progress * 0.45));
+    ctx.beginPath();
+    ctx.ellipse(0, 1.0, rx, ry, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.strokeStyle = rgba(sunlitCrest, ringAlpha * 0.88);
+    ctx.lineWidth = Math.max(0.85, r * 0.06 * (1 - progress * 0.4));
+    ctx.beginPath();
+    ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
   }
 }
 

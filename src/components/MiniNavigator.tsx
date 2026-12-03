@@ -111,6 +111,7 @@ export const MiniNavigator: React.FC<MiniNavigatorProps> = ({
 
   return (
     <div
+      data-studio-overlay="true"
       aria-label="Zoom Navigator"
       onPointerDown={(e) => e.stopPropagation()}
       onPointerMove={(e) => e.stopPropagation()}

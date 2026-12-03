@@ -126,49 +126,179 @@ const WHITE: SpecialtyRgb = { r: 255, g: 255, b: 255 };
 
 // ── 1. METALS & PATINA ──────────────────────────────────────────────────────
 
+let chromeScratchCanvas: HTMLCanvasElement | null = null;
+
+function getChromeScratch(sizePx: number): {
+  canvas: HTMLCanvasElement;
+  ctx: CanvasRenderingContext2D;
+} | null {
+  if (typeof document === 'undefined') return null;
+  const dim = Math.max(16, Math.min(256, Math.ceil(sizePx)));
+  if (!chromeScratchCanvas) {
+    chromeScratchCanvas = document.createElement('canvas');
+  }
+  if (chromeScratchCanvas.width < dim || chromeScratchCanvas.height < dim) {
+    const nextDim = Math.max(dim, chromeScratchCanvas.width, chromeScratchCanvas.height);
+    chromeScratchCanvas.width = nextDim;
+    chromeScratchCanvas.height = nextDim;
+  }
+  const ctx = chromeScratchCanvas.getContext('2d');
+  if (!ctx) return null;
+  return { canvas: chromeScratchCanvas, ctx };
+}
+
 /**
- * LIQUID CHROME: High-contrast mirror reflection ribbon perpendicular to stroke direction
- * (cool sky → crisp white specular horizon → sharp dark horizon shadow → warm bounce → rim).
+ * Evaluates a rich, mirror-polished studio chrome reflection color at any world-space
+ * coordinate (wx, wy). Because the environment map lives in page space rather than rotating
+ * with stroke direction, users can freely color back-and-forth across bumpers, teapots,
+ * ornaments, or fenders and every overlapping stroke merges seamlessly into liquid metal.
+ */
+function sampleWorldChromeColor(
+  wx: number,
+  wy: number,
+  baseRgb: SpecialtyRgb
+): SpecialtyRgb {
+  const hsl = rgbToHsl(baseRgb);
+  const isNeutral = hsl.s < 0.14;
+
+  // Preserve the user's chosen tint (silver, gold, rose gold, emerald, ruby, cobalt chrome!)
+  const tintMid: SpecialtyRgb = isNeutral
+    ? mixRgb(baseRgb, { r: 196, g: 208, b: 220 }, 0.45)
+    : hslToRgb(hsl.h, clamp(hsl.s * 0.92 + 0.08, 0.2, 0.92), clamp(hsl.l, 0.44, 0.64));
+
+  const skyHighlight: SpecialtyRgb = isNeutral
+    ? { r: 230, g: 241, b: 250 }
+    : mixRgb(hslToRgb(hsl.h, clamp(hsl.s * 0.72, 0.14, 0.75), 0.84), WHITE, 0.35);
+
+  const deepHorizon: SpecialtyRgb = isNeutral
+    ? { r: 30, g: 39, b: 52 }
+    : hslToRgb(hsl.h, clamp(hsl.s * 0.85, 0.18, 0.85), 0.13);
+
+  const warmBounce: SpecialtyRgb = isNeutral
+    ? { r: 184, g: 176, b: 168 }
+    : shiftHsl(tintMid, 16, -0.06, 0.08);
+
+  const midSilver: SpecialtyRgb = isNeutral
+    ? { r: 136, g: 150, b: 166 }
+    : shiftHsl(tintMid, -8, 0.04, -0.08);
+
+  // Smooth gently undulating studio-reflection band period (~78px vertical wave, curved horizontally)
+  const warpedY =
+    wy +
+    Math.sin(wx * 0.021) * 14 +
+    Math.cos(wx * 0.0085 + wy * 0.006) * 9;
+  const period = 76;
+  const u = (((warpedY % period) + period) % period) / period;
+
+  // Classic high-contrast liquid chrome environment stops:
+  // 0.00 sky -> 0.18 bright specular -> 0.36 cool reflection -> 0.48 sharp dark horizon
+  // -> 0.62 warm ground bounce -> 0.82 secondary specular rim -> 1.00 sky
+  if (u < 0.18) {
+    return mixRgb(skyHighlight, WHITE, u / 0.18);
+  }
+  if (u < 0.38) {
+    const t = (u - 0.18) / 0.2;
+    return mixRgb(WHITE, skyHighlight, t * 0.85);
+  }
+  if (u < 0.49) {
+    const t = (u - 0.38) / 0.11;
+    // Crisp mirror horizon transition
+    return mixRgb(skyHighlight, deepHorizon, Math.pow(t, 1.35));
+  }
+  if (u < 0.62) {
+    const t = (u - 0.49) / 0.13;
+    return mixRgb(deepHorizon, warmBounce, Math.pow(t, 0.75));
+  }
+  if (u < 0.78) {
+    const t = (u - 0.62) / 0.16;
+    return mixRgb(warmBounce, WHITE, Math.pow(t, 1.2) * 0.92);
+  }
+  if (u < 0.9) {
+    const t = (u - 0.78) / 0.12;
+    return mixRgb(mixRgb(warmBounce, WHITE, 0.92), midSilver, t);
+  }
+  const t = (u - 0.9) / 0.1;
+  return mixRgb(midSilver, skyHighlight, t);
+}
+
+/**
+ * LIQUID CHROME: Seamless world-space mirror reflection paint brush.
+ * Coloring back-and-forth across any shape merges cleanly into glossy liquid metal
+ * with crisp horizon reflections, bright specular bands, and soft feathered edges.
  */
 function stampLiquidChrome(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
   radius: number,
-  angle: number,
+  _angle: number,
   opacity: number,
   baseRgb: SpecialtyRgb,
-  stampIndex: number
+  _stampIndex: number
 ): void {
-  const sky = mixRgb(baseRgb, { r: 214, g: 232, b: 248 }, 0.55);
-  const deepHorizon = mixRgb(baseRgb, { r: 28, g: 36, b: 48 }, 0.78);
-  const warmBounce = mixRgb(baseRgb, { r: 196, g: 184, b: 170 }, 0.45);
-  const shimmerShift = Math.sin(stampIndex * 0.25) * 0.06;
+  const r = Math.max(2, radius);
+  const pad = 2;
+  const dim = Math.ceil((r + pad) * 2);
+  const scratch = getChromeScratch(dim);
 
+  // Sample vertical points of the world-space studio chrome environment across [y - r, y + r]
+  const buildWorldChromeGradient = (
+    targetCtx: CanvasRenderingContext2D,
+    topY: number,
+    botY: number
+  ) => {
+    const grad = targetCtx.createLinearGradient(0, topY, 0, botY);
+    const stops = Math.min(18, Math.max(8, Math.ceil((2 * r) / 5)));
+    for (let i = 0; i <= stops; i++) {
+      const f = i / stops;
+      const sampleY = y - r + f * (2 * r);
+      const col = sampleWorldChromeColor(x, sampleY, baseRgb);
+      grad.addColorStop(f, rgba(col, 1));
+    }
+    return grad;
+  };
+
+  if (!scratch) {
+    // Non-DOM fallback (e.g. headless unit test)
+    ctx.save();
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = clamp(opacity * 0.85, 0.08, 1);
+    ctx.fillStyle = buildWorldChromeGradient(ctx, y - r, y + r);
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    return;
+  }
+
+  const { canvas: sc, ctx: sctx } = scratch;
+  const cx = dim * 0.5;
+  const cy = dim * 0.5;
+
+  sctx.save();
+  sctx.clearRect(0, 0, dim, dim);
+
+  // 1. Paint soft-feathered circular dab mask so overlapping strokes blend smoothly like paint
+  const maskGrad = sctx.createRadialGradient(cx, cy, r * 0.42, cx, cy, r);
+  maskGrad.addColorStop(0, 'rgba(0,0,0,1)');
+  maskGrad.addColorStop(0.76, 'rgba(0,0,0,0.92)');
+  maskGrad.addColorStop(1, 'rgba(0,0,0,0)');
+  sctx.fillStyle = maskGrad;
+  sctx.beginPath();
+  sctx.arc(cx, cy, r, 0, Math.PI * 2);
+  sctx.fill();
+
+  // 2. Fill the feathered dab with the exact world-space liquid chrome reflection band
+  sctx.globalCompositeOperation = 'source-in';
+  sctx.fillStyle = buildWorldChromeGradient(sctx, cy - r, cy + r);
+  sctx.fillRect(0, 0, dim, dim);
+  sctx.restore();
+
+  // 3. Composite smoothly onto the paint canvas
   ctx.save();
-  ctx.translate(x, y);
-  ctx.rotate(angle);
   ctx.globalCompositeOperation = 'source-over';
-
-  const grad = ctx.createLinearGradient(0, -radius, 0, radius);
-  grad.addColorStop(0, rgba(mixRgb(sky, WHITE, 0.3), opacity * 0.92));
-  grad.addColorStop(clamp(0.24 + shimmerShift, 0.14, 0.34), rgba(WHITE, opacity));
-  grad.addColorStop(clamp(0.42 + shimmerShift, 0.3, 0.52), rgba(sky, opacity * 0.96));
-  grad.addColorStop(clamp(0.54 + shimmerShift, 0.46, 0.62), rgba(deepHorizon, opacity * 0.98));
-  grad.addColorStop(0.74, rgba(warmBounce, opacity * 0.94));
-  grad.addColorStop(0.9, rgba(WHITE, opacity * 0.88));
-  grad.addColorStop(1, rgba(deepHorizon, opacity * 0.68));
-
-  ctx.fillStyle = grad;
-  ctx.beginPath();
-  ctx.ellipse(0, 0, radius * 0.85, radius, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Thin crisp specular streak along the upper reflection band
-  ctx.fillStyle = rgba(WHITE, opacity * 0.78);
-  ctx.beginPath();
-  ctx.ellipse(0, -radius * 0.48, radius * 0.6, Math.max(0.8, radius * 0.13), 0, 0, Math.PI * 2);
-  ctx.fill();
+  ctx.globalAlpha = clamp(opacity * 0.72, 0.1, 0.96);
+  ctx.drawImage(sc, 0, 0, dim, dim, x - cx, y - cy, dim, dim);
   ctx.restore();
 }
 
