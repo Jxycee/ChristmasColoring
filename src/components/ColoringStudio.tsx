@@ -3,10 +3,15 @@ import type { User } from 'firebase/auth';
 import {
   ArrowLeft,
   Check,
+  CloudRain,
   Download,
+  Eye,
   Film,
+  Flame,
+  HelpCircle,
   Image as ImageIcon,
   Layers,
+  Lock,
   Maximize2,
   Minimize2,
   Moon,
@@ -23,6 +28,8 @@ import {
   Sun,
   Trash2,
   Undo2,
+  VolumeX,
+  Wind,
   X,
   ZoomIn,
   ZoomOut,
@@ -43,10 +50,19 @@ import {
   createBrushEngineState,
   floodFillRegion,
   renderBrushSegment,
+  renderBufferedBrushSegment,
   resetBrushStrokeState,
   sampleCanvasColor,
   type StrokePoint,
 } from '../lib/brushEngine';
+import {
+  buildLineArtBarrierMask,
+  computeColorLockRegionMask,
+  getPooledStrokeBuffer,
+  getStrokeCompositeOp,
+  shouldBufferStroke,
+  type LineArtBarrierCache,
+} from '../lib/brushStrokeBuffer';
 import {
   appendFxStrokeSegment,
   cloneFxStrokes,
@@ -102,6 +118,11 @@ import {
 import { buildAutoShadeStrip } from '../lib/colorHarmonies';
 import { BRUSH_ICONS } from './brushIcons';
 import { BrushLibraryDrawer } from './BrushLibraryDrawer';
+import { ShortcutsModal, useShortcutsModalHotkey } from './ShortcutsModal';
+import { StudioOverflowMenu, type StudioOverflowItem } from './StudioOverflowMenu';
+import { getScratchBadgeProps } from '../lib/scratchMode';
+import { describeHexColor, useAccessibilityPrefs } from '../lib/accessibility';
+import { AMBIENT_SOUNDSCAPES, useAmbientAudio } from '../lib/ambientAudio';
 import { MiniNavigator } from './MiniNavigator';
 import { FinishKeepsakeModal } from './FinishKeepsakeModal';
 import { applyMagicRegionFill, type MagicFillMode } from '../lib/magicFills';
@@ -172,8 +193,12 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
   onProjectSaved,
 }) => {
   const paintCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const strokePreviewCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const fxCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const lineArtCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const barrierCacheRef = useRef<LineArtBarrierCache | null>(null);
+  const bufferedActiveRef = useRef<boolean>(false);
+  const lastDrawBrushRef = useRef<BrushType>('marker');
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const paperContainerRef = useRef<HTMLDivElement | null>(null);
   const encodeCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -320,6 +345,42 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
     try { window.localStorage.setItem('hh_pencil_only', applePencilOnly ? '1' : '0'); } catch {}
   }, [applePencilOnly]);
   const [paperTextureOn, setPaperTextureOn] = useState(true);
+  const { prefs: a11yPrefs } = useAccessibilityPrefs();
+  const [showShortcuts, setShowShortcuts] = useState(false);
+  useShortcutsModalHotkey(showShortcuts, setShowShortcuts);
+  const { mode: ambientAudioMode, cycleMode: cycleAmbientAudio } = useAmbientAudio();
+  const [showRefPip, setShowRefPip] = useState(false);
+  const [refPipOpacity, setRefPipOpacity] = useState<number>(1);
+  const [refPipPos, setRefPipPos] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const refPipDragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null);
+  const refPreviewUrl = useMemo(() => {
+    if (session.sourceType === 'stock' && session.stockPageId) {
+      const stock = findStockPageById(session.stockPageId);
+      return stock ? getStockPagePreviewUrl(stock) : '';
+    }
+    return session.customLineArtDataUrl || '';
+  }, [session.sourceType, session.stockPageId, session.customLineArtDataUrl]);
+  const [stayInLines, setStayInLines] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('hh_stay_in_lines') === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [recentBrushes, setRecentBrushes] = useState<BrushType[]>(() => {
+    try {
+      const raw = localStorage.getItem('hh_recent_brushes');
+      const parsed = raw ? (JSON.parse(raw) as BrushType[]) : [];
+      return Array.isArray(parsed) ? parsed.slice(0, 4) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [hoverRing, setHoverRing] = useState<{ x: number; y: number; visible: boolean }>({
+    x: 0,
+    y: 0,
+    visible: false,
+  });
   const [livePressure, setLivePressure] = useState<number>(0);
 
   // Viewport Zoom (up to 1200%), Pan & Free Two-Finger Rotation state
@@ -870,6 +931,11 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
   // Keyboard shortcuts (Cmd/Ctrl+Z, Cmd/Ctrl+Shift+Z, Escape closes drawer/focus)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const isInput =
+        target?.tagName === 'INPUT' ||
+        target?.tagName === 'TEXTAREA' ||
+        target?.isContentEditable;
       if (e.key === 'Escape') {
         if (showBrushLibrary) setShowBrushLibrary(false);
         else setFocusMode(false);
@@ -882,11 +948,37 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
         } else {
           handleUndo();
         }
+        return;
+      }
+      if (isInput || e.metaKey || e.ctrlKey || e.altKey) return;
+      const k = e.key.toLowerCase();
+      if (k === 'e') {
+        e.preventDefault();
+        if (brush.type === 'eraser') selectBrushType(lastDrawBrushRef.current);
+        else selectBrushType('eraser');
+      } else if (k === 'l') {
+        e.preventDefault();
+        setStayInLines((prev) => {
+          const next = !prev;
+          try {
+            localStorage.setItem('hh_stay_in_lines', String(next));
+          } catch {}
+          return next;
+        });
+      } else if (k === 'b') {
+        e.preventDefault();
+        selectBrushType(lastDrawBrushRef.current);
+      } else if (e.key === '[') {
+        e.preventDefault();
+        setBrush((prev) => ({ ...prev, size: Math.max(2, prev.size - 4) }));
+      } else if (e.key === ']') {
+        e.preventDefault();
+        setBrush((prev) => ({ ...prev, size: Math.min(120, prev.size + 4) }));
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleUndo, handleRedo, showBrushLibrary]);
+  }, [handleUndo, handleRedo, showBrushLibrary, brush.type]);
 
   const clampPan = useCallback(
     (rawPan: { x: number; y: number }, targetZoom: number, targetRot: number) => {
@@ -1428,6 +1520,10 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
         console.warn('Could not load line art overlay:', err);
       }
 
+      if (!cancelled) {
+        barrierCacheRef.current = buildLineArtBarrierMask(lineCanvas);
+      }
+
       // Restore previous paint layer when continuing a saved project
       if (session.initialPaintLayerDataUrl) {
         try {
@@ -1501,6 +1597,17 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
   const selectBrushType = (type: BrushType) => {
     const preset = BRUSH_PRESETS.find((b) => b.id === type);
     if (!preset) return;
+
+    if (type !== 'eraser' && type !== 'fill' && type !== 'eyedropper' && type !== 'blender') {
+      lastDrawBrushRef.current = type;
+      setRecentBrushes((prev) => {
+        const next = [type, ...prev.filter((b) => b !== type)].slice(0, 4);
+        try {
+          localStorage.setItem('hh_recent_brushes', JSON.stringify(next));
+        } catch {}
+        return next;
+      });
+    }
 
     const currentUpper = brush.color.toUpperCase();
     let suggestedColor: string | null = null;
@@ -1730,11 +1837,39 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
 
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
     if (ctx) {
-      renderBrushSegment(ctx, pt, pt, brush, engineStateRef.current);
+      const startPt: StrokePoint = { ...pt, timestamp: e.timeStamp };
+      if (shouldBufferStroke(brush.type, stayInLines)) {
+        const buf = getPooledStrokeBuffer();
+        const lock =
+          stayInLines && barrierCacheRef.current
+            ? computeColorLockRegionMask(
+                barrierCacheRef.current,
+                startPt.x,
+                startPt.y,
+                buf.getReusableMaskArray(CANVAS_W, CANVAS_H)
+              )
+            : null;
+        buf.beginStroke(CANVAS_W, CANVAS_H, lock);
+        bufferedActiveRef.current = true;
+        renderBufferedBrushSegment(buf, startPt, startPt, brush, engineStateRef.current);
+        const pCtx = strokePreviewCanvasRef.current?.getContext('2d');
+        if (pCtx) {
+          pCtx.clearRect(0, 0, CANVAS_W, CANVAS_H);
+          buf.renderPreviewTo(pCtx, brush.opacity, getStrokeCompositeOp(brush.type));
+        }
+      } else {
+        bufferedActiveRef.current = false;
+        renderBrushSegment(ctx, startPt, startPt, brush, engineStateRef.current);
+      }
     }
+    setHoverRing((prev) => (prev.visible ? { ...prev, visible: false } : prev));
   };
 
   const handleViewportPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === 'pen' && e.buttons === 0 && drawingPointerIdRef.current === null) {
+      const hoverPt = clientToCanvasPoint(e);
+      setHoverRing({ x: hoverPt.x, y: hoverPt.y, visible: true });
+    }
     if (e.pointerType === 'touch' && isMultiTouchActiveRef.current) return;
     if (fadeDragRef.current && fadeDragRef.current.pointerId === e.pointerId) {
       const pt = clientToCanvasPoint(e);
@@ -1807,8 +1942,10 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
     if (!ctx) return;
 
     let fxErasedAny = false;
+    const useBuffered = bufferedActiveRef.current;
+    const buf = useBuffered ? getPooledStrokeBuffer() : null;
     for (const ev of eventsToProcess) {
-      const nextPt = clientToCanvasPoint(ev);
+      const nextPt: StrokePoint = { ...clientToCanvasPoint(ev), timestamp: ev.timeStamp };
       if (ev.pointerType === 'pen') {
         if (pressureLabelRef.current && ev.pressure > 0) {
           pressureLabelRef.current.textContent = `Pressure ${Math.round(ev.pressure * 100)}%`;
@@ -1833,14 +1970,32 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
           fxErasedAny = true;
         }
       }
-      renderBrushSegment(
-        ctx,
-        lastStrokePointRef.current,
-        nextPt,
-        brush,
-        engineStateRef.current
-      );
+      if (buf) {
+        renderBufferedBrushSegment(
+          buf,
+          lastStrokePointRef.current,
+          nextPt,
+          brush,
+          engineStateRef.current
+        );
+      } else {
+        renderBrushSegment(
+          ctx,
+          lastStrokePointRef.current,
+          nextPt,
+          brush,
+          engineStateRef.current
+        );
+      }
       lastStrokePointRef.current = nextPt;
+    }
+
+    if (buf) {
+      const pCtx = strokePreviewCanvasRef.current?.getContext('2d');
+      if (pCtx) {
+        pCtx.clearRect(0, 0, CANVAS_W, CANVAS_H);
+        buf.renderPreviewTo(pCtx, brush.opacity, getStrokeCompositeOp(brush.type));
+      }
     }
 
     if (fxErasedAny) {
@@ -1885,8 +2040,17 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
     resetBrushStrokeState(engineStateRef.current);
     setLivePressure(0);
 
+    const previewClearCtx = strokePreviewCanvasRef.current?.getContext('2d');
+    if (previewClearCtx) {
+      previewClearCtx.clearRect(0, 0, CANVAS_W, CANVAS_H);
+    }
+
     // If cancelled (e.g. Safari cancelled touch as 2nd finger landed), roll back stroke cleanly
     if (e.type === 'pointercancel' || isMultiTouchActiveRef.current) {
+      if (bufferedActiveRef.current) {
+        bufferedActiveRef.current = false;
+        getPooledStrokeBuffer().cancelStroke();
+      }
       activeFxStrokeRef.current = null;
       const { entries, index } = historyStackRef.current;
       if (index >= 0 && index < entries.length) {
@@ -1895,6 +2059,20 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
         drawFxCanvasNow(fxTimeSecRef.current);
       }
       return;
+    }
+
+    if (bufferedActiveRef.current) {
+      bufferedActiveRef.current = false;
+      const paintCtx = paintCanvasRef.current?.getContext('2d', { willReadFrequently: true });
+      if (paintCtx) {
+        getPooledStrokeBuffer().commitTo(
+          paintCtx,
+          brush.opacity,
+          getStrokeCompositeOp(brush.type)
+        );
+      } else {
+        getPooledStrokeBuffer().cancelStroke();
+      }
     }
 
     if (activeFxStrokeRef.current) {
@@ -2168,14 +2346,68 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
   };
 
   const showMiniNavigator = zoom > 1.65;
+  const scratchBadge = getScratchBadgeProps();
+
+  const overflowItems: StudioOverflowItem[] = [
+    {
+      id: 'soundscape',
+      label: `Sound: ${AMBIENT_SOUNDSCAPES.find((s) => s.id === ambientAudioMode)?.shortLabel || 'Off'}`,
+      active: ambientAudioMode !== 'off',
+      keepOpen: true,
+      icon:
+        ambientAudioMode === 'fireplace' ? (
+          <Flame className="w-4 h-4 text-amber-500" />
+        ) : ambientAudioMode === 'rain' ? (
+          <CloudRain className="w-4 h-4 text-sky-500" />
+        ) : ambientAudioMode === 'wind' ? (
+          <Wind className="w-4 h-4 text-teal-500" />
+        ) : (
+          <VolumeX className="w-4 h-4" />
+        ),
+      onClick: cycleAmbientAudio,
+    },
+    ...(refPreviewUrl
+      ? [
+          {
+            id: 'pip',
+            label: showRefPip ? 'Hide Reference PiP' : 'Show Reference PiP',
+            active: showRefPip,
+            icon: <Eye className="w-4 h-4" />,
+            onClick: () => setShowRefPip((v) => !v),
+          },
+        ]
+      : []),
+    {
+      id: 'shortcuts',
+      label: 'Shortcuts & Accessibility (?)',
+      icon: <HelpCircle className="w-4 h-4" />,
+      onClick: () => setShowShortcuts(true),
+    },
+    {
+      id: 'theme',
+      label: isDarkMode ? 'Light Mode' : 'Dark Mode',
+      keepOpen: true,
+      icon: isDarkMode ? <Sun className="w-4 h-4 text-[#F2C76E]" /> : <Moon className="w-4 h-4" />,
+      onClick: onToggleDarkMode,
+    },
+    {
+      id: 'focus',
+      label: 'Focus Mode',
+      icon: <Maximize2 className="w-4 h-4" />,
+      onClick: () => {
+        setShowBrushLibrary(false);
+        setFocusMode(true);
+      },
+    },
+  ];
 
   return (
     <div className="h-[100dvh] w-full flex flex-col bg-[#ECE8E0] dark:bg-[#0F0E0D] overflow-hidden select-none transition-colors">
       {/* Studio Top Bar (Hidden in Focus Mode) */}
       {!focusMode && (
-        <header className="h-14 sm:h-16 bg-[#FAF9F7] dark:bg-[#181715] border-b border-[#DFDBD2] dark:border-[#2C2926] px-3 sm:px-5 flex items-center justify-between gap-2 shrink-0 z-20 transition-colors">
+        <header className="h-14 sm:h-16 bg-[#FAF9F7] dark:bg-[#181715] border-b border-[#DFDBD2] dark:border-[#2C2926] px-2 sm:px-5 flex items-center justify-between gap-1 sm:gap-2 shrink-0 z-40 transition-colors">
           {/* Left: Back + Editable Title */}
-          <div className="flex items-center gap-2 min-w-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
             <button
               type="button"
               onClick={() => void handleExitStudio()}
@@ -2191,12 +2423,20 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
               maxLength={120}
               onChange={(e) => handleTitleChange(e.target.value)}
               aria-label="Artwork title"
-              className="min-w-0 w-24 sm:w-40 md:w-52 min-h-[40px] px-2.5 py-1 rounded-lg bg-transparent hover:bg-white dark:hover:bg-[#242220] focus:bg-white dark:focus:bg-[#242220] border border-transparent focus:border-[#1E4D3B] dark:focus:border-[#74C6A3] font-display text-base sm:text-lg font-semibold text-[#1F1D1B] dark:text-[#F3F0EA] truncate focus:outline-none"
+              className="hidden sm:block min-w-0 flex-1 max-w-[160px] lg:max-w-[210px] min-h-[40px] px-2.5 py-1 rounded-lg bg-transparent hover:bg-white dark:hover:bg-[#242220] focus:bg-white dark:focus:bg-[#242220] border border-transparent focus:border-[#1E4D3B] dark:focus:border-[#74C6A3] font-display text-base sm:text-lg font-semibold text-[#1F1D1B] dark:text-[#F3F0EA] truncate focus:outline-none"
             />
+            {scratchBadge.visible && (
+              <span
+                title={scratchBadge.title}
+                className="px-2 py-0.5 rounded-full text-[10px] font-bold tracking-wider bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/40 shrink-0"
+              >
+                {scratchBadge.label}
+              </span>
+            )}
           </div>
 
-          {/* Center: Undo, Redo, Zoom (up to 1200%), Rotation, Motion Toggle & Pencil Mode */}
-          <div className="flex items-center gap-1.5 sm:gap-2">
+          {/* Center: Undo, Redo, Zoom, Rotation & Pencil Mode */}
+          <div className="flex items-center gap-1 sm:gap-2 shrink-0">
             <div className="flex items-center bg-[#EFECE6] dark:bg-[#242220] p-1 rounded-xl">
               <button
                 type="button"
@@ -2220,7 +2460,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
               </button>
             </div>
 
-            <div className="hidden md:flex items-center bg-[#EFECE6] dark:bg-[#242220] p-1 rounded-xl">
+            <div className="hidden lg:flex items-center bg-[#EFECE6] dark:bg-[#242220] p-1 rounded-xl">
               <button
                 type="button"
                 onClick={() => handleStepZoom(-1)}
@@ -2308,7 +2548,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
           {/* Right: Theme Toggle, Focus Mode, Save, Mood, Finish & Palette Drawer Toggle */}
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {saveNotice && (
-              <span className="hidden sm:inline-flex items-center gap-1 text-xs font-medium text-[#1E4D3B] dark:text-[#74C6A3] mr-1 whitespace-nowrap">
+              <span className="hidden xl:inline-flex items-center gap-1 text-xs font-medium text-[#1E4D3B] dark:text-[#74C6A3] mr-1 whitespace-nowrap">
                 <Check className="w-3.5 h-3.5" />
                 {saveNotice}
               </span>
@@ -2316,14 +2556,73 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
 
             <button
               type="button"
+              onClick={cycleAmbientAudio}
+              title={`Ambient Soundscape: ${AMBIENT_SOUNDSCAPES.find((s) => s.id === ambientAudioMode)?.label || 'Off'} (tap to cycle)`}
+              aria-label={`Cozy ambient soundscape: ${AMBIENT_SOUNDSCAPES.find((s) => s.id === ambientAudioMode)?.label || 'Off'}`}
+              className={`hidden lg:inline-flex min-h-[42px] px-2.5 rounded-xl border text-xs font-medium items-center gap-1.5 transition-colors cursor-pointer shrink-0 ${
+                ambientAudioMode !== 'off'
+                  ? 'border-[#1E4D3B] dark:border-[#74C6A3] bg-[#1E4D3B]/10 dark:bg-[#74C6A3]/15 text-[#1E4D3B] dark:text-[#74C6A3]'
+                  : 'border-[#DFDBD2] dark:border-[#322F2B] bg-white dark:bg-[#22201E] text-[#5C574F] dark:text-[#E7DFD2] hover:bg-[#F3F0EA] dark:hover:bg-[#2B2926]'
+              }`}
+            >
+              {ambientAudioMode === 'fireplace' ? (
+                <Flame className="w-4 h-4 text-amber-500" />
+              ) : ambientAudioMode === 'rain' ? (
+                <CloudRain className="w-4 h-4 text-sky-500" />
+              ) : ambientAudioMode === 'wind' ? (
+                <Wind className="w-4 h-4 text-teal-500" />
+              ) : (
+                <VolumeX className="w-4 h-4 opacity-55" />
+              )}
+              <span className="hidden xl:inline">
+                {AMBIENT_SOUNDSCAPES.find((s) => s.id === ambientAudioMode)?.shortLabel}
+              </span>
+            </button>
+
+            {refPreviewUrl && (
+              <button
+                type="button"
+                onClick={() => setShowRefPip((v) => !v)}
+                title="Toggle Draggable Reference Preview"
+                aria-label="Toggle Reference Preview"
+                aria-pressed={showRefPip}
+                className={`hidden lg:inline-flex min-w-[42px] min-h-[42px] rounded-xl border transition-colors items-center justify-center cursor-pointer shrink-0 ${
+                  showRefPip
+                    ? 'border-[#1E4D3B] dark:border-[#74C6A3] bg-[#1E4D3B]/10 dark:bg-[#74C6A3]/15 text-[#1E4D3B] dark:text-[#74C6A3]'
+                    : 'border-[#DFDBD2] dark:border-[#322F2B] bg-white dark:bg-[#22201E] text-[#5C574F] dark:text-[#E7DFD2] hover:bg-[#F3F0EA] dark:hover:bg-[#2B2926]'
+                }`}
+              >
+                <Eye className="w-4 h-4" />
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setShowShortcuts(true)}
+              title="Keyboard Shortcuts & Accessibility (?)"
+              aria-label="Keyboard shortcuts and accessibility preferences"
+              className="hidden lg:inline-flex min-w-[42px] min-h-[42px] rounded-xl border border-[#DFDBD2] dark:border-[#322F2B] bg-white dark:bg-[#22201E] text-[#5C574F] dark:text-[#E7DFD2] hover:text-[#1F1D1B] dark:hover:text-white hover:bg-[#F3F0EA] dark:hover:bg-[#2B2926] transition-colors items-center justify-center cursor-pointer shrink-0"
+            >
+              <HelpCircle className="w-4 h-4" />
+            </button>
+
+            <button
+              type="button"
               onClick={onToggleDarkMode}
               title={isDarkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
               aria-label={isDarkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
               aria-pressed={isDarkMode}
-              className="min-w-[42px] min-h-[42px] rounded-xl border border-[#DFDBD2] dark:border-[#322F2B] bg-white dark:bg-[#22201E] text-[#5C574F] dark:text-[#E7DFD2] hover:text-[#1F1D1B] dark:hover:text-white hover:bg-[#F3F0EA] dark:hover:bg-[#2B2926] transition-colors inline-flex items-center justify-center cursor-pointer shrink-0"
+              className="hidden lg:inline-flex min-w-[42px] min-h-[42px] rounded-xl border border-[#DFDBD2] dark:border-[#322F2B] bg-white dark:bg-[#22201E] text-[#5C574F] dark:text-[#E7DFD2] hover:text-[#1F1D1B] dark:hover:text-white hover:bg-[#F3F0EA] dark:hover:bg-[#2B2926] transition-colors items-center justify-center cursor-pointer shrink-0"
             >
               {isDarkMode ? <Sun className="w-4 h-4 text-[#F2C76E]" /> : <Moon className="w-4 h-4" />}
             </button>
+
+            <StudioOverflowMenu
+              items={overflowItems}
+              isDarkMode={isDarkMode}
+              align="right"
+              className="lg:hidden"
+            />
 
             <button
               type="button"
@@ -2333,7 +2632,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
               }}
               title="Focus Mode — Hide toolbars for full-screen coloring"
               aria-label="Enter Focus Mode"
-              className="min-w-[42px] min-h-[42px] px-2.5 py-2 rounded-xl border border-[#DFDBD2] dark:border-[#322F2B] bg-white dark:bg-[#22201E] text-[#5C574F] dark:text-[#B5AEA4] hover:text-[#1F1D1B] dark:hover:text-[#F3F0EA] hover:bg-[#F3F0EA] dark:hover:bg-[#2B2926] transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+              className="hidden md:inline-flex min-w-[42px] min-h-[42px] px-2.5 py-2 rounded-xl border border-[#DFDBD2] dark:border-[#322F2B] bg-white dark:bg-[#22201E] text-[#5C574F] dark:text-[#B5AEA4] hover:text-[#1F1D1B] dark:hover:text-[#F3F0EA] hover:bg-[#F3F0EA] dark:hover:bg-[#2B2926] transition-colors items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
               <Maximize2 className="w-4 h-4" />
               <span className="hidden xl:inline text-xs font-medium">Focus</span>
@@ -2343,13 +2642,13 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
               type="button"
               onClick={() => void handleSaveProject()}
               disabled={saving}
-              className="min-h-[42px] px-3 sm:px-3.5 py-2 rounded-xl border border-[#DFDBD2] dark:border-[#322F2B] bg-white dark:bg-[#22201E] text-[#1F1D1B] dark:text-[#F3F0EA] text-xs font-semibold hover:bg-[#F3F0EA] dark:hover:bg-[#2B2926] transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              className="min-h-[42px] min-w-[42px] px-2.5 sm:px-3.5 py-2 rounded-xl border border-[#DFDBD2] dark:border-[#322F2B] bg-white dark:bg-[#22201E] text-[#1F1D1B] dark:text-[#F3F0EA] text-xs font-semibold hover:bg-[#F3F0EA] dark:hover:bg-[#2B2926] transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
               <Save className="w-4 h-4 text-[#1E4D3B] dark:text-[#74C6A3]" />
               <span className="hidden sm:inline">{saving ? 'Saving…' : 'Save'}</span>
             </button>
 
-            <div className="relative" data-studio-overlay="true">
+            <div className="hidden md:block relative" data-studio-overlay="true">
               <button
                 type="button"
                 onClick={() => setShowMoodPopover((v) => !v)}
@@ -2440,6 +2739,11 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
 
             <div className="w-px h-6 bg-[#DFDBD2] dark:bg-[#2F2C28] mx-0.5 hidden sm:block" aria-hidden="true" />
 
+            {a11yPrefs.cvdAids && (
+              <span className="hidden md:inline-flex items-center px-2 py-1 rounded-lg text-[11px] font-semibold bg-[#EFECE6] dark:bg-[#252320] text-[#1F1D1B] dark:text-[#F3F0EA] border border-[#DFDBD2] dark:border-[#322F2B] whitespace-nowrap">
+                {describeHexColor(brush.color)}
+              </span>
+            )}
             <button
               type="button"
               onClick={() => setShowPaletteDrawer((v) => !v)}
@@ -2460,7 +2764,11 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
       )}
 
       {/* Main Workspace Area */}
-      <div className="flex-1 flex min-h-0 relative overflow-hidden">
+      <div
+        className={`flex-1 flex ${
+          a11yPrefs.leftHanded ? 'flex-row-reverse' : 'flex-row'
+        } min-h-0 relative overflow-hidden`}
+      >
         {/* Left Compact Favorites Rail (Hidden in Focus Mode) */}
         {!focusMode && (
           <aside
@@ -2524,11 +2832,70 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
               })}
             </div>
 
+            {/* Quick Recents (Last 4 Brushes) */}
+            {recentBrushes.length > 0 && (
+              <div className="w-full pt-1.5 mt-0.5 border-t border-[#E6E2DA] dark:border-[#2C2926] flex flex-col items-center gap-1">
+                <span className="text-[9px] font-semibold uppercase tracking-[0.1em] leading-none mb-0.5 text-[#8A8378] dark:text-[#8E877D]">
+                  Recent
+                </span>
+                <div className="grid grid-cols-2 gap-1 w-full">
+                  {recentBrushes.map((bId) => {
+                    const preset = BRUSH_PRESETS.find((p) => p.id === bId);
+                    if (!preset) return null;
+                    const Icon = BRUSH_ICONS[preset.id];
+                    const active = brush.type === preset.id;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => selectBrushType(preset.id)}
+                        title={`Recent: ${preset.label}`}
+                        aria-label={`Recent brush ${preset.label}`}
+                        aria-pressed={active}
+                        className={`h-7 rounded-lg flex items-center justify-center transition-all cursor-pointer ${
+                          active
+                            ? 'bg-[#1E4D3B] text-white shadow-sm'
+                            : 'text-[#5C574F] dark:text-[#B5AEA4] bg-[#F3F0EA]/80 dark:bg-[#23211E] hover:bg-[#EFECE6] dark:hover:bg-[#282623]'
+                        }`}
+                      >
+                        <Icon className="w-3.5 h-3.5" />
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             {/* Core Studio Tools */}
             <div className="w-full pt-2 mt-1 border-t border-[#E6E2DA] dark:border-[#2C2926] flex flex-col items-center gap-1">
               <span className="text-[9px] font-semibold uppercase tracking-[0.1em] leading-none mb-0.5 text-[#8A8378] dark:text-[#8E877D]">
                 Tools
               </span>
+              <button
+                type="button"
+                onClick={() =>
+                  setStayInLines((prev) => {
+                    const next = !prev;
+                    try {
+                      localStorage.setItem('hh_stay_in_lines', String(next));
+                    } catch {}
+                    return next;
+                  })
+                }
+                title="Color-Lock: Stay Inside the Lines (L)"
+                aria-label="Stay Inside the Lines Color-Lock"
+                aria-pressed={stayInLines}
+                className={`w-full min-h-[44px] rounded-xl px-1 py-1.5 flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${
+                  stayInLines
+                    ? 'bg-[#8F5B14] text-white shadow-sm'
+                    : 'text-[#5C574F] dark:text-[#B5AEA4] hover:bg-[#EFECE6] dark:hover:bg-[#282623] hover:text-[#1F1D1B] dark:hover:text-[#F3F0EA]'
+                }`}
+              >
+                <Lock className="w-4 h-4" />
+                <span className="text-[10px] font-medium leading-none tracking-tight whitespace-nowrap">
+                  Lock
+                </span>
+              </button>
               {coreToolPresets.map((preset) => {
                 const Icon = BRUSH_ICONS[preset.id];
                 const active = brush.type === preset.id;
@@ -2536,8 +2903,18 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
                   <button
                     key={preset.id}
                     type="button"
-                    onClick={() => selectBrushType(preset.id)}
-                    title={`${preset.label} — ${preset.description}`}
+                    onClick={() =>
+                      preset.id === 'eraser' && active
+                        ? selectBrushType(lastDrawBrushRef.current)
+                        : selectBrushType(preset.id)
+                    }
+                    title={
+                      preset.id === 'eraser'
+                        ? 'Eraser / Tap again or press E for Last Brush'
+                        : `${preset.label} — ${preset.description}`
+                    }
+                    aria-label={preset.label}
+                    aria-pressed={active}
                     className={`w-full min-h-[46px] rounded-xl px-1 py-1.5 flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${
                       active
                         ? 'bg-[#1E4D3B] text-white shadow-sm'
@@ -2621,6 +2998,73 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
             }}
             onResetView={handleResetView}
           />
+
+          {showRefPip && refPreviewUrl && (
+            <div
+              style={{
+                transform: `translate3d(${refPipPos.x}px, ${refPipPos.y}px, 0)`,
+                opacity: refPipOpacity,
+              }}
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                if ((e.target as HTMLElement).closest('button')) return;
+                e.currentTarget.setPointerCapture(e.pointerId);
+                refPipDragRef.current = {
+                  startX: e.clientX,
+                  startY: e.clientY,
+                  origX: refPipPos.x,
+                  origY: refPipPos.y,
+                };
+              }}
+              onPointerMove={(e) => {
+                e.stopPropagation();
+                const d = refPipDragRef.current;
+                if (!d) return;
+                const vp = viewportRef.current;
+                const boundX = Math.max(80, (vp?.clientWidth || 600) - 160);
+                const boundY = Math.max(80, (vp?.clientHeight || 600) - 210);
+                setRefPipPos({
+                  x: Math.max(-boundX, Math.min(boundX, d.origX + (e.clientX - d.startX))),
+                  y: Math.max(-boundY, Math.min(boundY, d.origY + (e.clientY - d.startY))),
+                });
+              }}
+              onPointerUp={(e) => {
+                e.stopPropagation();
+                refPipDragRef.current = null;
+              }}
+              className={`absolute top-3 ${
+                a11yPrefs.leftHanded ? 'right-3' : 'left-3'
+              } z-30 w-[140px] rounded-2xl border border-[#DFDBD2] dark:border-[#322F2B] bg-[#FAF9F7]/95 dark:bg-[#1E1C1A]/95 shadow-xl overflow-hidden touch-none cursor-grab active:cursor-grabbing select-none`}
+            >
+              <div className="flex items-center justify-between px-2 py-1 border-b border-[#E6E2DA] dark:border-[#2C2926] text-[10px] font-semibold">
+                <span>Reference</span>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setRefPipOpacity((o) => (o === 1 ? 0.6 : 1))}
+                    className="px-1 rounded hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+                    title="Toggle Reference Opacity"
+                  >
+                    {Math.round(refPipOpacity * 100)}%
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowRefPip(false)}
+                    aria-label="Close reference preview"
+                    className="p-0.5 rounded hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </div>
+              </div>
+              <img
+                src={refPreviewUrl}
+                alt="Reference line art"
+                draggable={false}
+                className="w-full h-[180px] object-contain bg-white p-1 pointer-events-none"
+              />
+            </div>
+          )}
 
           {/* Discreet Floating Controls when Focus Mode is active */}
           {focusMode && (
@@ -2868,6 +3312,14 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
               className="studio-canvas-surface relative w-full h-full block cursor-crosshair"
             />
 
+            {/* Layer 1.5: Pooled Buffered Stroke Live Preview (Glaze + Color-Lock) */}
+            <canvas
+              ref={strokePreviewCanvasRef}
+              width={CANVAS_W}
+              height={CANVAS_H}
+              className="absolute inset-0 w-full h-full pointer-events-none"
+            />
+
             {/* Layer 2: 60fps Animated Light FX Layer (Flame, Water Shimmer, Glitter, Sparkles, Glow, Butterflies) */}
             <canvas
               ref={fxCanvasRef}
@@ -2883,6 +3335,25 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
               height={CANVAS_H}
               className="absolute inset-0 w-full h-full pointer-events-none"
             />
+
+            {/* Apple Pencil Hover Brush Ring */}
+            {hoverRing.visible && brush.type !== 'fill' && brush.type !== 'eyedropper' && (
+              <svg
+                viewBox={`0 0 ${CANVAS_W} ${CANVAS_H}`}
+                className="absolute inset-0 w-full h-full pointer-events-none"
+              >
+                <circle
+                  cx={hoverRing.x}
+                  cy={hoverRing.y}
+                  r={Math.max(2, brush.size / 2)}
+                  fill="none"
+                  stroke={brush.type === 'eraser' ? '#C05621' : '#1E4D3B'}
+                  strokeWidth={Math.max(1.2, 1.5 / Math.max(1, zoom))}
+                  strokeDasharray={brush.type === 'eraser' ? '5 4' : undefined}
+                  opacity={0.85}
+                />
+              </svg>
+            )}
 
             {/* Live Drag-Directed Fade Vector Guide */}
             {fadeDragGuide && (
@@ -3324,6 +3795,12 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
         onClose={() => setShowKeepsakeModal(false)}
       />
 
+      <ShortcutsModal
+        isOpen={showShortcuts}
+        onClose={() => setShowShortcuts(false)}
+        isDarkMode={isDarkMode}
+        mode="studio"
+      />
     </div>
   );
 };

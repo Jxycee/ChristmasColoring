@@ -28,6 +28,39 @@ export default defineConfig(() => {
         },
       },
     ],
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks(id: string) {
+            const normalized = id.replace(/\\/g, '/');
+            if (
+              normalized.includes('/node_modules/react/') ||
+              normalized.includes('/node_modules/react-dom/') ||
+              normalized.includes('/node_modules/scheduler/')
+            ) {
+              return 'vendor-react';
+            }
+            if (
+              normalized.includes('/node_modules/lucide-react/') ||
+              normalized.includes('/node_modules/motion/') ||
+              normalized.includes('/node_modules/framer-motion/')
+            ) {
+              return 'vendor-ui';
+            }
+            if (
+              normalized.includes('/src/lib/brushPack') ||
+              normalized.includes('/src/lib/specialtyBrushes') ||
+              normalized.includes('/src/lib/fxBrushes') ||
+              normalized.includes('/src/lib/animatedFx') ||
+              normalized.includes('/src/lib/magicFills')
+            ) {
+              return 'brush-packs';
+            }
+            return undefined;
+          },
+        },
+      },
+    },
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),

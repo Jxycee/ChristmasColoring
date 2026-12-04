@@ -25,6 +25,29 @@ import {
   resetWave4BrushState,
   type Wave4BrushState,
 } from './brushPackWave4';
+import {
+  PooledStrokeBuffer,
+  shouldUseStrokeBuffer,
+  shouldBufferStroke,
+  getStrokeCompositeOp,
+  getPooledStrokeBuffer,
+  buildLineArtBarrierMask,
+  computeColorLockRegionMask,
+  type LineArtBarrierCache,
+  type ColorLockRegion,
+} from './brushStrokeBuffer';
+
+export {
+  PooledStrokeBuffer,
+  shouldUseStrokeBuffer,
+  shouldBufferStroke,
+  getStrokeCompositeOp,
+  getPooledStrokeBuffer,
+  buildLineArtBarrierMask,
+  computeColorLockRegionMask,
+  type LineArtBarrierCache,
+  type ColorLockRegion,
+};
 
 export interface StrokePoint {
   x: number;
@@ -33,6 +56,8 @@ export interface StrokePoint {
   tiltX: number;
   tiltY: number;
   pointerType: string;
+  /** Optional event timestamp (ms) for accurate finger-first velocity tapering */
+  timestamp?: number;
 }
 
 export interface BrushEngineState {
@@ -54,6 +79,11 @@ export interface BrushEngineState {
   fxStampIndex: number;
   fxHasStamped: boolean;
   fxSeed: number;
+  /** Finger-first velocity taper & arc-length state (zero effect on real Apple Pencil pressure) */
+  lastTimestamp: number;
+  smoothedVelocity: number;
+  strokeArcLength: number;
+  lastEffectivePressure: number;
   extraState: ExtraBrushState;
   wave2State: Wave2BrushState;
   wave3State: Wave3BrushState;
@@ -77,6 +107,10 @@ export function createBrushEngineState(): BrushEngineState {
     fxStampIndex: 0,
     fxHasStamped: false,
     fxSeed: Math.random() * 10000,
+    lastTimestamp: 0,
+    smoothedVelocity: 0.45,
+    strokeArcLength: 0,
+    lastEffectivePressure: 0.72,
     extraState: { distCarry: 0, stampIndex: 0, hasStamped: false, seed: Math.random() * 10000, smoothAngle: 0, angleInit: false },
     wave2State: { distCarry: 0, stampIndex: 0, hasStamped: false, seed: Math.random() * 10000, smoothAngle: 0, angleInit: false },
     wave3State: createWave3BrushState(),
@@ -91,6 +125,10 @@ export function resetBrushStrokeState(state: BrushEngineState): void {
   state.fxStampIndex = 0;
   state.fxHasStamped = false;
   state.fxSeed = Math.random() * 10000;
+  state.lastTimestamp = 0;
+  state.smoothedVelocity = 0.45;
+  state.strokeArcLength = 0;
+  state.lastEffectivePressure = 0.72;
   state.extraState = { distCarry: 0, stampIndex: 0, hasStamped: false, seed: Math.random() * 10000, smoothAngle: 0, angleInit: false };
   state.wave2State = { distCarry: 0, stampIndex: 0, hasStamped: false, seed: Math.random() * 10000, smoothAngle: 0, angleInit: false };
   resetWave3BrushState(state.wave3State);
@@ -134,7 +172,7 @@ function paperGrain(x: number, y: number): number {
 }
 
 /**
- * Computes effective Apple Pencil / touch pressure in [0.12, 1.0].
+ * Computes effective Apple Pencil / touch pressure in [0.08, 1.0].
  */
 function resolvePressure(p: StrokePoint, enabled: boolean): number {
   if (!enabled) return 0.78;
@@ -144,6 +182,62 @@ function resolvePressure(p: StrokePoint, enabled: boolean): number {
   // Touch / mouse fallback with comfortable default pressure
   const raw = p.pressure > 0 && p.pressure !== 0.5 ? p.pressure : 0.72;
   return Math.max(0.15, Math.min(1, raw));
+}
+
+/**
+ * Finger-first velocity taper: when drawing with a finger or mouse (where PointerEvent
+ * reports a flat `pressure === 0.5`), modulates pressure organically from stroke speed
+ * and entry arc length so casual swipes feel expressive and tapered without touching
+ * real Apple Pencil hardware pressure curves.
+ */
+function applyFingerVelocityTaper(
+  from: StrokePoint,
+  to: StrokePoint,
+  dist: number,
+  enabled: boolean,
+  state: BrushEngineState
+): { effFrom: StrokePoint; effTo: StrokePoint } {
+  const isFlatTouchOrMouse =
+    enabled &&
+    to.pointerType !== 'pen' &&
+    (to.pressure === 0.5 || to.pressure <= 0);
+
+  if (!isFlatTouchOrMouse) {
+    state.strokeArcLength += dist;
+    if (to.timestamp !== undefined) state.lastTimestamp = to.timestamp;
+    return { effFrom: from, effTo: to };
+  }
+
+  const prevPressure = state.strokeArcLength === 0 ? 0.58 : state.lastEffectivePressure;
+
+  // Estimate frame delta cleanly whether or not caller passes PointerEvent.timeStamp
+  let dtMs = 16;
+  if (to.timestamp !== undefined && from.timestamp !== undefined && to.timestamp > from.timestamp) {
+    dtMs = Math.max(4, Math.min(80, to.timestamp - from.timestamp));
+  } else if (to.timestamp !== undefined && state.lastTimestamp > 0 && to.timestamp > state.lastTimestamp) {
+    dtMs = Math.max(4, Math.min(80, to.timestamp - state.lastTimestamp));
+  }
+  if (to.timestamp !== undefined) {
+    state.lastTimestamp = to.timestamp;
+  }
+
+  const instantVelocity = dist / dtMs; // px per ms
+  state.smoothedVelocity = state.smoothedVelocity * 0.68 + instantVelocity * 0.32;
+  state.strokeArcLength += dist;
+
+  // Slow careful strokes (~0.25 px/ms) => fuller 0.86; brisk flicks (~2.2 px/ms) => tapered 0.38
+  const speedNorm = Math.max(0, Math.min(1, (state.smoothedVelocity - 0.3) / 1.9));
+  const speedPressure = 0.86 - speedNorm * 0.48;
+
+  // Gentle organic entry ramp over first 14px of stroke so taps/starts never look blunt
+  const entryRamp = Math.min(1, 0.64 + (state.strokeArcLength / 14) * 0.36);
+  const nextPressure = Math.max(0.24, Math.min(0.92, speedPressure * entryRamp));
+  state.lastEffectivePressure = nextPressure;
+
+  return {
+    effFrom: { ...from, pressure: prevPressure },
+    effTo: { ...to, pressure: nextPressure },
+  };
 }
 
 /**
@@ -161,18 +255,27 @@ export function renderBrushSegment(
   const dist = Math.hypot(dx, dy);
   const baseRadius = Math.max(0.8, settings.size / 2);
 
-  // Blender / Smudge tool uses pixel-buffer sampling
+  // Blender / Smudge tool uses pixel-buffer sampling directly on paint canvas
   if (settings.type === 'blender') {
     renderBlenderSegment(ctx, from, to, settings, state);
     return;
   }
 
+  // Apply finger-first velocity taper (no-op for Apple Pencil hardware pressure)
+  const { effFrom, effTo } = applyFingerVelocityTaper(
+    from,
+    to,
+    dist,
+    settings.pressureSensitivity,
+    state
+  );
+
   // Specialty material, nature, cozy texture & whimsical accent brushes (18 brushes)
   if (isSpecialtyBrush(settings.type)) {
     renderSpecialtyBrushSegment(
       ctx,
-      from,
-      to,
+      effFrom,
+      effTo,
       settings,
       hexToRgb(settings.color),
       resolvePressure,
@@ -185,8 +288,8 @@ export function renderBrushSegment(
   if (isExtraBrush(settings.type)) {
     renderExtraBrushSegment(
       ctx,
-      from,
-      to,
+      effFrom,
+      effTo,
       settings.type,
       settings.size,
       settings.opacity,
@@ -202,8 +305,8 @@ export function renderBrushSegment(
   if (isWave2Brush(settings.type)) {
     renderWave2BrushSegment(
       ctx,
-      from,
-      to,
+      effFrom,
+      effTo,
       settings.type,
       settings.size,
       settings.opacity,
@@ -216,12 +319,12 @@ export function renderBrushSegment(
   }
 
   if (isWave3Brush(settings.type)) {
-    renderWave3BrushSegment(ctx, from, to, settings, state.wave3State);
+    renderWave3BrushSegment(ctx, effFrom, effTo, settings, state.wave3State);
     return;
   }
 
   if (isWave4Brush(settings.type)) {
-    renderWave4BrushSegment(ctx, from, to, settings, state.wave4State);
+    renderWave4BrushSegment(ctx, effFrom, effTo, settings, state.wave4State);
     return;
   }
 
@@ -229,8 +332,8 @@ export function renderBrushSegment(
   if (isLightFxBrush(settings.type)) {
     renderLightFxSegment(
       ctx,
-      from,
-      to,
+      effFrom,
+      effTo,
       settings,
       hexToRgb(settings.color),
       resolvePressure,
@@ -264,8 +367,8 @@ export function renderBrushSegment(
     state.oilG = rgb.g;
     state.oilB = rgb.b;
     try {
-      const sx = Math.max(0, Math.min(ctx.canvas.width - 1, Math.round(from.x)));
-      const sy = Math.max(0, Math.min(ctx.canvas.height - 1, Math.round(from.y)));
+      const sx = Math.max(0, Math.min(ctx.canvas.width - 1, Math.round(effFrom.x)));
+      const sy = Math.max(0, Math.min(ctx.canvas.height - 1, Math.round(effFrom.y)));
       const under = ctx.getImageData(sx, sy, 1, 1).data;
       if (under[3] > 20) {
         const pickup = 0.22 * (1 - settings.flow * 0.35);
@@ -281,15 +384,16 @@ export function renderBrushSegment(
 
   ctx.save();
 
+  const pStart = resolvePressure(effFrom, settings.pressureSensitivity);
+  const pEnd = resolvePressure(effTo, settings.pressureSensitivity);
+
   for (let i = 0; i <= steps; i++) {
     const t = steps === 0 ? 1 : i / steps;
-    const x = from.x + dx * t;
-    const y = from.y + dy * t;
-    const pStart = resolvePressure(from, settings.pressureSensitivity);
-    const pEnd = resolvePressure(to, settings.pressureSensitivity);
+    const x = effFrom.x + dx * t;
+    const y = effFrom.y + dy * t;
     const pressure = pStart + (pEnd - pStart) * t;
-    const tiltMag = Math.min(1, Math.hypot(to.tiltX || 0, to.tiltY || 0) / 65);
-    const tiltAngle = Math.atan2(to.tiltY || 0.2, to.tiltX || 0.8);
+    const tiltMag = Math.min(1, Math.hypot(effTo.tiltX || 0, effTo.tiltY || 0) / 65);
+    const tiltAngle = Math.atan2(effTo.tiltY || 0.2, effTo.tiltX || 0.8);
 
     const radius = Math.max(0.8, baseRadius * (0.35 + pressure * 0.75));
     const alphaBase = Math.max(0.02, settings.opacity * settings.flow);
@@ -474,6 +578,44 @@ export function renderBrushSegment(
   }
 
   ctx.restore();
+}
+
+/**
+ * Convenience helper for rendering a stroke segment into the shared `PooledStrokeBuffer`.
+ *
+ * - For translucent glazing brushes, deposits into the buffer at full stroke opacity (`1`)
+ *   so overlapping dabs never form darker "sausage" bands; the caller applies `settings.opacity`
+ *   once when previewing or committing the stroke buffer.
+ * - For `eraser` under Stay-in-Lines, deposits opaque black into the buffer so `commitTo`
+ *   can erase cleanly with `destination-out` strictly inside the locked region.
+ * - Immediately clips the segment's dirty rect against the active Color-Lock mask (if any)
+ *   for real-time 60fps Stay-in-Lines preview.
+ */
+export function renderBufferedBrushSegment(
+  buffer: PooledStrokeBuffer,
+  from: StrokePoint,
+  to: StrokePoint,
+  settings: BrushSettings,
+  state: BrushEngineState
+): void {
+  if (!buffer.isActive) return;
+
+  const isGlaze = shouldUseStrokeBuffer(settings.type);
+  const depositSettings: BrushSettings =
+    settings.type === 'eraser'
+      ? { ...settings, type: 'pen', color: '#000000', opacity: 1 }
+      : isGlaze
+      ? { ...settings, opacity: 1 }
+      : settings;
+
+  renderBrushSegment(buffer.ctx, from, to, depositSettings, state);
+
+  // Generous pad covers tilted chisel markers, scatter brushes, and watercolor blooms
+  const pad = Math.max(12, settings.size * 1.35 + 8);
+  const segRect = buffer.markSegmentDirty(from.x, from.y, to.x, to.y, pad);
+  if (segRect && buffer.colorLockRegion) {
+    buffer.clipRectToMask(segRect.x, segRect.y, segRect.w, segRect.h);
+  }
 }
 
 /**

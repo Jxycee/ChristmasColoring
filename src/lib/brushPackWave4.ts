@@ -282,12 +282,13 @@ function getSpacing(type: Wave4BrushType, radius: number): number {
     case 'jamglaze':
     case 'lipgloss':
     case 'nosesheen':
-    case 'lisafoil':
     case 'wrappingbow':
     case 'candywrap':
-    case 'candycorn':
     case 'whiskers':
       return Math.max(1.3, radius * 0.16);
+    case 'lisafoil':
+    case 'candycorn':
+      return Math.max(2.4, radius * 0.3);
     // Soft washes & glows
     case 'colordodge':
     case 'watercolorbloom':

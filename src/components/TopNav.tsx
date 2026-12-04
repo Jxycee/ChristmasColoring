@@ -129,7 +129,7 @@ export const TopNav: React.FC<TopNavProps> = ({
       {/* Compact touch nav strip strictly for narrow phones/portrait tablets (< md) */}
       <nav
         aria-label="Mobile Navigation"
-        className="md:hidden border-t border-[#ECE8E0] dark:border-[#2C2926] px-3 py-1.5 flex items-center justify-around gap-1"
+        className="md:hidden border-t border-[#ECE8E0] dark:border-[#2C2926] px-2 py-1.5 flex items-center justify-start sm:justify-around gap-1 overflow-x-auto studio-scroll max-w-full"
       >
         {NAV_ITEMS.map((item) => {
           const isActive = activeView === item.id;
@@ -138,7 +138,7 @@ export const TopNav: React.FC<TopNavProps> = ({
               key={item.id}
               type="button"
               onClick={() => onNavigate(item.id)}
-              className={`min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${
+              className={`min-h-[40px] px-2.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
                 isActive
                   ? 'bg-[#1E4D3B]/10 dark:bg-[#74C6A3]/15 text-[#1E4D3B] dark:text-[#74C6A3] font-semibold'
                   : 'text-[#5C574F] dark:text-[#A8A196] hover:text-[#1F1D1B] dark:hover:text-[#F3F0EA]'

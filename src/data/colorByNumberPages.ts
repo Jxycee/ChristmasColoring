@@ -1,818 +1,11748 @@
-import type { CbnPaletteEntry, VectorCbnShape, VectorCbnSpec } from '../lib/colorByNumber';
+import type { CbnPaletteEntry } from '../lib/colorByNumber';
 
-export type CbnCategory =
-  | 'Christmas'
-  | 'Holiday Baking'
-  | 'Cute Pets'
-  | 'Cozy Winter'
-  | '2000s Fall'
-  | '2000s Halloween';
-
-export type CbnDifficulty = 'Relaxing' | 'Cozy' | 'Detailed';
+export type CbnDifficulty = 'Relaxing' | 'Cozy' | 'Detailed' | 'Masterpiece';
 
 export interface ColorByNumberPageDef {
   id: string;
   title: string;
-  category: CbnCategory;
+  category: string;
   difficulty: CbnDifficulty;
-  kind: 'vector' | 'raster-optimized';
-  /** Present when kind === 'vector' */
-  vectorSpec?: VectorCbnSpec;
-  /** Present when kind === 'raster-optimized' */
-  stockImageUrl?: string;
-  /** Optional aligned colored reference used for gallery preview & palette extraction */
-  referenceColorUrl?: string;
+  description: string;
+  kind: 'baked';
+  artImageUrl: string;
+  thumbUrl: string;
+  stockImageUrl: string;
+  referenceColorUrl: string;
+  idMapUrl: string;
+  metaUrl: string;
+  regionCount: number;
   palette: CbnPaletteEntry[];
-  previewThumbnailSvg?: string;
 }
-
-/**
- * Generates an inline SVG data URL preview (colored silhouette preview) from a VectorCbnSpec
- * so the Color-by-Number library cards render sharp previews instantly at 0ms cost.
- */
-export function buildVectorCbnPreviewUrl(spec: VectorCbnSpec, showCompleted = false): string {
-  const colorByNum = new Map<number, string>();
-  for (const p of spec.palette) colorByNum.set(p.num, p.hex);
-
-  const bgFill = showCompleted ? colorByNum.get(spec.backgroundColorNum) || '#FAF9F7' : '#FAF9F7';
-  const shapeEls = spec.shapes
-    .map((s) => {
-      const fill = s.strokeOnly
-        ? 'none'
-        : showCompleted
-        ? colorByNum.get(s.colorNum) || '#FFFFFF'
-        : '#FFFFFF';
-      const sw = s.strokeWidth ?? 3.6;
-      const stroke = '#1D1B18';
-
-      if (s.kind === 'path' && s.d) {
-        return `<path d="${s.d}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round" stroke-linecap="round"/>`;
-      }
-      if (s.kind === 'rect') {
-        return `<rect x="${s.x ?? 0}" y="${s.y ?? 0}" width="${s.w ?? 0}" height="${s.h ?? 0}" rx="${s.rx ?? 0}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>`;
-      }
-      if (s.kind === 'circle') {
-        return `<circle cx="${s.cx ?? 0}" cy="${s.cy ?? 0}" r="${s.r ?? 10}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>`;
-      }
-      if (s.kind === 'ellipse') {
-        return `<ellipse cx="${s.cx ?? 0}" cy="${s.cy ?? 0}" rx="${s.rx ?? 10}" ry="${s.ry ?? 10}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>`;
-      }
-      if (s.kind === 'polygon' && s.points) {
-        const pts = s.points.map((pt) => `${pt[0]},${pt[1]}`).join(' ');
-        return `<polygon points="${pts}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/>`;
-      }
-      return '';
-    })
-    .join('');
-
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${spec.width} ${spec.height}"><rect width="${spec.width}" height="${spec.height}" fill="${bgFill}"/>${shapeEls}<rect x="3" y="3" width="${spec.width - 6}" height="${spec.height - 6}" fill="none" stroke="#1D1B18" stroke-width="6"/></svg>`;
-  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
-}
-
-// ─── 1. Fireside Stockings & Cocoa ────────────────────────────────────────────
-const SPEC_FIRESIDE_STOCKINGS: VectorCbnSpec = {
-  width: 900,
-  height: 1200,
-  backgroundColorNum: 1,
-  palette: [
-    { num: 1, hex: '#EFE4D2', name: 'Warm Cream Wall' },
-    { num: 2, hex: '#8A5A3B', name: 'Cedar Mantel' },
-    { num: 3, hex: '#7A6F67', name: 'Hearth Stone' },
-    { num: 4, hex: '#A5303F', name: 'Cranberry Red' },
-    { num: 5, hex: '#235340', name: 'Evergreen Pine' },
-    { num: 6, hex: '#E6A83A', name: 'Gilded Gold' },
-    { num: 7, hex: '#E36C2D', name: 'Ember Flame' },
-    { num: 8, hex: '#2D2724', name: 'Firebox Slate' },
-    { num: 9, hex: '#F6F1E7', name: 'Fluffy Cuff' },
-    { num: 10, hex: '#5A7B8C', name: 'Winter Blue' },
-  ],
-  shapes: [
-    // Hearth base & brick column
-    { kind: 'rect', x: 80, y: 240, w: 740, h: 780, rx: 12, colorNum: 3 },
-    // Wooden mantel shelf & trim
-    { kind: 'rect', x: 50, y: 200, w: 800, h: 58, rx: 14, colorNum: 2 },
-    { kind: 'rect', x: 85, y: 258, w: 730, h: 28, rx: 4, colorNum: 2 },
-    // Firebox opening
-    { kind: 'path', d: 'M 210 1020 L 210 640 Q 210 510 450 510 Q 690 510 690 640 L 690 1020 Z', colorNum: 8 },
-    // Hearth stones along sides & top arch
-    { kind: 'rect', x: 96, y: 520, w: 96, h: 110, rx: 10, colorNum: 3 },
-    { kind: 'rect', x: 96, y: 646, w: 96, h: 110, rx: 10, colorNum: 3 },
-    { kind: 'rect', x: 96, y: 772, w: 96, h: 110, rx: 10, colorNum: 3 },
-    { kind: 'rect', x: 708, y: 520, w: 96, h: 110, rx: 10, colorNum: 3 },
-    { kind: 'rect', x: 708, y: 646, w: 96, h: 110, rx: 10, colorNum: 3 },
-    { kind: 'rect', x: 708, y: 772, w: 96, h: 110, rx: 10, colorNum: 3 },
-    // Hearth floor slab & rug
-    { kind: 'rect', x: 40, y: 1005, w: 820, h: 55, rx: 12, colorNum: 3 },
-    { kind: 'ellipse', cx: 450, cy: 1135, rx: 320, ry: 52, colorNum: 4 },
-    { kind: 'ellipse', cx: 450, cy: 1135, rx: 220, ry: 30, colorNum: 6 },
-    // Logs & flames inside firebox
-    { kind: 'rect', x: 285, y: 920, w: 330, h: 58, rx: 24, colorNum: 2 },
-    { kind: 'rect', x: 325, y: 880, w: 250, h: 48, rx: 22, colorNum: 2 },
-    { kind: 'path', d: 'M 330 890 C 310 770 390 710 410 620 C 445 680 465 650 475 595 C 515 675 590 740 570 890 Z', colorNum: 7 },
-    { kind: 'path', d: 'M 385 890 C 375 805 425 770 448 705 C 475 765 520 800 515 890 Z', colorNum: 6 },
-    // Garland on mantel
-    { kind: 'path', d: 'M 100 200 Q 275 260 450 205 Q 625 260 800 200 Q 795 160 760 155 Q 610 195 450 165 Q 290 195 140 155 Q 105 160 100 200 Z', colorNum: 5 },
-    { kind: 'circle', cx: 210, cy: 192, r: 18, colorNum: 4 },
-    { kind: 'circle', cx: 340, cy: 205, r: 18, colorNum: 6 },
-    { kind: 'circle', cx: 450, cy: 185, r: 22, colorNum: 4 },
-    { kind: 'circle', cx: 560, cy: 205, r: 18, colorNum: 6 },
-    { kind: 'circle', cx: 690, cy: 192, r: 18, colorNum: 4 },
-    // Candles & cocoa mug on mantel
-    { kind: 'rect', x: 145, y: 90, w: 48, h: 85, rx: 8, colorNum: 9 },
-    { kind: 'path', d: 'M 169 40 Q 190 66 169 86 Q 148 66 169 40 Z', colorNum: 6 },
-    { kind: 'rect', x: 705, y: 90, w: 48, h: 85, rx: 8, colorNum: 9 },
-    { kind: 'path', d: 'M 729 40 Q 750 66 729 86 Q 708 66 729 40 Z', colorNum: 6 },
-    // Framed wreath portrait above mantel
-    { kind: 'rect', x: 335, y: 36, w: 230, h: 120, rx: 14, colorNum: 2 },
-    { kind: 'rect', x: 356, y: 54, w: 188, h: 84, rx: 8, colorNum: 10 },
-    { kind: 'circle', cx: 450, cy: 96, r: 28, colorNum: 5 },
-    // Three Stockings hanging from mantel
-    // Stocking 1 (Left - Cranberry)
-    { kind: 'path', d: 'M 210 305 L 295 305 L 295 435 C 295 470 335 470 345 505 C 352 532 325 555 292 552 L 222 544 C 192 540 198 485 210 450 Z', colorNum: 4 },
-    { kind: 'rect', x: 198, y: 278, w: 110, h: 42, rx: 12, colorNum: 9 },
-    { kind: 'circle', cx: 252, cy: 390, r: 20, colorNum: 6 },
-    // Stocking 2 (Center - Winter Blue)
-    { kind: 'path', d: 'M 405 315 L 495 315 L 495 450 C 495 485 538 485 548 522 C 555 548 528 572 492 568 L 418 560 C 386 556 392 500 405 462 Z', colorNum: 10 },
-    { kind: 'rect', x: 392, y: 286, w: 116, h: 44, rx: 12, colorNum: 9 },
-    { kind: 'circle', cx: 450, cy: 405, r: 22, colorNum: 9 },
-    // Stocking 3 (Right - Evergreen)
-    { kind: 'path', d: 'M 605 305 L 690 305 L 690 435 C 690 470 730 470 740 505 C 747 532 720 555 687 552 L 617 544 C 587 540 593 485 605 450 Z', colorNum: 5 },
-    { kind: 'rect', x: 593, y: 278, w: 110, h: 42, rx: 12, colorNum: 9 },
-    { kind: 'circle', cx: 647, cy: 390, r: 20, colorNum: 4 },
-  ],
-};
-
-// ─── 2. Frosted Gingerbread Cottage ──────────────────────────────────────────
-const SPEC_GINGERBREAD: VectorCbnSpec = {
-  width: 900,
-  height: 1200,
-  backgroundColorNum: 1,
-  palette: [
-    { num: 1, hex: '#233852', name: 'Winter Night Sky' },
-    { num: 2, hex: '#F7F3EB', name: 'Royal Icing Snow' },
-    { num: 3, hex: '#B8713C', name: 'Baked Gingerbread' },
-    { num: 4, hex: '#8F5027', name: 'Toasted Cookie Trim' },
-    { num: 5, hex: '#C6384B', name: 'Peppermint Red' },
-    { num: 6, hex: '#2B6E4F', name: 'Spruce Gumdrop' },
-    { num: 7, hex: '#F3BE54', name: 'Warm Window Glow' },
-    { num: 8, hex: '#E89AB0', name: 'Sugarplum Pink' },
-    { num: 9, hex: '#68B4C9', name: 'Frosted Mint' },
-  ],
-  shapes: [
-    // Snowy ground hill
-    { kind: 'path', d: 'M 0 920 Q 450 860 900 920 L 900 1200 L 0 1200 Z', colorNum: 2 },
-    // Moon & stars
-    { kind: 'circle', cx: 740, cy: 145, r: 64, colorNum: 7 },
-    { kind: 'circle', cx: 145, cy: 165, r: 20, colorNum: 7 },
-    { kind: 'circle', cx: 290, cy: 110, r: 16, colorNum: 2 },
-    { kind: 'circle', cx: 560, cy: 115, r: 18, colorNum: 2 },
-    // Pine trees flanking cottage
-    { kind: 'polygon', points: [[130, 560], [50, 740], [210, 740]], colorNum: 6 },
-    { kind: 'polygon', points: [[130, 680], [35, 890], [225, 890]], colorNum: 6 },
-    { kind: 'polygon', points: [[770, 560], [690, 740], [850, 740]], colorNum: 6 },
-    { kind: 'polygon', points: [[770, 680], [675, 890], [865, 890]], colorNum: 6 },
-    // Chimney
-    { kind: 'rect', x: 585, y: 280, w: 88, h: 170, rx: 10, colorNum: 4 },
-    { kind: 'rect', x: 572, y: 268, w: 114, h: 36, rx: 16, colorNum: 2 },
-    // Cottage main body
-    { kind: 'path', d: 'M 200 540 L 450 320 L 700 540 L 700 940 L 200 940 Z', colorNum: 3 },
-    // Pitched Roof + Icing Snow Drip
-    { kind: 'path', d: 'M 145 555 L 450 280 L 755 555 L 718 595 L 450 355 L 182 595 Z', colorNum: 4 },
-    { kind: 'path', d: 'M 140 548 L 450 265 L 760 548 Q 735 588 700 562 Q 665 590 630 558 L 450 392 L 270 558 Q 235 590 200 562 Q 165 588 140 548 Z', colorNum: 2 },
-    // Candy round attic window
-    { kind: 'circle', cx: 450, cy: 465, r: 50, colorNum: 5 },
-    { kind: 'circle', cx: 450, cy: 465, r: 34, colorNum: 7 },
-    // Gingerbread front door
-    { kind: 'path', d: 'M 375 940 L 375 725 Q 375 645 450 645 Q 525 645 525 725 L 525 940 Z', colorNum: 4 },
-    { kind: 'path', d: 'M 395 940 L 395 735 Q 395 675 450 675 Q 505 675 505 735 L 505 940 Z', colorNum: 5 },
-    { kind: 'circle', cx: 486, cy: 815, r: 14, colorNum: 7 },
-    // Twin side windows
-    { kind: 'rect', x: 240, y: 690, w: 92, h: 110, rx: 14, colorNum: 7 },
-    { kind: 'rect', x: 568, y: 690, w: 92, h: 110, rx: 14, colorNum: 7 },
-    // Roof gumdrops & candies
-    { kind: 'circle', cx: 315, cy: 490, r: 22, colorNum: 8 },
-    { kind: 'circle', cx: 585, cy: 490, r: 22, colorNum: 9 },
-    { kind: 'circle', cx: 450, cy: 330, r: 24, colorNum: 5 },
-    // Gumdrop stepping-stone path
-    { kind: 'path', d: 'M 390 940 Q 350 1070 305 1200 L 595 1200 Q 550 1070 510 940 Z', colorNum: 4 },
-    { kind: 'ellipse', cx: 450, cy: 1005, rx: 54, ry: 22, colorNum: 8 },
-    { kind: 'ellipse', cx: 450, cy: 1085, rx: 64, ry: 24, colorNum: 9 },
-    { kind: 'ellipse', cx: 450, cy: 1165, rx: 72, ry: 24, colorNum: 6 },
-    // Candy canes by porch
-    { kind: 'rect', x: 265, y: 865, w: 32, h: 105, rx: 16, colorNum: 5 },
-    { kind: 'rect', x: 603, y: 865, w: 32, h: 105, rx: 16, colorNum: 9 },
-  ],
-};
-
-// ─── 3. Dachshund in Holiday Sweater ──────────────────────────────────────────
-const SPEC_DACHSHUND_SWEATER: VectorCbnSpec = {
-  width: 900,
-  height: 1200,
-  backgroundColorNum: 1,
-  palette: [
-    { num: 1, hex: '#DCE7EE', name: 'Soft Frost Backdrop' },
-    { num: 2, hex: '#8F5230', name: 'Chestnut Coat' },
-    { num: 3, hex: '#D1935A', name: 'Warm Tan Markings' },
-    { num: 4, hex: '#B5384B', name: 'Holiday Cranberry' },
-    { num: 5, hex: '#235340', name: 'Forest Knit' },
-    { num: 6, hex: '#E9B949', name: 'Golden Bell & Trim' },
-    { num: 7, hex: '#F6F2EA', name: 'Fluffy Pom & Trim' },
-    { num: 8, hex: '#382B24', name: 'Button Eyes & Nose' },
-    { num: 9, hex: '#9A7858', name: 'Oak Floor' },
-  ],
-  shapes: [
-    // Oak floor
-    { kind: 'rect', x: 0, y: 880, w: 900, h: 320, colorNum: 9 },
-    // Rug under pup
-    { kind: 'ellipse', cx: 450, cy: 960, rx: 375, ry: 85, colorNum: 4 },
-    { kind: 'ellipse', cx: 450, cy: 960, rx: 280, ry: 52, colorNum: 7 },
-    // Tail & back legs
-    { kind: 'path', d: 'M 695 660 Q 815 585 835 515 Q 845 565 725 700 Z', colorNum: 2 },
-    { kind: 'rect', x: 625, y: 780, w: 68, h: 155, rx: 28, colorNum: 2 },
-    { kind: 'ellipse', cx: 658, cy: 930, rx: 40, ry: 22, colorNum: 3 },
-    // Long body & cozy sweater
-    { kind: 'rect', x: 255, y: 585, w: 465, h: 245, rx: 115, colorNum: 5 },
-    // Sweater red middle band & collar rib
-    { kind: 'rect', x: 360, y: 590, w: 230, h: 235, rx: 12, colorNum: 4 },
-    { kind: 'rect', x: 255, y: 585, w: 65, h: 240, rx: 24, colorNum: 7 },
-    // Sweater diamond ornaments
-    { kind: 'polygon', points: [[475, 645], [515, 705], [475, 765], [435, 705]], colorNum: 6 },
-    // Front legs & paws
-    { kind: 'rect', x: 285, y: 780, w: 70, h: 165, rx: 28, colorNum: 2 },
-    { kind: 'ellipse', cx: 318, cy: 942, rx: 42, ry: 22, colorNum: 3 },
-    // Neck & Head
-    { kind: 'ellipse', cx: 245, cy: 480, rx: 135, ry: 122, colorNum: 2 },
-    // Snout & cheeks
-    { kind: 'ellipse', cx: 145, cy: 510, rx: 92, ry: 58, colorNum: 3 },
-    { kind: 'ellipse', cx: 82, cy: 492, rx: 26, ry: 20, colorNum: 8 },
-    // Eye & brow dot
-    { kind: 'circle', cx: 205, cy: 450, r: 22, colorNum: 8 },
-    { kind: 'ellipse', cx: 205, cy: 410, rx: 20, ry: 11, colorNum: 3 },
-    // Floppy Dachshund Ear
-    { kind: 'path', d: 'M 280 420 Q 375 415 385 535 Q 388 640 315 640 Q 255 640 262 520 Z', colorNum: 2 },
-    // Santa Hat on head
-    { kind: 'path', d: 'M 185 375 Q 255 215 385 265 Q 325 325 320 385 Z', colorNum: 4 },
-    { kind: 'rect', x: 165, y: 358, w: 175, h: 42, rx: 20, colorNum: 7 },
-    { kind: 'circle', cx: 398, cy: 278, r: 30, colorNum: 7 },
-    // Collar + golden jingle bell
-    { kind: 'circle', cx: 235, cy: 610, r: 26, colorNum: 6 },
-    // Gift boxes on right
-    { kind: 'rect', x: 645, y: 985, w: 145, h: 130, rx: 12, colorNum: 5 },
-    { kind: 'rect', x: 702, y: 985, w: 32, h: 130, colorNum: 6 },
-    { kind: 'rect', x: 645, y: 1032, w: 145, h: 30, colorNum: 6 },
-    { kind: 'rect', x: 120, y: 1005, w: 130, h: 115, rx: 12, colorNum: 6 },
-    { kind: 'rect', x: 170, y: 1005, w: 28, h: 115, colorNum: 4 },
-  ],
-};
-
-// ─── 4. Teacup Marshmallow Hamster ────────────────────────────────────────────
-const SPEC_TEACUP_HAMSTER: VectorCbnSpec = {
-  width: 900,
-  height: 1200,
-  backgroundColorNum: 1,
-  palette: [
-    { num: 1, hex: '#F3E4E8', name: 'Sugarplum Wall' },
-    { num: 2, hex: '#E3B478', name: 'Golden Hamster' },
-    { num: 3, hex: '#FAF5EC', name: 'Cream Belly & Mallow' },
-    { num: 4, hex: '#F2A3B0', name: 'Rosy Cheeks & Ears' },
-    { num: 5, hex: '#286655', name: 'Ceramic Spruce Mug' },
-    { num: 6, hex: '#C23D4E', name: 'Candy Cane Stripe' },
-    { num: 7, hex: '#7A4C33', name: 'Rich Hot Cocoa' },
-    { num: 8, hex: '#D9A043', name: 'Gilded Rim' },
-    { num: 9, hex: '#2D2724', name: 'Bright Eyes' },
-  ],
-  shapes: [
-    // Tabletop & doily
-    { kind: 'rect', x: 0, y: 890, w: 900, h: 310, colorNum: 8 },
-    { kind: 'ellipse', cx: 450, cy: 960, rx: 350, ry: 95, colorNum: 3 },
-    // Mug handle
-    { kind: 'path', d: 'M 655 620 C 785 620 790 830 645 840 L 645 785 C 725 780 725 670 655 670 Z', colorNum: 5 },
-    // Cocoa rim & liquid
-    { kind: 'ellipse', cx: 440, cy: 560, rx: 235, ry: 72, colorNum: 8 },
-    { kind: 'ellipse', cx: 440, cy: 570, rx: 210, ry: 55, colorNum: 7 },
-    // Chubby Hamster inside cup!
-    { kind: 'ellipse', cx: 440, cy: 465, rx: 145, ry: 132, colorNum: 2 },
-    // Ears
-    { kind: 'circle', cx: 328, cy: 352, r: 44, colorNum: 2 },
-    { kind: 'circle', cx: 328, cy: 354, r: 24, colorNum: 4 },
-    { kind: 'circle', cx: 552, cy: 352, r: 44, colorNum: 2 },
-    { kind: 'circle', cx: 552, cy: 354, r: 24, colorNum: 4 },
-    // Cream cheeks / muzzle
-    { kind: 'ellipse', cx: 440, cy: 510, rx: 95, ry: 68, colorNum: 3 },
-    { kind: 'circle', cx: 365, cy: 490, r: 26, colorNum: 4 },
-    { kind: 'circle', cx: 515, cy: 490, r: 26, colorNum: 4 },
-    // Eyes & tiny nose
-    { kind: 'circle', cx: 392, cy: 442, r: 18, colorNum: 9 },
-    { kind: 'circle', cx: 488, cy: 442, r: 18, colorNum: 9 },
-    { kind: 'ellipse', cx: 440, cy: 474, rx: 16, ry: 11, colorNum: 4 },
-    // Paws holding mug rim
-    { kind: 'ellipse', cx: 360, cy: 575, rx: 32, ry: 24, colorNum: 3 },
-    { kind: 'ellipse', cx: 520, cy: 575, rx: 32, ry: 24, colorNum: 3 },
-    // Marshmallows floating
-    { kind: 'rect', x: 255, y: 530, w: 62, h: 48, rx: 16, colorNum: 3 },
-    { kind: 'rect', x: 565, y: 525, w: 62, h: 48, rx: 16, colorNum: 3 },
-    // Mug body in front of cocoa bottom
-    { kind: 'path', d: 'M 205 568 Q 440 635 675 568 L 655 895 Q 440 965 225 895 Z', colorNum: 5 },
-    // Decorative mug stripes & heart medallion
-    { kind: 'path', d: 'M 215 655 Q 440 715 665 655 L 660 705 Q 440 765 220 705 Z', colorNum: 6 },
-    { kind: 'circle', cx: 440, cy: 790, r: 58, colorNum: 3 },
-    { kind: 'path', d: 'M 440 822 C 395 790 398 755 422 752 C 434 750 440 762 440 766 C 440 762 446 750 458 752 C 482 755 485 790 440 822 Z', colorNum: 6 },
-    // Candy cane resting on saucer
-    { kind: 'path', d: 'M 145 965 L 265 965 L 265 1005 L 145 1005 Z', colorNum: 6 },
-    { kind: 'rect', x: 175, y: 965, w: 28, h: 40, colorNum: 3 },
-    { kind: 'rect', x: 225, y: 965, w: 24, h: 40, colorNum: 3 },
-  ],
-};
-
-// ─── 5. Snowglobe Winter Village ──────────────────────────────────────────────
-const SPEC_SNOWGLOBE: VectorCbnSpec = {
-  width: 900,
-  height: 1200,
-  backgroundColorNum: 1,
-  palette: [
-    { num: 1, hex: '#EAE3D5', name: 'Parchment Backdrop' },
-    { num: 2, hex: '#284563', name: 'Midnight Dome Sky' },
-    { num: 3, hex: '#F4F7FA', name: 'Snowdrift White' },
-    { num: 4, hex: '#6E452B', name: 'Mahogany Stand' },
-    { num: 5, hex: '#D9A441', name: 'Brass Plaque & Windows' },
-    { num: 6, hex: '#B83948', name: 'Cabin Red' },
-    { num: 7, hex: '#285A43', name: 'Alpine Pine' },
-    { num: 8, hex: '#88B4CC', name: 'Ice Rim' },
-  ],
-  shapes: [
-    // Wooden stand base
-    { kind: 'path', d: 'M 190 1055 L 245 875 L 655 875 L 710 1055 Q 450 1105 190 1055 Z', colorNum: 4 },
-    { kind: 'rect', x: 330, y: 940, w: 240, h: 72, rx: 14, colorNum: 5 },
-    // Glass globe outer & sky
-    { kind: 'circle', cx: 450, cy: 500, r: 375, colorNum: 8 },
-    { kind: 'circle', cx: 450, cy: 500, r: 350, colorNum: 2 },
-    // Snow hills inside globe
-    { kind: 'path', d: 'M 125 630 Q 280 565 450 615 Q 630 565 775 630 A 350 350 0 0 1 125 630 Z', colorNum: 3 },
-    // Moon & giant snowflakes inside dome
-    { kind: 'circle', cx: 635, cy: 295, r: 46, colorNum: 5 },
-    { kind: 'circle', cx: 270, cy: 270, r: 18, colorNum: 3 },
-    { kind: 'circle', cx: 420, cy: 225, r: 16, colorNum: 3 },
-    { kind: 'circle', cx: 520, cy: 350, r: 15, colorNum: 3 },
-    // Pine trees
-    { kind: 'polygon', points: [[220, 440], [160, 610], [280, 610]], colorNum: 7 },
-    { kind: 'polygon', points: [[680, 430], [615, 610], [745, 610]], colorNum: 7 },
-    // Left Cozy Cottage
-    { kind: 'rect', x: 270, y: 520, w: 160, h: 135, rx: 8, colorNum: 6 },
-    { kind: 'polygon', points: [[245, 525], [350, 425], [455, 525]], colorNum: 3 },
-    { kind: 'rect', x: 325, y: 575, w: 50, h: 80, rx: 6, colorNum: 5 },
-    // Right Tall Chapel/House
-    { kind: 'rect', x: 465, y: 475, w: 155, h: 180, rx: 8, colorNum: 5 },
-    { kind: 'polygon', points: [[445, 480], [542, 365], [640, 480]], colorNum: 6 },
-    { kind: 'rect', x: 518, y: 555, w: 50, h: 100, rx: 12, colorNum: 4 },
-    // Brass collar ring
-    { kind: 'rect', x: 220, y: 845, w: 460, h: 42, rx: 18, colorNum: 5 },
-  ],
-};
-
-// ─── 6. Tabletop Christmas Tree ───────────────────────────────────────────────
-const SPEC_CHRISTMAS_TREE: VectorCbnSpec = {
-  width: 900,
-  height: 1200,
-  backgroundColorNum: 1,
-  palette: [
-    { num: 1, hex: '#F3ECE0', name: 'Warm Cream Room' },
-    { num: 2, hex: '#1F543D', name: 'Deep Pine Needle' },
-    { num: 3, hex: '#397B59', name: 'Mistletoe Bough' },
-    { num: 4, hex: '#C03546', name: 'Ornament Ruby' },
-    { num: 5, hex: '#E8B244', name: 'Starlight Gold' },
-    { num: 6, hex: '#5D8AA8', name: 'Frost Blue' },
-    { num: 7, hex: '#7A4C30', name: 'Wooden Stand' },
-    { num: 8, hex: '#D98695', name: 'Rose Berry' },
-  ],
-  shapes: [
-    // Floor shadow & pot/stand
-    { kind: 'ellipse', cx: 450, cy: 1040, rx: 320, ry: 60, colorNum: 6 },
-    { kind: 'path', d: 'M 365 895 L 535 895 L 515 1035 L 385 1035 Z', colorNum: 7 },
-    { kind: 'rect', x: 345, y: 875, w: 210, h: 36, rx: 10, colorNum: 4 },
-    // Tier 1 (Bottom wide boughs)
-    { kind: 'polygon', points: [[450, 560], [135, 880], [765, 880]], colorNum: 2 },
-    // Tier 2 (Mid boughs)
-    { kind: 'polygon', points: [[450, 360], [185, 660], [715, 660]], colorNum: 3 },
-    // Tier 3 (Top boughs)
-    { kind: 'polygon', points: [[450, 175], [250, 440], [650, 440]], colorNum: 2 },
-    // Star Topper
-    { kind: 'polygon', points: [[450, 55], [476, 125], [550, 125], [492, 168], [514, 238], [450, 195], [386, 238], [408, 168], [350, 125], [424, 125]], colorNum: 5 },
-    // Garland ribbons
-    { kind: 'path', d: 'M 300 385 Q 450 455 600 385 L 615 415 Q 450 488 285 415 Z', colorNum: 5 },
-    { kind: 'path', d: 'M 220 605 Q 450 695 680 605 L 698 638 Q 450 732 202 638 Z', colorNum: 5 },
-    // Ornaments
-    { kind: 'circle', cx: 450, cy: 330, r: 28, colorNum: 4 },
-    { kind: 'circle', cx: 345, cy: 520, r: 30, colorNum: 8 },
-    { kind: 'circle', cx: 555, cy: 520, r: 30, colorNum: 6 },
-    { kind: 'circle', cx: 450, cy: 570, r: 32, colorNum: 4 },
-    { kind: 'circle', cx: 280, cy: 765, r: 34, colorNum: 4 },
-    { kind: 'circle', cx: 450, cy: 790, r: 36, colorNum: 6 },
-    { kind: 'circle', cx: 620, cy: 765, r: 34, colorNum: 8 },
-    // Presents under tree
-    { kind: 'rect', x: 145, y: 940, w: 165, h: 145, rx: 12, colorNum: 4 },
-    { kind: 'rect', x: 212, y: 940, w: 32, h: 145, colorNum: 5 },
-    { kind: 'rect', x: 590, y: 950, w: 165, h: 135, rx: 12, colorNum: 3 },
-    { kind: 'rect', x: 656, y: 950, w: 32, h: 135, colorNum: 8 },
-  ],
-};
-
-// ─── 7. Golden Pumpkin Autumn Porch (2000s Fall) ──────────────────────────────
-const SPEC_AUTUMN_PUMPKINS: VectorCbnSpec = {
-  width: 900,
-  height: 1200,
-  backgroundColorNum: 1,
-  palette: [
-    { num: 1, hex: '#384664', name: 'Crisp October Dusk' },
-    { num: 2, hex: '#DF732B', name: 'Pumpkin Spice' },
-    { num: 3, hex: '#C25124', name: 'Burnt Sienna' },
-    { num: 4, hex: '#EEB248', name: 'Golden Gourd' },
-    { num: 5, hex: '#5D703A', name: 'Sage Stem' },
-    { num: 6, hex: '#8F603B', name: 'Porch Plank' },
-    { num: 7, hex: '#B93E38', name: 'Maple Leaf Red' },
-    { num: 8, hex: '#F5E7CE', name: 'Harvest Moon' },
-  ],
-  shapes: [
-    // Porch floor & steps
-    { kind: 'rect', x: 0, y: 780, w: 900, h: 160, colorNum: 6 },
-    { kind: 'rect', x: 0, y: 940, w: 900, h: 130, colorNum: 3 },
-    { kind: 'rect', x: 0, y: 1070, w: 900, h: 130, colorNum: 6 },
-    // Harvest moon
-    { kind: 'circle', cx: 700, cy: 195, r: 92, colorNum: 8 },
-    // Back Tall Gourd
-    { kind: 'ellipse', cx: 610, cy: 615, rx: 145, ry: 170, colorNum: 4 },
-    { kind: 'ellipse', cx: 610, cy: 615, rx: 75, ry: 168, colorNum: 2 },
-    { kind: 'path', d: 'M 592 455 Q 605 395 645 385 L 660 415 Q 635 425 630 455 Z', colorNum: 5 },
-    // Center Big Pumpkin (ribbed into 3 tappable panels!)
-    { kind: 'ellipse', cx: 380, cy: 695, rx: 195, ry: 155, colorNum: 3 },
-    { kind: 'ellipse', cx: 380, cy: 695, rx: 128, ry: 154, colorNum: 2 },
-    { kind: 'ellipse', cx: 380, cy: 695, rx: 58, ry: 152, colorNum: 4 },
-    { kind: 'path', d: 'M 362 550 Q 370 485 405 468 L 425 495 Q 402 512 400 550 Z', colorNum: 5 },
-    // Small Front Pumpkin
-    { kind: 'ellipse', cx: 650, cy: 830, rx: 115, ry: 92, colorNum: 2 },
-    { kind: 'ellipse', cx: 650, cy: 830, rx: 50, ry: 90, colorNum: 4 },
-    { kind: 'rect', x: 636, y: 715, w: 28, h: 32, rx: 6, colorNum: 5 },
-    // Cozy Lantern on left
-    { kind: 'rect', x: 100, y: 540, w: 120, h: 190, rx: 14, colorNum: 5 },
-    { kind: 'rect', x: 122, y: 575, w: 76, h: 120, rx: 8, colorNum: 8 },
-    { kind: 'polygon', points: [[88, 542], [160, 470], [232, 542]], colorNum: 3 },
-    // Scattered Maple Leaves
-    { kind: 'circle', cx: 190, cy: 995, r: 34, colorNum: 7 },
-    { kind: 'circle', cx: 440, cy: 1005, r: 36, colorNum: 4 },
-    { kind: 'circle', cx: 745, cy: 995, r: 34, colorNum: 7 },
-  ],
-};
-
-// ─── 8. Spooky Moonlit Jack-o'-Lanterns (2000s Halloween) ─────────────────────
-const SPEC_HALLOWEEN_JACKS: VectorCbnSpec = {
-  width: 900,
-  height: 1200,
-  backgroundColorNum: 1,
-  palette: [
-    { num: 1, hex: '#281F44', name: 'Twilight Plum Sky' },
-    { num: 2, hex: '#F3C85A', name: 'Full Harvest Moon' },
-    { num: 3, hex: '#E46E25', name: 'Carved Pumpkin' },
-    { num: 4, hex: '#FFF099', name: 'Candlelight Glow' },
-    { num: 5, hex: '#4F356E', name: 'Witch Hat Violet' },
-    { num: 6, hex: '#34493C', name: 'Midnight Moss' },
-    { num: 7, hex: '#242028', name: 'Silhouetted Bats' },
-    { num: 8, hex: '#8865A8', name: 'Buckle Lavender' },
-  ],
-  shapes: [
-    // Rolling hills
-    { kind: 'path', d: 'M 0 820 Q 450 755 900 820 L 900 1200 L 0 1200 Z', colorNum: 6 },
-    // Huge Full Moon
-    { kind: 'circle', cx: 450, cy: 360, r: 215, colorNum: 2 },
-    // Flying bats across moon
-    { kind: 'path', d: 'M 330 280 Q 360 250 390 275 Q 420 250 450 280 Q 415 292 390 286 Q 365 292 330 280 Z', colorNum: 7 },
-    { kind: 'path', d: 'M 510 340 Q 535 315 560 335 Q 585 315 610 340 Q 580 350 560 345 Q 540 350 510 340 Z', colorNum: 7 },
-    // Hero Center Jack-o'-Lantern
-    { kind: 'ellipse', cx: 450, cy: 790, rx: 210, ry: 165, colorNum: 3 },
-    // Glowing eyes, nose & grin
-    { kind: 'polygon', points: [[345, 755], [395, 710], [415, 765]], colorNum: 4 },
-    { kind: 'polygon', points: [[555, 755], [505, 710], [485, 765]], colorNum: 4 },
-    { kind: 'polygon', points: [[450, 775], [426, 810], [474, 810]], colorNum: 4 },
-    { kind: 'path', d: 'M 340 835 Q 450 915 560 835 Q 520 875 450 875 Q 380 875 340 835 Z', colorNum: 4 },
-    // Witch Hat perched on the Jack-o'-Lantern!
-    { kind: 'ellipse', cx: 450, cy: 645, rx: 195, ry: 34, colorNum: 5 },
-    { kind: 'polygon', points: [[340, 642], [455, 435], [555, 642]], colorNum: 5 },
-    { kind: 'rect', x: 368, y: 598, w: 164, h: 32, rx: 8, colorNum: 8 },
-    // Side mini pumpkin
-    { kind: 'ellipse', cx: 185, cy: 905, rx: 108, ry: 85, colorNum: 3 },
-    { kind: 'polygon', points: [[140, 895], [168, 868], [180, 902]], colorNum: 4 },
-    { kind: 'polygon', points: [[230, 895], [202, 868], [190, 902]], colorNum: 4 },
-    // Candy bucket on right
-    { kind: 'path', d: 'M 640 835 L 790 835 L 770 985 L 660 985 Z', colorNum: 5 },
-    { kind: 'rect', x: 630, y: 815, w: 170, h: 32, rx: 14, colorNum: 8 },
-  ],
-};
-
-// ─── 9. Festive Holly Wreath & Jingle Bells ───────────────────────────────────
-const SPEC_HOLLY_WREATH: VectorCbnSpec = {
-  width: 900,
-  height: 1200,
-  backgroundColorNum: 1,
-  palette: [
-    { num: 1, hex: '#F3ECE2', name: 'Warm Cream Door' },
-    { num: 2, hex: '#235941', name: 'Evergreen Pine' },
-    { num: 3, hex: '#467D5D', name: 'Holly Leaf' },
-    { num: 4, hex: '#B93446', name: 'Velvet Ribbon Red' },
-    { num: 5, hex: '#E4B143', name: 'Brass Jingle Bells' },
-    { num: 6, hex: '#886142', name: 'Door Panel Trim' },
-    { num: 7, hex: '#F6E5B9', name: 'Bell Highlight' },
-  ],
-  shapes: [
-    // Wood door panel inset
-    { kind: 'rect', x: 75, y: 75, w: 750, h: 1050, rx: 18, colorNum: 6 },
-    { kind: 'rect', x: 115, y: 115, w: 670, h: 970, rx: 12, colorNum: 1 },
-    // Outer wreath ring
-    { kind: 'circle', cx: 450, cy: 520, r: 285, colorNum: 2 },
-    { kind: 'circle', cx: 450, cy: 520, r: 210, colorNum: 3 },
-    { kind: 'circle', cx: 450, cy: 520, r: 145, colorNum: 1 },
-    // Decorative berry clusters around wreath
-    { kind: 'circle', cx: 230, cy: 400, r: 24, colorNum: 4 },
-    { kind: 'circle', cx: 205, cy: 560, r: 24, colorNum: 4 },
-    { kind: 'circle', cx: 295, cy: 710, r: 24, colorNum: 4 },
-    { kind: 'circle', cx: 670, cy: 400, r: 24, colorNum: 4 },
-    { kind: 'circle', cx: 695, cy: 560, r: 24, colorNum: 4 },
-    { kind: 'circle', cx: 605, cy: 710, r: 24, colorNum: 4 },
-    // Twin brass bells hanging inside center
-    { kind: 'path', d: 'M 370 505 Q 370 435 415 435 Q 460 435 460 505 L 478 565 L 352 565 Z', colorNum: 5 },
-    { kind: 'circle', cx: 415, cy: 580, r: 18, colorNum: 7 },
-    { kind: 'path', d: 'M 445 520 Q 445 450 490 450 Q 535 450 535 520 L 553 580 L 427 580 Z', colorNum: 5 },
-    { kind: 'circle', cx: 490, cy: 595, r: 18, colorNum: 7 },
-    // Big velvet bow at bottom/top of wreath
-    { kind: 'path', d: 'M 410 765 L 330 980 L 405 945 L 445 815 Z', colorNum: 4 },
-    { kind: 'path', d: 'M 490 765 L 570 980 L 495 945 L 455 815 Z', colorNum: 4 },
-    { kind: 'path', d: 'M 435 760 C 315 670 250 755 290 820 C 325 875 415 805 435 785 Z', colorNum: 4 },
-    { kind: 'path', d: 'M 465 760 C 585 670 650 755 610 820 C 575 875 485 805 465 785 Z', colorNum: 4 },
-    { kind: 'circle', cx: 450, cy: 775, r: 40, colorNum: 4 },
-  ],
-};
-
-// ─── 10. Cinnamon Roll & Peppermint Cocoa (Holiday Baking) ────────────────────
-const SPEC_BAKING_FLATLAY: VectorCbnSpec = {
-  width: 900,
-  height: 1200,
-  backgroundColorNum: 1,
-  palette: [
-    { num: 1, hex: '#F3EAE0', name: 'Linen Tablecloth' },
-    { num: 2, hex: '#C98A53', name: 'Baked Brioche' },
-    { num: 3, hex: '#945229', name: 'Cinnamon Swirl' },
-    { num: 4, hex: '#FAF6F0', name: 'Vanilla Glaze' },
-    { num: 5, hex: '#BD384A', name: 'Cranberry Ceramic' },
-    { num: 6, hex: '#5D3724', name: 'Hot Chocolate' },
-    { num: 7, hex: '#2B684B', name: 'Holly Garnish' },
-    { num: 8, hex: '#E6AE46', name: 'Gold Rim & Spoon' },
-  ],
-  shapes: [
-    // Plate under Cinnamon Roll
-    { kind: 'circle', cx: 450, cy: 420, r: 295, colorNum: 8 },
-    { kind: 'circle', cx: 450, cy: 420, r: 255, colorNum: 4 },
-    // Cinnamon Roll outer ring + inner spiral rings
-    { kind: 'circle', cx: 450, cy: 420, r: 190, colorNum: 2 },
-    { kind: 'circle', cx: 450, cy: 420, r: 138, colorNum: 3 },
-    { kind: 'circle', cx: 450, cy: 420, r: 92, colorNum: 2 },
-    { kind: 'circle', cx: 450, cy: 420, r: 46, colorNum: 3 },
-    // Drizzled vanilla icing blobs
-    { kind: 'path', d: 'M 335 300 Q 450 250 565 315 Q 520 355 450 335 Q 375 355 335 300 Z', colorNum: 4 },
-    { kind: 'path', d: 'M 340 505 Q 450 555 560 500 Q 525 465 450 480 Q 375 465 340 505 Z', colorNum: 4 },
-    // Overhead Cocoa Mug below plate
-    { kind: 'rect', x: 520, y: 845, w: 120, h: 52, rx: 24, colorNum: 5 },
-    { kind: 'circle', cx: 365, cy: 870, r: 185, colorNum: 5 },
-    { kind: 'circle', cx: 365, cy: 870, r: 152, colorNum: 6 },
-    // Marshmallows in mug
-    { kind: 'rect', x: 280, y: 800, w: 56, h: 52, rx: 14, colorNum: 4 },
-    { kind: 'rect', x: 368, y: 785, w: 56, h: 52, rx: 14, colorNum: 4 },
-    { kind: 'rect', x: 330, y: 875, w: 56, h: 52, rx: 14, colorNum: 4 },
-    // Gingerbread star cookie & holly on right
-    { kind: 'polygon', points: [[720, 740], [744, 800], [808, 800], [756, 838], [776, 900], [720, 862], [664, 900], [684, 838], [632, 800], [696, 800]], colorNum: 2 },
-    { kind: 'circle', cx: 700, cy: 1015, r: 42, colorNum: 7 },
-    { kind: 'circle', cx: 765, cy: 1030, r: 22, colorNum: 5 },
-  ],
-};
-
-// ─── 11. Northern Lights Cozy Cabin ───────────────────────────────────────────
-const SPEC_AURORA_CABIN: VectorCbnSpec = {
-  width: 900,
-  height: 1200,
-  backgroundColorNum: 1,
-  palette: [
-    { num: 1, hex: '#1C2C4A', name: 'Arctic Night Sky' },
-    { num: 2, hex: '#54D6A8', name: 'Aurora Mint Ribbon' },
-    { num: 3, hex: '#7F78D2', name: 'Aurora Violet' },
-    { num: 4, hex: '#F3F7FB', name: 'Fresh Snowdrift' },
-    { num: 5, hex: '#7A4D32', name: 'Log Cabin Timber' },
-    { num: 6, hex: '#F5C453', name: 'Warm Cabin Glow' },
-    { num: 7, hex: '#245242', name: 'Spruce Forest' },
-    { num: 8, hex: '#B93E4A', name: 'Cabin Door Red' },
-  ],
-  shapes: [
-    // Aurora ribbons across sky
-    { kind: 'path', d: 'M 0 185 Q 240 95 470 200 Q 690 295 900 165 L 900 285 Q 690 410 470 315 Q 240 215 0 300 Z', colorNum: 2 },
-    { kind: 'path', d: 'M 0 305 Q 240 215 470 320 Q 690 415 900 285 L 900 375 Q 690 500 470 405 Q 240 305 0 390 Z', colorNum: 3 },
-    // Snowy mountains behind cabin
-    { kind: 'polygon', points: [[0, 740], [220, 440], [450, 740]], colorNum: 4 },
-    { kind: 'polygon', points: [[340, 740], [640, 410], [900, 740]], colorNum: 4 },
-    // Snow ground
-    { kind: 'path', d: 'M 0 790 Q 450 735 900 790 L 900 1200 L 0 1200 Z', colorNum: 4 },
-    // Pines
-    { kind: 'polygon', points: [[120, 565], [40, 795], [200, 795]], colorNum: 7 },
-    { kind: 'polygon', points: [[785, 545], [700, 795], [870, 795]], colorNum: 7 },
-    // Cabin Chimney & Smoke
-    { kind: 'rect', x: 560, y: 550, w: 68, h: 140, rx: 8, colorNum: 5 },
-    // Log Cabin walls & snow roof
-    { kind: 'rect', x: 250, y: 715, w: 400, h: 250, rx: 10, colorNum: 5 },
-    { kind: 'polygon', points: [[205, 725], [450, 520], [695, 725]], colorNum: 4 },
-    // Door & glowing windows
-    { kind: 'rect', x: 405, y: 815, w: 90, h: 150, rx: 10, colorNum: 8 },
-    { kind: 'rect', x: 290, y: 790, w: 82, h: 82, rx: 10, colorNum: 6 },
-    { kind: 'rect', x: 528, y: 790, w: 82, h: 82, rx: 10, colorNum: 6 },
-    // Snowy path
-    { kind: 'path', d: 'M 405 965 Q 375 1085 335 1200 L 565 1200 Q 525 1085 495 965 Z', colorNum: 3 },
-  ],
-};
-
-// ─── 12. Poinsettia & Candle Centerpiece ─────────────────────────────────────
-const SPEC_POINSETTIA_CANDLES: VectorCbnSpec = {
-  width: 900,
-  height: 1200,
-  backgroundColorNum: 1,
-  palette: [
-    { num: 1, hex: '#F3ECE2', name: 'Linen Backdrop' },
-    { num: 2, hex: '#BA2E42', name: 'Poinsettia Crimson' },
-    { num: 3, hex: '#DF586A', name: 'Inner Petal Rose' },
-    { num: 4, hex: '#245840', name: 'Evergreen Leaf' },
-    { num: 5, hex: '#E6AE3C', name: 'Brass & Flame Gold' },
-    { num: 6, hex: '#FAF5EC', name: 'Beeswax Taper' },
-    { num: 7, hex: '#7A5438', name: 'Walnut Table' },
-  ],
-  shapes: [
-    // Walnut table
-    { kind: 'rect', x: 0, y: 885, w: 900, h: 315, colorNum: 7 },
-    // Back Evergreen leaves
-    { kind: 'ellipse', cx: 235, cy: 700, rx: 145, ry: 68, colorNum: 4 },
-    { kind: 'ellipse', cx: 665, cy: 700, rx: 145, ry: 68, colorNum: 4 },
-    { kind: 'ellipse', cx: 450, cy: 845, rx: 175, ry: 72, colorNum: 4 },
-    // Left, Center, Right Beeswax Candles + Brass Holders
-    { kind: 'rect', x: 245, y: 310, w: 68, h: 330, rx: 14, colorNum: 6 },
-    { kind: 'path', d: 'M 279 205 Q 312 255 279 298 Q 246 255 279 205 Z', colorNum: 5 },
-    { kind: 'rect', x: 416, y: 195, w: 68, h: 420, rx: 14, colorNum: 6 },
-    { kind: 'path', d: 'M 450 95 Q 484 145 450 185 Q 416 145 450 95 Z', colorNum: 5 },
-    { kind: 'rect', x: 587, y: 310, w: 68, h: 330, rx: 14, colorNum: 6 },
-    { kind: 'path', d: 'M 621 205 Q 654 255 621 298 Q 588 255 621 205 Z', colorNum: 5 },
-    // Brass bowl base
-    { kind: 'path', d: 'M 210 835 L 690 835 L 645 945 Q 450 985 255 945 Z', colorNum: 5 },
-    // Big Poinsettia outer petals
-    { kind: 'ellipse', cx: 310, cy: 645, rx: 120, ry: 62, colorNum: 2 },
-    { kind: 'ellipse', cx: 590, cy: 645, rx: 120, ry: 62, colorNum: 2 },
-    { kind: 'ellipse', cx: 340, cy: 790, rx: 125, ry: 62, colorNum: 2 },
-    { kind: 'ellipse', cx: 560, cy: 790, rx: 125, ry: 62, colorNum: 2 },
-    // Inner rosette petals
-    { kind: 'ellipse', cx: 450, cy: 605, rx: 64, ry: 108, colorNum: 3 },
-    { kind: 'ellipse', cx: 365, cy: 715, rx: 98, ry: 56, colorNum: 3 },
-    { kind: 'ellipse', cx: 535, cy: 715, rx: 98, ry: 56, colorNum: 3 },
-    // Golden poinsettia center cluster
-    { kind: 'circle', cx: 450, cy: 715, r: 44, colorNum: 5 },
-  ],
-};
-
-// Shared cozy palettes for Tap-to-Color Optimized Stock Editions
-const PALETTE_CHRISTMAS_COZY: CbnPaletteEntry[] = [
-  { num: 1, hex: '#EFE8DB', name: 'Soft Paper Cream' },
-  { num: 2, hex: '#B5384B', name: 'Cranberry Red' },
-  { num: 3, hex: '#245841', name: 'Evergreen Pine' },
-  { num: 4, hex: '#E3A740', name: 'Candlelight Gold' },
-  { num: 5, hex: '#885639', name: 'Warm Cedar' },
-  { num: 6, hex: '#6389A3', name: 'Frost Blue' },
-  { num: 7, hex: '#E0828D', name: 'Holly Berry Pink' },
-  { num: 8, hex: '#587F67', name: 'Mistletoe Sage' },
-  { num: 9, hex: '#C67D4B', name: 'Gingerbread Tan' },
-  { num: 10, hex: '#38465D', name: 'Winter Midnight' },
-];
-
-const PALETTE_BAKING_SWEET: CbnPaletteEntry[] = [
-  { num: 1, hex: '#F3ECE2', name: 'Flour Cream' },
-  { num: 2, hex: '#C6824B', name: 'Golden Crust' },
-  { num: 3, hex: '#C23D4E', name: 'Berry Jam' },
-  { num: 4, hex: '#4C7A62', name: 'Mint Icing' },
-  { num: 5, hex: '#ECAEC0', name: 'Sugarplum Frosting' },
-  { num: 6, hex: '#7A4C32', name: 'Cocoa Chocolate' },
-  { num: 7, hex: '#EAB64D', name: 'Honey Butter' },
-  { num: 8, hex: '#72A6BE', name: 'Retro Ceramic Blue' },
-];
-
-const PALETTE_FALL_COZY: CbnPaletteEntry[] = [
-  { num: 1, hex: '#EFE4D2', name: 'Warm Cream' },
-  { num: 2, hex: '#DF732B', name: 'Pumpkin Spice' },
-  { num: 3, hex: '#9A3832', name: 'Cider Berry' },
-  { num: 4, hex: '#E6AE46', name: 'Harvest Gold' },
-  { num: 5, hex: '#587042', name: 'Olive Sage' },
-  { num: 6, hex: '#7A4C32', name: 'Espresso Brown' },
-  { num: 7, hex: '#506B82', name: 'Denim Blue' },
-  { num: 8, hex: '#D49A7A', name: 'Soft Peach' },
-];
 
 export const COLOR_BY_NUMBER_PAGES: ColorByNumberPageDef[] = [
-  // ─── Detailed Storybook Color-by-Number Scenes ──────────────────────────────
   {
-    id: 'cbn-cozy-fireplace-scene',
-    title: 'Cozy Christmas Fireplace & Tree',
-    category: 'Christmas',
-    difficulty: 'Detailed',
-    kind: 'raster-optimized',
-    stockImageUrl: '/src/assets/cbn/cbn_cozy_fireplace.jpg',
-    referenceColorUrl: '/src/assets/cbn/cbn_cozy_fireplace.jpg',
-    palette: PALETTE_CHRISTMAS_COZY,
+    "id": "cbn-cozy-fireplace-scene",
+    "title": "Cozy Fireplace & Cat",
+    "category": "Cozy Winter",
+    "difficulty": "Detailed",
+    "description": "Warm stone hearth, Christmas tree, and a sleeping ginger tabby.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-cozy-fireplace-scene/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-cozy-fireplace-scene/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-cozy-fireplace-scene/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-cozy-fireplace-scene/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-cozy-fireplace-scene/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-cozy-fireplace-scene/meta.json",
+    "regionCount": 385,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#772B29",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 2,
+        "hex": "#B94032",
+        "name": "Holly Crimson"
+      },
+      {
+        "num": 3,
+        "hex": "#523525",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 4,
+        "hex": "#784B32",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 5,
+        "hex": "#A85D2F",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 6,
+        "hex": "#615145",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 7,
+        "hex": "#8C6E58",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 8,
+        "hex": "#A96F3D",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 9,
+        "hex": "#C67D3A",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 10,
+        "hex": "#E4C7A4",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 11,
+        "hex": "#A78A68",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 12,
+        "hex": "#271E12",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 13,
+        "hex": "#EB911F",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 14,
+        "hex": "#EAB35F",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 15,
+        "hex": "#F6D349",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 16,
+        "hex": "#909339",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 17,
+        "hex": "#373C25",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 18,
+        "hex": "#607935",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 19,
+        "hex": "#385429",
+        "name": "Evergreen Pine"
+      },
+      {
+        "num": 20,
+        "hex": "#506F7B",
+        "name": "Mistletoe Sage"
+      },
+      {
+        "num": 21,
+        "hex": "#5D91C0",
+        "name": "Frost Sky"
+      },
+      {
+        "num": 22,
+        "hex": "#A5C1DE",
+        "name": "Ice Mint"
+      },
+      {
+        "num": 23,
+        "hex": "#44679C",
+        "name": "Twilight Navy"
+      },
+      {
+        "num": 24,
+        "hex": "#9A2E31",
+        "name": "Holly Crimson"
+      }
+    ]
   },
   {
-    id: 'cbn-gingerbread-bakery-scene',
-    title: 'Gingerbread Bakery Counter',
-    category: 'Holiday Baking',
-    difficulty: 'Detailed',
-    kind: 'raster-optimized',
-    stockImageUrl: '/src/assets/cbn/cbn_gingerbread_bakery.jpg',
-    referenceColorUrl: '/src/assets/cbn/cbn_gingerbread_bakery.jpg',
-    palette: PALETTE_BAKING_SWEET,
+    "id": "cbn-gingerbread-bakery-scene",
+    "title": "Gingerbread Bakery",
+    "category": "Holiday Baking",
+    "difficulty": "Masterpiece",
+    "description": "Festive pastry shop glowing with frosted gingerbread houses and treats.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-gingerbread-bakery-scene/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-gingerbread-bakery-scene/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-gingerbread-bakery-scene/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-gingerbread-bakery-scene/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-gingerbread-bakery-scene/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-gingerbread-bakery-scene/meta.json",
+    "regionCount": 386,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#B55F5B",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 2,
+        "hex": "#9C6F62",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 3,
+        "hex": "#854E37",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 4,
+        "hex": "#46362E",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 5,
+        "hex": "#775444",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 6,
+        "hex": "#623B27",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 7,
+        "hex": "#9A6742",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 8,
+        "hex": "#CEB19B",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 9,
+        "hex": "#A38163",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 10,
+        "hex": "#C1986B",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 11,
+        "hex": "#D9AF61",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 12,
+        "hex": "#8E9F77",
+        "name": "Mistletoe Sage"
+      },
+      {
+        "num": 13,
+        "hex": "#6D9D5C",
+        "name": "Mistletoe Sage"
+      },
+      {
+        "num": 14,
+        "hex": "#395D55",
+        "name": "Evergreen Pine"
+      },
+      {
+        "num": 15,
+        "hex": "#4C6C6E",
+        "name": "Twilight Navy"
+      },
+      {
+        "num": 16,
+        "hex": "#222E32",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 17,
+        "hex": "#517384",
+        "name": "Mistletoe Sage"
+      },
+      {
+        "num": 18,
+        "hex": "#D1E0E9",
+        "name": "Snowflake White"
+      },
+      {
+        "num": 19,
+        "hex": "#689CBF",
+        "name": "Frost Sky"
+      },
+      {
+        "num": 20,
+        "hex": "#8196A5",
+        "name": "Frost Sky"
+      },
+      {
+        "num": 21,
+        "hex": "#B0C8D9",
+        "name": "Ice Mint"
+      },
+      {
+        "num": 22,
+        "hex": "#4674A1",
+        "name": "Twilight Navy"
+      },
+      {
+        "num": 23,
+        "hex": "#A85B74",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 24,
+        "hex": "#7F535B",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 25,
+        "hex": "#6F3437",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 26,
+        "hex": "#B98486",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 27,
+        "hex": "#9B8A7C",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 28,
+        "hex": "#516C56",
+        "name": "Evergreen Pine"
+      }
+    ]
   },
   {
-    id: 'cbn-dachshund-sled-scene',
-    title: 'Dachshund Sled & Snowman',
-    category: 'Cute Pets',
-    difficulty: 'Cozy',
-    kind: 'raster-optimized',
-    stockImageUrl: '/src/assets/cbn/cbn_dachshund_sled.jpg',
-    referenceColorUrl: '/src/assets/cbn/cbn_dachshund_sled.jpg',
-    palette: PALETTE_CHRISTMAS_COZY,
+    "id": "cbn-dachshund-sled-scene",
+    "title": "Dachshund Winter Sled",
+    "category": "Weenie Dogs",
+    "difficulty": "Cozy",
+    "description": "Bundle-up dachshunds gliding across a snowy pine-tree lane.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-dachshund-sled-scene/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-dachshund-sled-scene/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-dachshund-sled-scene/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-dachshund-sled-scene/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-dachshund-sled-scene/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-dachshund-sled-scene/meta.json",
+    "regionCount": 233,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#CA5151",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 2,
+        "hex": "#8A432E",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 3,
+        "hex": "#1D1814",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 4,
+        "hex": "#4A3729",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 5,
+        "hex": "#C87F40",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 6,
+        "hex": "#896749",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 7,
+        "hex": "#675849",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 8,
+        "hex": "#CDAE7C",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 9,
+        "hex": "#F1CD69",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 10,
+        "hex": "#FCF2C7",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 11,
+        "hex": "#8F865A",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 12,
+        "hex": "#3A624D",
+        "name": "Evergreen Pine"
+      },
+      {
+        "num": 13,
+        "hex": "#53736C",
+        "name": "Mistletoe Sage"
+      },
+      {
+        "num": 14,
+        "hex": "#DDEAF5",
+        "name": "Snowflake White"
+      },
+      {
+        "num": 15,
+        "hex": "#B4CADF",
+        "name": "Ice Mint"
+      },
+      {
+        "num": 16,
+        "hex": "#A0ABC7",
+        "name": "Frost Sky"
+      },
+      {
+        "num": 17,
+        "hex": "#465893",
+        "name": "Twilight Navy"
+      },
+      {
+        "num": 18,
+        "hex": "#8C2335",
+        "name": "Holly Crimson"
+      },
+      {
+        "num": 19,
+        "hex": "#591520",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 20,
+        "hex": "#969089",
+        "name": "Hearth Stone"
+      }
+    ]
   },
   {
-    id: 'cbn-snowglobe-express-scene',
-    title: 'Snowglobe Winter Express',
-    category: 'Cozy Winter',
-    difficulty: 'Detailed',
-    kind: 'raster-optimized',
-    stockImageUrl: '/src/assets/cbn/cbn_snowglobe_express.jpg',
-    referenceColorUrl: '/src/assets/cbn/cbn_snowglobe_express.jpg',
-    palette: PALETTE_CHRISTMAS_COZY,
+    "id": "cbn-snowglobe-express-scene",
+    "title": "Snowglobe Winter Express",
+    "category": "Christmas",
+    "difficulty": "Detailed",
+    "description": "Miniature holiday steam train chugging inside a carved brass snowglobe.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-snowglobe-express-scene/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-snowglobe-express-scene/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-snowglobe-express-scene/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-snowglobe-express-scene/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-snowglobe-express-scene/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-snowglobe-express-scene/meta.json",
+    "regionCount": 241,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#6A2822",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 2,
+        "hex": "#3F302D",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 3,
+        "hex": "#8E3727",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 4,
+        "hex": "#512C1F",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 5,
+        "hex": "#6D3A24",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 6,
+        "hex": "#864F30",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 7,
+        "hex": "#BC632F",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 8,
+        "hex": "#F76917",
+        "name": "Tangerine Glow"
+      },
+      {
+        "num": 9,
+        "hex": "#B4937B",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 10,
+        "hex": "#B87746",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 11,
+        "hex": "#64492A",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 12,
+        "hex": "#926F3B",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 13,
+        "hex": "#E5A53D",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 14,
+        "hex": "#D3AE5C",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 15,
+        "hex": "#FDD669",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 16,
+        "hex": "#EEE9CD",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 17,
+        "hex": "#4F7254",
+        "name": "Evergreen Pine"
+      },
+      {
+        "num": 18,
+        "hex": "#233A28",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 19,
+        "hex": "#9FDBD3",
+        "name": "Ice Mint"
+      },
+      {
+        "num": 20,
+        "hex": "#C2D4D5",
+        "name": "Ice Mint"
+      },
+      {
+        "num": 21,
+        "hex": "#212E57",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 22,
+        "hex": "#748C79",
+        "name": "Mistletoe Sage"
+      },
+      {
+        "num": 23,
+        "hex": "#6D6058",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 24,
+        "hex": "#1A181A",
+        "name": "Espresso Cocoa"
+      }
+    ]
   },
   {
-    id: 'cbn-hot-cocoa-bar-scene',
-    title: 'Peppermint Hot Cocoa Bar',
-    category: 'Holiday Baking',
-    difficulty: 'Cozy',
-    kind: 'raster-optimized',
-    stockImageUrl: '/src/assets/cbn/cbn_cocoa_bar.jpg',
-    referenceColorUrl: '/src/assets/cbn/cbn_cocoa_bar.jpg',
-    palette: PALETTE_BAKING_SWEET,
+    "id": "cbn-hot-cocoa-bar-scene",
+    "title": "Hot Cocoa & Marshmallows",
+    "category": "Cozy Winter",
+    "difficulty": "Cozy",
+    "description": "Steaming peppermint cocoa bar topped with toasted marshmallows.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-hot-cocoa-bar-scene/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-hot-cocoa-bar-scene/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-hot-cocoa-bar-scene/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-hot-cocoa-bar-scene/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-hot-cocoa-bar-scene/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-hot-cocoa-bar-scene/meta.json",
+    "regionCount": 285,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#6F201F",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 2,
+        "hex": "#D7B8B4",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 3,
+        "hex": "#442A23",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 4,
+        "hex": "#71503D",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 5,
+        "hex": "#865433",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 6,
+        "hex": "#AB6F35",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 7,
+        "hex": "#A58E74",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 8,
+        "hex": "#D49950",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 9,
+        "hex": "#E3D7BC",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 10,
+        "hex": "#F1D17E",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 11,
+        "hex": "#B2B996",
+        "name": "Ice Mint"
+      },
+      {
+        "num": 12,
+        "hex": "#344429",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 13,
+        "hex": "#3D6934",
+        "name": "Evergreen Pine"
+      },
+      {
+        "num": 14,
+        "hex": "#599F56",
+        "name": "Mistletoe Sage"
+      },
+      {
+        "num": 15,
+        "hex": "#C0D3D2",
+        "name": "Ice Mint"
+      },
+      {
+        "num": 16,
+        "hex": "#91222C",
+        "name": "Holly Crimson"
+      },
+      {
+        "num": 17,
+        "hex": "#CB4A54",
+        "name": "Holly Crimson"
+      },
+      {
+        "num": 18,
+        "hex": "#A0A39F",
+        "name": "Frost Sky"
+      },
+      {
+        "num": 19,
+        "hex": "#7B9C7D",
+        "name": "Mistletoe Sage"
+      },
+      {
+        "num": 20,
+        "hex": "#6B7657",
+        "name": "Mistletoe Sage"
+      }
+    ]
   },
-  // ─── Tap-to-Color Optimized Stock Editions (Paired with Color Guides) ───────
   {
-    id: 'cbn-stock-burrito-weenie',
-    title: 'Blanket-Burrito Dachshund (Tap-Optimized)',
-    category: 'Cute Pets',
-    difficulty: 'Detailed',
-    kind: 'raster-optimized',
-    stockImageUrl: '/src/assets/images/weenie_burrito_blanket_cocoa.jpg',
-    referenceColorUrl: '/src/assets/cbn/ref_weenie_burrito.jpg',
-    palette: PALETTE_CHRISTMAS_COZY,
+    "id": "cbn-stock-burrito-weenie",
+    "title": "Burrito Blanket Weenie",
+    "category": "Weenie Dogs",
+    "difficulty": "Masterpiece",
+    "description": "Cozy dachshund tucked into a warm plaid blanket with cocoa.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-stock-burrito-weenie/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-stock-burrito-weenie/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-stock-burrito-weenie/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-stock-burrito-weenie/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-stock-burrito-weenie/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-stock-burrito-weenie/meta.json",
+    "regionCount": 432,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#973736",
+        "name": "Holly Crimson"
+      },
+      {
+        "num": 2,
+        "hex": "#7A3230",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 3,
+        "hex": "#B66946",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 4,
+        "hex": "#5F3A27",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 5,
+        "hex": "#785234",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 6,
+        "hex": "#281F16",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 7,
+        "hex": "#A56F3D",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 8,
+        "hex": "#C78B4E",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 9,
+        "hex": "#846B4B",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 10,
+        "hex": "#B3A084",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 11,
+        "hex": "#C2A06D",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 12,
+        "hex": "#D9C5A7",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 13,
+        "hex": "#EFD1A2",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 14,
+        "hex": "#EADEC5",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 15,
+        "hex": "#585F3A",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 16,
+        "hex": "#6A7A3E",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 17,
+        "hex": "#354730",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 18,
+        "hex": "#85B6D0",
+        "name": "Frost Sky"
+      },
+      {
+        "num": 19,
+        "hex": "#B5C5CF",
+        "name": "Ice Mint"
+      },
+      {
+        "num": 20,
+        "hex": "#CEDFE9",
+        "name": "Snowflake White"
+      },
+      {
+        "num": 21,
+        "hex": "#628EB5",
+        "name": "Frost Sky"
+      },
+      {
+        "num": 22,
+        "hex": "#486F9E",
+        "name": "Twilight Navy"
+      },
+      {
+        "num": 23,
+        "hex": "#8F856D",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 24,
+        "hex": "#6F8379",
+        "name": "Mistletoe Sage"
+      },
+      {
+        "num": 25,
+        "hex": "#435949",
+        "name": "Evergreen Pine"
+      }
+    ]
   },
   {
-    id: 'cbn-stock-teacup-hamster',
-    title: 'Teacup Marshmallow Hamster (Tap-Optimized)',
-    category: 'Cute Pets',
-    difficulty: 'Detailed',
-    kind: 'raster-optimized',
-    stockImageUrl: '/src/assets/images/hamster_teacup_christmas.jpg',
-    referenceColorUrl: '/src/assets/cbn/ref_hamster_teacup.jpg',
-    palette: PALETTE_BAKING_SWEET,
+    "id": "cbn-stock-teacup-hamster",
+    "title": "Teacup Hamster Nap",
+    "category": "Cozy Hamsters",
+    "difficulty": "Masterpiece",
+    "description": "Tiny hamster snoozing inside a floral porcelain teacup.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-stock-teacup-hamster/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-stock-teacup-hamster/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-stock-teacup-hamster/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-stock-teacup-hamster/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-stock-teacup-hamster/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-stock-teacup-hamster/meta.json",
+    "regionCount": 364,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#CB8884",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 2,
+        "hex": "#C99D99",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 3,
+        "hex": "#A8716B",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 4,
+        "hex": "#9B443A",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 5,
+        "hex": "#723D34",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 6,
+        "hex": "#3A1F19",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 7,
+        "hex": "#533525",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 8,
+        "hex": "#C0764C",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 9,
+        "hex": "#785239",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 10,
+        "hex": "#A97C4D",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 11,
+        "hex": "#DCB282",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 12,
+        "hex": "#C29054",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 13,
+        "hex": "#CEB695",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 14,
+        "hex": "#EEDDBC",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 15,
+        "hex": "#D8B46B",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 16,
+        "hex": "#F5EFDD",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 17,
+        "hex": "#AC9862",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 18,
+        "hex": "#464D31",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 19,
+        "hex": "#75895B",
+        "name": "Mistletoe Sage"
+      },
+      {
+        "num": 20,
+        "hex": "#516637",
+        "name": "Evergreen Pine"
+      },
+      {
+        "num": 21,
+        "hex": "#6F292C",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 22,
+        "hex": "#C14848",
+        "name": "Holly Crimson"
+      },
+      {
+        "num": 23,
+        "hex": "#A3A4A2",
+        "name": "Ice Mint"
+      },
+      {
+        "num": 24,
+        "hex": "#9D9880",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 25,
+        "hex": "#877866",
+        "name": "Hearth Stone"
+      }
+    ]
   },
   {
-    id: 'cbn-stock-cookie-table',
-    title: 'Sugar Cookie Decorating (Tap-Optimized)',
-    category: 'Holiday Baking',
-    difficulty: 'Detailed',
-    kind: 'raster-optimized',
-    stockImageUrl: '/src/assets/images/bake_cookie_decorating_table.jpg',
-    referenceColorUrl: '/src/assets/cbn/ref_bake_cookies.jpg',
-    palette: PALETTE_BAKING_SWEET,
+    "id": "cbn-stock-cookie-table",
+    "title": "Holiday Cookie Decorating",
+    "category": "Holiday Baking",
+    "difficulty": "Masterpiece",
+    "description": "Overhead baking table full of iced sugar cookies and sprinkles.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-stock-cookie-table/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-stock-cookie-table/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-stock-cookie-table/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-stock-cookie-table/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-stock-cookie-table/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-stock-cookie-table/meta.json",
+    "regionCount": 481,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#541F1D",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 2,
+        "hex": "#A06662",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 3,
+        "hex": "#7D3732",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 4,
+        "hex": "#AB867D",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 5,
+        "hex": "#805C43",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 6,
+        "hex": "#694E3A",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 7,
+        "hex": "#976332",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 8,
+        "hex": "#CB8F4B",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 9,
+        "hex": "#BD9669",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 10,
+        "hex": "#AC9D86",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 11,
+        "hex": "#D5BF9D",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 12,
+        "hex": "#D0C9B9",
+        "name": "Ice Mint"
+      },
+      {
+        "num": 13,
+        "hex": "#F0E6CF",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 14,
+        "hex": "#5F6345",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 15,
+        "hex": "#60783A",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 16,
+        "hex": "#80965F",
+        "name": "Mistletoe Sage"
+      },
+      {
+        "num": 17,
+        "hex": "#4D7B4C",
+        "name": "Evergreen Pine"
+      },
+      {
+        "num": 18,
+        "hex": "#315631",
+        "name": "Evergreen Pine"
+      },
+      {
+        "num": 19,
+        "hex": "#739F7A",
+        "name": "Mistletoe Sage"
+      },
+      {
+        "num": 20,
+        "hex": "#9FC5AB",
+        "name": "Ice Mint"
+      },
+      {
+        "num": 21,
+        "hex": "#CDE8D8",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 22,
+        "hex": "#A1B7C7",
+        "name": "Ice Mint"
+      },
+      {
+        "num": 23,
+        "hex": "#9D494D",
+        "name": "Holly Crimson"
+      },
+      {
+        "num": 24,
+        "hex": "#E0DFDC",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 25,
+        "hex": "#A3A3A1",
+        "name": "Frost Sky"
+      },
+      {
+        "num": 26,
+        "hex": "#7B7870",
+        "name": "Hearth Stone"
+      }
+    ]
   },
   {
-    id: 'cbn-stock-fall-cafe',
-    title: 'Rainy Autumn Café Booth (Tap-Optimized)',
-    category: '2000s Fall',
-    difficulty: 'Detailed',
-    kind: 'raster-optimized',
-    stockImageUrl: '/src/assets/images/fall2000s_cozy_cafe_booth.jpg',
-    referenceColorUrl: '/src/assets/cbn/ref_fall_cafe.jpg',
-    palette: PALETTE_FALL_COZY,
+    "id": "cbn-stock-fall-cafe",
+    "title": "Autumn Corner Cafe",
+    "category": "2000s Fall",
+    "difficulty": "Detailed",
+    "description": "Warm autumn window booth with spiced lattes and falling leaves.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-stock-fall-cafe/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-stock-fall-cafe/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-stock-fall-cafe/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-stock-fall-cafe/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-stock-fall-cafe/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-stock-fall-cafe/meta.json",
+    "regionCount": 364,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#9B4632",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 2,
+        "hex": "#5A3423",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 3,
+        "hex": "#865533",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 4,
+        "hex": "#A2846E",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 5,
+        "hex": "#A16E44",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 6,
+        "hex": "#C28448",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 7,
+        "hex": "#C19366",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 8,
+        "hex": "#CA7E31",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 9,
+        "hex": "#CBA780",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 10,
+        "hex": "#E1CCAB",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 11,
+        "hex": "#DEC18C",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 12,
+        "hex": "#F8E6AF",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 13,
+        "hex": "#665F35",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 14,
+        "hex": "#92A9B3",
+        "name": "Frost Sky"
+      },
+      {
+        "num": 15,
+        "hex": "#AFA899",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 16,
+        "hex": "#94958F",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 17,
+        "hex": "#7C7B6F",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 18,
+        "hex": "#5A5149",
+        "name": "Charcoal Slate"
+      }
+    ]
   },
   {
-    id: 'cbn-stock-pumpkin-carving',
-    title: 'Pumpkin Carving Night (Tap-Optimized)',
-    category: '2000s Halloween',
-    difficulty: 'Detailed',
-    kind: 'raster-optimized',
-    stockImageUrl: '/src/assets/images/halloween2000s_pumpkin_carving_table.jpg',
-    referenceColorUrl: '/src/assets/cbn/ref_pumpkin_carving.jpg',
-    palette: PALETTE_FALL_COZY,
+    "id": "cbn-stock-pumpkin-carving",
+    "title": "Porch Pumpkin Carving",
+    "category": "2000s Halloween",
+    "difficulty": "Detailed",
+    "description": "Cozy lantern-lit porch with carved jack-o-lanterns and autumn gourds.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-stock-pumpkin-carving/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-stock-pumpkin-carving/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-stock-pumpkin-carving/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-stock-pumpkin-carving/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-stock-pumpkin-carving/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-stock-pumpkin-carving/meta.json",
+    "regionCount": 364,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#B05639",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 2,
+        "hex": "#BE551D",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 3,
+        "hex": "#51321D",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 4,
+        "hex": "#98582B",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 5,
+        "hex": "#635347",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 6,
+        "hex": "#E57620",
+        "name": "Tangerine Glow"
+      },
+      {
+        "num": 7,
+        "hex": "#B66F33",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 8,
+        "hex": "#AF7A49",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 9,
+        "hex": "#D68F3E",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 10,
+        "hex": "#DFD2C1",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 11,
+        "hex": "#E3B574",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 12,
+        "hex": "#EEA336",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 13,
+        "hex": "#CBBFAD",
+        "name": "Ice Mint"
+      },
+      {
+        "num": 14,
+        "hex": "#6D5531",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 15,
+        "hex": "#EDD097",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 16,
+        "hex": "#CFBE97",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 17,
+        "hex": "#EFC357",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 18,
+        "hex": "#98853E",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 19,
+        "hex": "#50346A",
+        "name": "Twilight Navy"
+      },
+      {
+        "num": 20,
+        "hex": "#49343D",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 21,
+        "hex": "#AC9F8E",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 22,
+        "hex": "#8C7E70",
+        "name": "Hearth Stone"
+      }
+    ]
   },
+  {
+    "id": "cbn-flower-peony-bouquet",
+    "title": "Blush Peonies & Eucalyptus Vase",
+    "category": "Flowers",
+    "difficulty": "Detailed",
+    "description": "Flowers Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-flower-peony-bouquet/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-flower-peony-bouquet/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-flower-peony-bouquet/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-flower-peony-bouquet/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-flower-peony-bouquet/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-flower-peony-bouquet/meta.json",
+    "regionCount": 321,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#F3C1BB",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 2,
+        "hex": "#D89991",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 3,
+        "hex": "#D2A59F",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 4,
+        "hex": "#614540",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 5,
+        "hex": "#B8918A",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 6,
+        "hex": "#906C65",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 7,
+        "hex": "#6B4329",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 8,
+        "hex": "#A1693F",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 9,
+        "hex": "#B8926E",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 10,
+        "hex": "#DDA569",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 11,
+        "hex": "#806444",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 12,
+        "hex": "#D6B994",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 13,
+        "hex": "#F5CC8F",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 14,
+        "hex": "#C7BEAD",
+        "name": "Ice Mint"
+      },
+      {
+        "num": 15,
+        "hex": "#ECE4D0",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 16,
+        "hex": "#6E814A",
+        "name": "Mistletoe Sage"
+      },
+      {
+        "num": 17,
+        "hex": "#3F4830",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 18,
+        "hex": "#5B6B41",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 19,
+        "hex": "#96A986",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 20,
+        "hex": "#8F8778",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 21,
+        "hex": "#778369",
+        "name": "Mistletoe Sage"
+      },
+      {
+        "num": 22,
+        "hex": "#626752",
+        "name": "Cinnamon Bark"
+      }
+    ]
+  },
+  {
+    "id": "cbn-spider-mossy-twig",
+    "title": "Regal Jumping Spider on Mossy Twig",
+    "category": "Critters",
+    "difficulty": "Detailed",
+    "description": "Critters Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-spider-mossy-twig/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-spider-mossy-twig/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-spider-mossy-twig/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-spider-mossy-twig/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-spider-mossy-twig/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-spider-mossy-twig/meta.json",
+    "regionCount": 250,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#4A2321",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 2,
+        "hex": "#9E3C31",
+        "name": "Holly Crimson"
+      },
+      {
+        "num": 3,
+        "hex": "#BB4D25",
+        "name": "Holly Crimson"
+      },
+      {
+        "num": 4,
+        "hex": "#E46C40",
+        "name": "Tangerine Glow"
+      },
+      {
+        "num": 5,
+        "hex": "#170E0A",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 6,
+        "hex": "#C89178",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 7,
+        "hex": "#F58232",
+        "name": "Tangerine Glow"
+      },
+      {
+        "num": 8,
+        "hex": "#E08F4B",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 9,
+        "hex": "#BA712A",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 10,
+        "hex": "#F6D2A8",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 11,
+        "hex": "#E3A743",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 12,
+        "hex": "#7F7150",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 13,
+        "hex": "#554B33",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 14,
+        "hex": "#B6AB7F",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 15,
+        "hex": "#232212",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 16,
+        "hex": "#D8D86F",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 17,
+        "hex": "#9B9D5A",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 18,
+        "hex": "#83884F",
+        "name": "Mistletoe Sage"
+      },
+      {
+        "num": 19,
+        "hex": "#AEB55B",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 20,
+        "hex": "#E6ECAE",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 21,
+        "hex": "#879232",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 22,
+        "hex": "#56613C",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 23,
+        "hex": "#D499B8",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 24,
+        "hex": "#7F3F4D",
+        "name": "Cinnamon Bark"
+      }
+    ]
+  },
+  {
+    "id": "cbn-spider-fern-terrarium",
+    "title": "Jumping Spider in Fern Terrarium",
+    "category": "Critters",
+    "difficulty": "Masterpiece",
+    "description": "Critters Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-spider-fern-terrarium/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-spider-fern-terrarium/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-spider-fern-terrarium/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-spider-fern-terrarium/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-spider-fern-terrarium/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-spider-fern-terrarium/meta.json",
+    "regionCount": 136,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#934F30",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 2,
+        "hex": "#C56F3C",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 3,
+        "hex": "#E16C23",
+        "name": "Tangerine Glow"
+      },
+      {
+        "num": 4,
+        "hex": "#997862",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 5,
+        "hex": "#E09853",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 6,
+        "hex": "#BEA37F",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 7,
+        "hex": "#483D2D",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 8,
+        "hex": "#0D0C08",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 9,
+        "hex": "#C4C6A0",
+        "name": "Ice Mint"
+      },
+      {
+        "num": 10,
+        "hex": "#B8C355",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 11,
+        "hex": "#91966A",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 12,
+        "hex": "#89973F",
+        "name": "Mistletoe Sage"
+      },
+      {
+        "num": 13,
+        "hex": "#E6ECD1",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 14,
+        "hex": "#70844C",
+        "name": "Mistletoe Sage"
+      },
+      {
+        "num": 15,
+        "hex": "#45563C",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 16,
+        "hex": "#723053",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 17,
+        "hex": "#BF5F91",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 18,
+        "hex": "#AFC4AF",
+        "name": "Ice Mint"
+      },
+      {
+        "num": 19,
+        "hex": "#75918D",
+        "name": "Mistletoe Sage"
+      },
+      {
+        "num": 20,
+        "hex": "#757759",
+        "name": "Hearth Stone"
+      }
+    ]
+  },
+  {
+    "id": "cbn-spider-dewy-leaf",
+    "title": "Jumping Spider & Morning Dewdrops",
+    "category": "Critters",
+    "difficulty": "Cozy",
+    "description": "Critters Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-spider-dewy-leaf/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-spider-dewy-leaf/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-spider-dewy-leaf/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-spider-dewy-leaf/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-spider-dewy-leaf/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-spider-dewy-leaf/meta.json",
+    "regionCount": 104,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#622B26",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 2,
+        "hex": "#37231E",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 3,
+        "hex": "#AD4B28",
+        "name": "Holly Crimson"
+      },
+      {
+        "num": 4,
+        "hex": "#ED802D",
+        "name": "Tangerine Glow"
+      },
+      {
+        "num": 5,
+        "hex": "#9B6E35",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 6,
+        "hex": "#1D1811",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 7,
+        "hex": "#D1B353",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 8,
+        "hex": "#453F17",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 9,
+        "hex": "#8BD07F",
+        "name": "Mistletoe Sage"
+      },
+      {
+        "num": 10,
+        "hex": "#37AA54",
+        "name": "Mistletoe Sage"
+      },
+      {
+        "num": 11,
+        "hex": "#329E78",
+        "name": "Mistletoe Sage"
+      },
+      {
+        "num": 12,
+        "hex": "#A6E5D4",
+        "name": "Ice Mint"
+      },
+      {
+        "num": 13,
+        "hex": "#095547",
+        "name": "Evergreen Pine"
+      },
+      {
+        "num": 14,
+        "hex": "#50ADCB",
+        "name": "Frost Sky"
+      },
+      {
+        "num": 15,
+        "hex": "#692845",
+        "name": "Charcoal Slate"
+      }
+    ]
+  },
+  {
+    "id": "cbn-flower-sunflowers-bees",
+    "title": "Golden Sunflowers & Honeybees",
+    "category": "Flowers",
+    "difficulty": "Detailed",
+    "description": "Flowers Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-flower-sunflowers-bees/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-flower-sunflowers-bees/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-flower-sunflowers-bees/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-flower-sunflowers-bees/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-flower-sunflowers-bees/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-flower-sunflowers-bees/meta.json",
+    "regionCount": 443,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#884C31",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 2,
+        "hex": "#A76B47",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 3,
+        "hex": "#BD946A",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 4,
+        "hex": "#765129",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 5,
+        "hex": "#F9CE9C",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 6,
+        "hex": "#4E3921",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 7,
+        "hex": "#30261A",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 8,
+        "hex": "#98692A",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 9,
+        "hex": "#8A785E",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 10,
+        "hex": "#C18935",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 11,
+        "hex": "#E6B872",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 12,
+        "hex": "#D89B39",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 13,
+        "hex": "#A9987A",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 14,
+        "hex": "#F0DBB5",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 15,
+        "hex": "#EAAD3B",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 16,
+        "hex": "#D4BB89",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 17,
+        "hex": "#887139",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 18,
+        "hex": "#938B4D",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 19,
+        "hex": "#6B7343",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 20,
+        "hex": "#5C643F",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 21,
+        "hex": "#404931",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 22,
+        "hex": "#2F3827",
+        "name": "Espresso Cocoa"
+      }
+    ]
+  },
+  {
+    "id": "cbn-flower-spring-tulips",
+    "title": "Spring Tulips in Terracotta Pots",
+    "category": "Flowers",
+    "difficulty": "Cozy",
+    "description": "Flowers Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-flower-spring-tulips/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-flower-spring-tulips/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-flower-spring-tulips/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-flower-spring-tulips/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-flower-spring-tulips/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-flower-spring-tulips/meta.json",
+    "regionCount": 159,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#AF6755",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 2,
+        "hex": "#EB8A70",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 3,
+        "hex": "#9E8B76",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 4,
+        "hex": "#C5A378",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 5,
+        "hex": "#DECBA6",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 6,
+        "hex": "#ECD674",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 7,
+        "hex": "#EDEAC4",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 8,
+        "hex": "#BBC091",
+        "name": "Ice Mint"
+      },
+      {
+        "num": 9,
+        "hex": "#9EB372",
+        "name": "Mistletoe Sage"
+      },
+      {
+        "num": 10,
+        "hex": "#61714F",
+        "name": "Mistletoe Sage"
+      },
+      {
+        "num": 11,
+        "hex": "#DBB0D1",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 12,
+        "hex": "#BC96AA",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 13,
+        "hex": "#89949D",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 14,
+        "hex": "#8A9872",
+        "name": "Mistletoe Sage"
+      },
+      {
+        "num": 15,
+        "hex": "#65534D",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 16,
+        "hex": "#2F3025",
+        "name": "Espresso Cocoa"
+      }
+    ]
+  },
+  {
+    "id": "cbn-flower-cherry-blossom-bird",
+    "title": "Cherry Blossom & Songbird",
+    "category": "Flowers",
+    "difficulty": "Masterpiece",
+    "description": "Flowers Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-flower-cherry-blossom-bird/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-flower-cherry-blossom-bird/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-flower-cherry-blossom-bird/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-flower-cherry-blossom-bird/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-flower-cherry-blossom-bird/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-flower-cherry-blossom-bird/meta.json",
+    "regionCount": 214,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#806556",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 2,
+        "hex": "#9B7C6A",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 3,
+        "hex": "#F5BFA0",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 4,
+        "hex": "#B89884",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 5,
+        "hex": "#758556",
+        "name": "Mistletoe Sage"
+      },
+      {
+        "num": 6,
+        "hex": "#A1BC70",
+        "name": "Mistletoe Sage"
+      },
+      {
+        "num": 7,
+        "hex": "#C7F1EB",
+        "name": "Snowflake White"
+      },
+      {
+        "num": 8,
+        "hex": "#A7E1DB",
+        "name": "Ice Mint"
+      },
+      {
+        "num": 9,
+        "hex": "#97BECF",
+        "name": "Ice Mint"
+      },
+      {
+        "num": 10,
+        "hex": "#7093A5",
+        "name": "Frost Sky"
+      },
+      {
+        "num": 11,
+        "hex": "#F8CDD1",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 12,
+        "hex": "#E0B6BA",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 13,
+        "hex": "#BE9EA0",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 14,
+        "hex": "#A78B8B",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 15,
+        "hex": "#8B8483",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 16,
+        "hex": "#918F71",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 17,
+        "hex": "#886E6D",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 18,
+        "hex": "#584A45",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 19,
+        "hex": "#36302A",
+        "name": "Espresso Cocoa"
+      }
+    ]
+  },
+  {
+    "id": "cbn-flower-lavender-basket",
+    "title": "French Lavender Harvest Basket",
+    "category": "Flowers",
+    "difficulty": "Cozy",
+    "description": "Flowers Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-flower-lavender-basket/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-flower-lavender-basket/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-flower-lavender-basket/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-flower-lavender-basket/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-flower-lavender-basket/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-flower-lavender-basket/meta.json",
+    "regionCount": 257,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#382319",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 2,
+        "hex": "#6E513B",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 3,
+        "hex": "#8C6544",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 4,
+        "hex": "#4F3B2A",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 5,
+        "hex": "#A28E7B",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 6,
+        "hex": "#AF855A",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 7,
+        "hex": "#87755F",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 8,
+        "hex": "#DCCBAA",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 9,
+        "hex": "#E6C464",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 10,
+        "hex": "#5A543B",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 11,
+        "hex": "#B6B17D",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 12,
+        "hex": "#967F8A",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 13,
+        "hex": "#78666C",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 14,
+        "hex": "#5D4C60",
+        "name": "Charcoal Slate"
+      }
+    ]
+  },
+  {
+    "id": "cbn-flower-sunset-dahlias",
+    "title": "Sunset Dahlias & Zinnia Blooms",
+    "category": "Flowers",
+    "difficulty": "Masterpiece",
+    "description": "Flowers Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-flower-sunset-dahlias/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-flower-sunset-dahlias/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-flower-sunset-dahlias/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-flower-sunset-dahlias/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-flower-sunset-dahlias/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-flower-sunset-dahlias/meta.json",
+    "regionCount": 506,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#3E1411",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 2,
+        "hex": "#D45E49",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 3,
+        "hex": "#F16A4A",
+        "name": "Tangerine Glow"
+      },
+      {
+        "num": 4,
+        "hex": "#AE472C",
+        "name": "Holly Crimson"
+      },
+      {
+        "num": 5,
+        "hex": "#CA4C29",
+        "name": "Holly Crimson"
+      },
+      {
+        "num": 6,
+        "hex": "#F1835E",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 7,
+        "hex": "#6C4B3D",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 8,
+        "hex": "#8E451F",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 9,
+        "hex": "#B26F47",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 10,
+        "hex": "#E47531",
+        "name": "Tangerine Glow"
+      },
+      {
+        "num": 11,
+        "hex": "#B25E24",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 12,
+        "hex": "#3A2A1E",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 13,
+        "hex": "#8F694F",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 14,
+        "hex": "#CC8F60",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 15,
+        "hex": "#EBB681",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 16,
+        "hex": "#DC8C32",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 17,
+        "hex": "#5E5D43",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 18,
+        "hex": "#3A5B2E",
+        "name": "Evergreen Pine"
+      },
+      {
+        "num": 19,
+        "hex": "#2F4A28",
+        "name": "Evergreen Pine"
+      },
+      {
+        "num": 20,
+        "hex": "#223724",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 21,
+        "hex": "#952853",
+        "name": "Holly Crimson"
+      },
+      {
+        "num": 22,
+        "hex": "#D64973",
+        "name": "Holly Crimson"
+      },
+      {
+        "num": 23,
+        "hex": "#B63458",
+        "name": "Holly Crimson"
+      },
+      {
+        "num": 24,
+        "hex": "#7D2339",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 25,
+        "hex": "#BD4448",
+        "name": "Holly Crimson"
+      },
+      {
+        "num": 26,
+        "hex": "#DE4D50",
+        "name": "Tangerine Glow"
+      }
+    ]
+  },
+  {
+    "id": "cbn-flower-koi-lotus-pond",
+    "title": "Tranquil Koi & Lotus Pond",
+    "category": "Flowers",
+    "difficulty": "Detailed",
+    "description": "Flowers Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-flower-koi-lotus-pond/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-flower-koi-lotus-pond/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-flower-koi-lotus-pond/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-flower-koi-lotus-pond/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-flower-koi-lotus-pond/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-flower-koi-lotus-pond/meta.json",
+    "regionCount": 230,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#CE5629",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 2,
+        "hex": "#D0A18F",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 3,
+        "hex": "#F16932",
+        "name": "Tangerine Glow"
+      },
+      {
+        "num": 4,
+        "hex": "#D66A3C",
+        "name": "Tangerine Glow"
+      },
+      {
+        "num": 5,
+        "hex": "#BB6C46",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 6,
+        "hex": "#A57E65",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 7,
+        "hex": "#D78A56",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 8,
+        "hex": "#CB9874",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 9,
+        "hex": "#553F30",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 10,
+        "hex": "#ECCCAE",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 11,
+        "hex": "#D2B598",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 12,
+        "hex": "#7D7558",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 13,
+        "hex": "#699044",
+        "name": "Mistletoe Sage"
+      },
+      {
+        "num": 14,
+        "hex": "#4E7A41",
+        "name": "Evergreen Pine"
+      },
+      {
+        "num": 15,
+        "hex": "#324A2C",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 16,
+        "hex": "#64ACA0",
+        "name": "Frost Sky"
+      },
+      {
+        "num": 17,
+        "hex": "#113530",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 18,
+        "hex": "#256B63",
+        "name": "Evergreen Pine"
+      },
+      {
+        "num": 19,
+        "hex": "#165152",
+        "name": "Evergreen Pine"
+      },
+      {
+        "num": 20,
+        "hex": "#875D61",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 21,
+        "hex": "#CD8E90",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 22,
+        "hex": "#EBA2A3",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 23,
+        "hex": "#121310",
+        "name": "Espresso Cocoa"
+      }
+    ]
+  },
+  {
+    "id": "cbn-cat-rainy-window",
+    "title": "Tabby Cat at Rainy Window",
+    "category": "Cats",
+    "difficulty": "Cozy",
+    "description": "Cats Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-cat-rainy-window/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-cat-rainy-window/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-cat-rainy-window/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-cat-rainy-window/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-cat-rainy-window/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-cat-rainy-window/meta.json",
+    "regionCount": 190,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#6C5249",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 2,
+        "hex": "#231916",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 3,
+        "hex": "#593628",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 4,
+        "hex": "#8C5635",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 5,
+        "hex": "#886B58",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 6,
+        "hex": "#C88855",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 7,
+        "hex": "#BC9470",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 8,
+        "hex": "#ECBF86",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 9,
+        "hex": "#F3E6B2",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 10,
+        "hex": "#796F46",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 11,
+        "hex": "#343525",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 12,
+        "hex": "#545E41",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 13,
+        "hex": "#34637F",
+        "name": "Twilight Navy"
+      },
+      {
+        "num": 14,
+        "hex": "#4D88B3",
+        "name": "Frost Sky"
+      },
+      {
+        "num": 15,
+        "hex": "#63A8DA",
+        "name": "Frost Sky"
+      },
+      {
+        "num": 16,
+        "hex": "#ACA39D",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 17,
+        "hex": "#787D82",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 18,
+        "hex": "#3D3735",
+        "name": "Charcoal Slate"
+      }
+    ]
+  },
+  {
+    "id": "cbn-cat-book-stack",
+    "title": "Calico Cat Napping on Books",
+    "category": "Cats",
+    "difficulty": "Detailed",
+    "description": "Cats Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-cat-book-stack/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-cat-book-stack/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-cat-book-stack/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-cat-book-stack/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-cat-book-stack/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-cat-book-stack/meta.json",
+    "regionCount": 364,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#74362D",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 2,
+        "hex": "#A95233",
+        "name": "Holly Crimson"
+      },
+      {
+        "num": 3,
+        "hex": "#1A100C",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 4,
+        "hex": "#3D2B1C",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 5,
+        "hex": "#A0693A",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 6,
+        "hex": "#7E5832",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 7,
+        "hex": "#CB8A43",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 8,
+        "hex": "#B39370",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 9,
+        "hex": "#5F472B",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 10,
+        "hex": "#8F7653",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 11,
+        "hex": "#D5AB71",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 12,
+        "hex": "#E9D7B6",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 13,
+        "hex": "#F8CA75",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 14,
+        "hex": "#B3A98F",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 15,
+        "hex": "#8D8B5F",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 16,
+        "hex": "#6C6E30",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 17,
+        "hex": "#414225",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 18,
+        "hex": "#585C30",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 19,
+        "hex": "#D4E1CB",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 20,
+        "hex": "#525E4E",
+        "name": "Charcoal Slate"
+      }
+    ]
+  },
+  {
+    "id": "cbn-cat-yarn-basket",
+    "title": "Playful Kittens in Yarn Basket",
+    "category": "Cats",
+    "difficulty": "Cozy",
+    "description": "Cats Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-cat-yarn-basket/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-cat-yarn-basket/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-cat-yarn-basket/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-cat-yarn-basket/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-cat-yarn-basket/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-cat-yarn-basket/meta.json",
+    "regionCount": 232,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#753030",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 2,
+        "hex": "#8E3C3A",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 3,
+        "hex": "#3F201B",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 4,
+        "hex": "#1D1411",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 5,
+        "hex": "#6F5447",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 6,
+        "hex": "#744A34",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 7,
+        "hex": "#B76C36",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 8,
+        "hex": "#9B6C4A",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 9,
+        "hex": "#B3855E",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 10,
+        "hex": "#D29255",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 11,
+        "hex": "#4F402E",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 12,
+        "hex": "#936733",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 13,
+        "hex": "#E5CAA2",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 14,
+        "hex": "#DEA951",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 15,
+        "hex": "#747552",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 16,
+        "hex": "#9598B9",
+        "name": "Frost Sky"
+      },
+      {
+        "num": 17,
+        "hex": "#A49086",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 18,
+        "hex": "#757694",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 19,
+        "hex": "#5D5F7B",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 20,
+        "hex": "#675B5C",
+        "name": "Cinnamon Bark"
+      }
+    ]
+  },
+  {
+    "id": "cbn-cat-ramen-chef",
+    "title": "Tuxedo Cat Ramen Chef",
+    "category": "Cats",
+    "difficulty": "Masterpiece",
+    "description": "Cats Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-cat-ramen-chef/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-cat-ramen-chef/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-cat-ramen-chef/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-cat-ramen-chef/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-cat-ramen-chef/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-cat-ramen-chef/meta.json",
+    "regionCount": 225,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#EC8986",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 2,
+        "hex": "#C5482A",
+        "name": "Holly Crimson"
+      },
+      {
+        "num": 3,
+        "hex": "#462015",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 4,
+        "hex": "#642E1C",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 5,
+        "hex": "#E96738",
+        "name": "Tangerine Glow"
+      },
+      {
+        "num": 6,
+        "hex": "#85452A",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 7,
+        "hex": "#633F30",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 8,
+        "hex": "#89604F",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 9,
+        "hex": "#A3522A",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 10,
+        "hex": "#CD9E86",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 11,
+        "hex": "#332821",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 12,
+        "hex": "#B67C5A",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 13,
+        "hex": "#C26F3B",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 14,
+        "hex": "#EA8C3F",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 15,
+        "hex": "#CE9461",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 16,
+        "hex": "#E3C4A7",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 17,
+        "hex": "#DFB175",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 18,
+        "hex": "#F7EDD8",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 19,
+        "hex": "#857D44",
+        "name": "Cinnamon Bark"
+      }
+    ]
+  },
+  {
+    "id": "cbn-cat-woven-rug",
+    "title": "Ginger Cat on Woven Rug",
+    "category": "Cats",
+    "difficulty": "Cozy",
+    "description": "Cats Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-cat-woven-rug/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-cat-woven-rug/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-cat-woven-rug/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-cat-woven-rug/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-cat-woven-rug/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-cat-woven-rug/meta.json",
+    "regionCount": 325,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#83452D",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 2,
+        "hex": "#A45930",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 3,
+        "hex": "#CF743C",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 4,
+        "hex": "#62402A",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 5,
+        "hex": "#AF6B36",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 6,
+        "hex": "#926B4A",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 7,
+        "hex": "#3B2919",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 8,
+        "hex": "#B6946F",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 9,
+        "hex": "#B78243",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 10,
+        "hex": "#6B5C4A",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 11,
+        "hex": "#E5A952",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 12,
+        "hex": "#E9CB94",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 13,
+        "hex": "#ECCB62",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 14,
+        "hex": "#4B4922",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 15,
+        "hex": "#888739",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 16,
+        "hex": "#67672C",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 17,
+        "hex": "#9B9D42",
+        "name": "Spiced Ginger"
+      }
+    ]
+  },
+  {
+    "id": "cbn-home-reading-nook",
+    "title": "Sunlit Bay-Window Reading Nook",
+    "category": "Home Layouts",
+    "difficulty": "Detailed",
+    "description": "Home Layouts Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-home-reading-nook/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-home-reading-nook/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-home-reading-nook/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-home-reading-nook/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-home-reading-nook/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-home-reading-nook/meta.json",
+    "regionCount": 359,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#AF693F",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 2,
+        "hex": "#744C30",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 3,
+        "hex": "#8C6543",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 4,
+        "hex": "#BA8D5B",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 5,
+        "hex": "#897258",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 6,
+        "hex": "#A58C6D",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 7,
+        "hex": "#5C4C32",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 8,
+        "hex": "#946C2C",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 9,
+        "hex": "#BB8D40",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 10,
+        "hex": "#C5B08D",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 11,
+        "hex": "#E4B95C",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 12,
+        "hex": "#E6DFB8",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 13,
+        "hex": "#696748",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 14,
+        "hex": "#F9F8DF",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 15,
+        "hex": "#A3A576",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 16,
+        "hex": "#C5C88C",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 17,
+        "hex": "#9DA461",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 18,
+        "hex": "#707B3E",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 19,
+        "hex": "#859744",
+        "name": "Mistletoe Sage"
+      },
+      {
+        "num": 20,
+        "hex": "#8A967F",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 21,
+        "hex": "#677062",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 22,
+        "hex": "#484042",
+        "name": "Charcoal Slate"
+      }
+    ]
+  },
+  {
+    "id": "cbn-home-japandi-kitchen",
+    "title": "Warm Japandi Timber Kitchen",
+    "category": "Home Layouts",
+    "difficulty": "Detailed",
+    "description": "Home Layouts Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-home-japandi-kitchen/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-home-japandi-kitchen/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-home-japandi-kitchen/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-home-japandi-kitchen/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-home-japandi-kitchen/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-home-japandi-kitchen/meta.json",
+    "regionCount": 246,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#432F22",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 2,
+        "hex": "#5A4331",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 3,
+        "hex": "#98724F",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 4,
+        "hex": "#AF9170",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 5,
+        "hex": "#C09A72",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 6,
+        "hex": "#8F7B64",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 7,
+        "hex": "#BCA68B",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 8,
+        "hex": "#E9CCA3",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 9,
+        "hex": "#D7C5AD",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 10,
+        "hex": "#655B49",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 11,
+        "hex": "#EFE8D3",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 12,
+        "hex": "#FDFACE",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 13,
+        "hex": "#B4B494",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 14,
+        "hex": "#A7A391",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 15,
+        "hex": "#969576",
+        "name": "Hearth Stone"
+      }
+    ]
+  },
+  {
+    "id": "cbn-home-aframe-loft",
+    "title": "Cozy A-Frame Timber Loft",
+    "category": "Home Layouts",
+    "difficulty": "Masterpiece",
+    "description": "Home Layouts Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-home-aframe-loft/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-home-aframe-loft/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-home-aframe-loft/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-home-aframe-loft/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-home-aframe-loft/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-home-aframe-loft/meta.json",
+    "regionCount": 323,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#1A0B08",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 2,
+        "hex": "#4B261B",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 3,
+        "hex": "#6C3922",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 4,
+        "hex": "#895D4A",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 5,
+        "hex": "#914F2B",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 6,
+        "hex": "#A85C2E",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 7,
+        "hex": "#C16D34",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 8,
+        "hex": "#AB805D",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 9,
+        "hex": "#F38C36",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 10,
+        "hex": "#9E6B3E",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 11,
+        "hex": "#F0A743",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 12,
+        "hex": "#41391D",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 13,
+        "hex": "#1B1E26",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 14,
+        "hex": "#34384A",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 15,
+        "hex": "#7C7B94",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 16,
+        "hex": "#616383",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 17,
+        "hex": "#7B6768",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 18,
+        "hex": "#655558",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 19,
+        "hex": "#4F5061",
+        "name": "Twilight Navy"
+      }
+    ]
+  },
+  {
+    "id": "cbn-home-greenhouse-studio",
+    "title": "Glass Greenhouse Art Studio",
+    "category": "Home Layouts",
+    "difficulty": "Masterpiece",
+    "description": "Home Layouts Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-home-greenhouse-studio/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-home-greenhouse-studio/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-home-greenhouse-studio/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-home-greenhouse-studio/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-home-greenhouse-studio/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-home-greenhouse-studio/meta.json",
+    "regionCount": 514,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#6E3523",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 2,
+        "hex": "#924D30",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 3,
+        "hex": "#AC6339",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 4,
+        "hex": "#6C462D",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 5,
+        "hex": "#906A4E",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 6,
+        "hex": "#D5A470",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 7,
+        "hex": "#F2D18A",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 8,
+        "hex": "#6C5F40",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 9,
+        "hex": "#99875C",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 10,
+        "hex": "#B3A069",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 11,
+        "hex": "#CFBB7F",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 12,
+        "hex": "#575039",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 13,
+        "hex": "#FBEEB4",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 14,
+        "hex": "#CFC8A4",
+        "name": "Ice Mint"
+      },
+      {
+        "num": 15,
+        "hex": "#F7F2C9",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 16,
+        "hex": "#948D74",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 17,
+        "hex": "#3F3D30",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 18,
+        "hex": "#2C2F26",
+        "name": "Espresso Cocoa"
+      }
+    ]
+  },
+  {
+    "id": "cbn-home-boho-living-room",
+    "title": "Boho Living Room & Macrame",
+    "category": "Home Layouts",
+    "difficulty": "Detailed",
+    "description": "Home Layouts Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-home-boho-living-room/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-home-boho-living-room/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-home-boho-living-room/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-home-boho-living-room/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-home-boho-living-room/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-home-boho-living-room/meta.json",
+    "regionCount": 359,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#9F4526",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 2,
+        "hex": "#833D22",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 3,
+        "hex": "#4F2D1E",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 4,
+        "hex": "#B75A28",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 5,
+        "hex": "#7F4E2F",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 6,
+        "hex": "#9D6E51",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 7,
+        "hex": "#805B44",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 8,
+        "hex": "#B37145",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 9,
+        "hex": "#67442D",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 10,
+        "hex": "#B88D6D",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 11,
+        "hex": "#9D673E",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 12,
+        "hex": "#CB8B56",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 13,
+        "hex": "#C89D6E",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 14,
+        "hex": "#F8C784",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 15,
+        "hex": "#221B0F",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 16,
+        "hex": "#FBDA96",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 17,
+        "hex": "#FAE4B3",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 18,
+        "hex": "#A69537",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 19,
+        "hex": "#65602B",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 20,
+        "hex": "#7D7627",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 21,
+        "hex": "#343215",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 22,
+        "hex": "#44431B",
+        "name": "Espresso Cocoa"
+      }
+    ]
+  },
+  {
+    "id": "cbn-home-isometric-bedroom",
+    "title": "Isometric Dream Loft Bedroom",
+    "category": "Home Layouts",
+    "difficulty": "Masterpiece",
+    "description": "Home Layouts Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-home-isometric-bedroom/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-home-isometric-bedroom/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-home-isometric-bedroom/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-home-isometric-bedroom/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-home-isometric-bedroom/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-home-isometric-bedroom/meta.json",
+    "regionCount": 257,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#32261E",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 2,
+        "hex": "#7E583E",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 3,
+        "hex": "#573E2E",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 4,
+        "hex": "#926642",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 5,
+        "hex": "#AE7D49",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 6,
+        "hex": "#B4A797",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 7,
+        "hex": "#9B7F5A",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 8,
+        "hex": "#B99F7B",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 9,
+        "hex": "#DCC9AE",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 10,
+        "hex": "#DABD8E",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 11,
+        "hex": "#806D4E",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 12,
+        "hex": "#5E5037",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 13,
+        "hex": "#EAD894",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 14,
+        "hex": "#41412A",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 15,
+        "hex": "#2B3547",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 16,
+        "hex": "#FEFFFE",
+        "name": "Snowflake White"
+      },
+      {
+        "num": 17,
+        "hex": "#948577",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 18,
+        "hex": "#60594E",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 19,
+        "hex": "#454646",
+        "name": "Charcoal Slate"
+      }
+    ]
+  },
+  {
+    "id": "cbn-flower-blue-hydrangea-windowbox",
+    "title": "Blue Hydrangea Windowbox",
+    "category": "Flowers",
+    "difficulty": "Detailed",
+    "description": "Flowers Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-flower-blue-hydrangea-windowbox/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-flower-blue-hydrangea-windowbox/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-flower-blue-hydrangea-windowbox/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-flower-blue-hydrangea-windowbox/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-flower-blue-hydrangea-windowbox/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-flower-blue-hydrangea-windowbox/meta.json",
+    "regionCount": 481,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#655543",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 2,
+        "hex": "#9C815F",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 3,
+        "hex": "#CDAE85",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 4,
+        "hex": "#E8E0C6",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 5,
+        "hex": "#D2C993",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 6,
+        "hex": "#6E7854",
+        "name": "Mistletoe Sage"
+      },
+      {
+        "num": 7,
+        "hex": "#9CA682",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 8,
+        "hex": "#88A04E",
+        "name": "Mistletoe Sage"
+      },
+      {
+        "num": 9,
+        "hex": "#45572E",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 10,
+        "hex": "#5C7A38",
+        "name": "Evergreen Pine"
+      },
+      {
+        "num": 11,
+        "hex": "#273A20",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 12,
+        "hex": "#A2C3D3",
+        "name": "Ice Mint"
+      },
+      {
+        "num": 13,
+        "hex": "#86A5C0",
+        "name": "Frost Sky"
+      },
+      {
+        "num": 14,
+        "hex": "#6888A8",
+        "name": "Frost Sky"
+      },
+      {
+        "num": 15,
+        "hex": "#303A54",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 16,
+        "hex": "#5F6E9D",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 17,
+        "hex": "#8C96CB",
+        "name": "Frost Sky"
+      },
+      {
+        "num": 18,
+        "hex": "#6F7AB9",
+        "name": "Frost Sky"
+      },
+      {
+        "num": 19,
+        "hex": "#8E8C84",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 20,
+        "hex": "#5F707F",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 21,
+        "hex": "#3E4F52",
+        "name": "Charcoal Slate"
+      }
+    ]
+  },
+  {
+    "id": "cbn-flower-wildflower-meadow",
+    "title": "Wildflower Meadow & Poppies",
+    "category": "Flowers",
+    "difficulty": "Masterpiece",
+    "description": "Flowers Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-flower-wildflower-meadow/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-flower-wildflower-meadow/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-flower-wildflower-meadow/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-flower-wildflower-meadow/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-flower-wildflower-meadow/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-flower-wildflower-meadow/meta.json",
+    "regionCount": 405,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#3C1613",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 2,
+        "hex": "#AB342A",
+        "name": "Holly Crimson"
+      },
+      {
+        "num": 3,
+        "hex": "#6B2119",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 4,
+        "hex": "#CD4733",
+        "name": "Holly Crimson"
+      },
+      {
+        "num": 5,
+        "hex": "#B5543C",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 6,
+        "hex": "#E06341",
+        "name": "Tangerine Glow"
+      },
+      {
+        "num": 7,
+        "hex": "#713F26",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 8,
+        "hex": "#BD8E70",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 9,
+        "hex": "#E8AF87",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 10,
+        "hex": "#5F422C",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 11,
+        "hex": "#946C42",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 12,
+        "hex": "#9C782E",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 13,
+        "hex": "#DEB03D",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 14,
+        "hex": "#E9CC7C",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 15,
+        "hex": "#CAAF63",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 16,
+        "hex": "#DAD5C5",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 17,
+        "hex": "#F5F1DD",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 18,
+        "hex": "#C9BF88",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 19,
+        "hex": "#9A975E",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 20,
+        "hex": "#7D7F55",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 21,
+        "hex": "#58643B",
+        "name": "Evergreen Pine"
+      },
+      {
+        "num": 22,
+        "hex": "#D2E8E6",
+        "name": "Snowflake White"
+      },
+      {
+        "num": 23,
+        "hex": "#BAB6A4",
+        "name": "Ice Mint"
+      },
+      {
+        "num": 24,
+        "hex": "#8C8F80",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 25,
+        "hex": "#485742",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 26,
+        "hex": "#2E3F2F",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 27,
+        "hex": "#191E17",
+        "name": "Espresso Cocoa"
+      }
+    ]
+  },
+  {
+    "id": "cbn-flower-potted-orchids",
+    "title": "Potted Phalaenopsis Orchids",
+    "category": "Flowers",
+    "difficulty": "Cozy",
+    "description": "Flowers Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-flower-potted-orchids/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-flower-potted-orchids/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-flower-potted-orchids/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-flower-potted-orchids/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-flower-potted-orchids/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-flower-potted-orchids/meta.json",
+    "regionCount": 119,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#C5AAA2",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 2,
+        "hex": "#D9C1B9",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 3,
+        "hex": "#624635",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 4,
+        "hex": "#8C6643",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 5,
+        "hex": "#B0895F",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 6,
+        "hex": "#EEE6DA",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 7,
+        "hex": "#12100B",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 8,
+        "hex": "#6E654C",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 9,
+        "hex": "#383927",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 10,
+        "hex": "#798A47",
+        "name": "Mistletoe Sage"
+      },
+      {
+        "num": 11,
+        "hex": "#536B3B",
+        "name": "Evergreen Pine"
+      },
+      {
+        "num": 12,
+        "hex": "#894563",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 13,
+        "hex": "#8E5E6B",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 14,
+        "hex": "#8E977B",
+        "name": "Hearth Stone"
+      }
+    ]
+  },
+  {
+    "id": "cbn-flower-hibiscus-monstera",
+    "title": "Coral Hibiscus & Monstera",
+    "category": "Flowers",
+    "difficulty": "Detailed",
+    "description": "Flowers Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-flower-hibiscus-monstera/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-flower-hibiscus-monstera/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-flower-hibiscus-monstera/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-flower-hibiscus-monstera/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-flower-hibiscus-monstera/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-flower-hibiscus-monstera/meta.json",
+    "regionCount": 365,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#B74934",
+        "name": "Holly Crimson"
+      },
+      {
+        "num": 2,
+        "hex": "#E46446",
+        "name": "Tangerine Glow"
+      },
+      {
+        "num": 3,
+        "hex": "#853A26",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 4,
+        "hex": "#E0764C",
+        "name": "Tangerine Glow"
+      },
+      {
+        "num": 5,
+        "hex": "#703F28",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 6,
+        "hex": "#EE8348",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 7,
+        "hex": "#331F10",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 8,
+        "hex": "#C88737",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 9,
+        "hex": "#FCC26B",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 10,
+        "hex": "#CCBC6E",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 11,
+        "hex": "#4A4728",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 12,
+        "hex": "#9B995A",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 13,
+        "hex": "#BFC047",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 14,
+        "hex": "#6F713E",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 15,
+        "hex": "#94A844",
+        "name": "Mistletoe Sage"
+      },
+      {
+        "num": 16,
+        "hex": "#9CC95B",
+        "name": "Mistletoe Sage"
+      },
+      {
+        "num": 17,
+        "hex": "#658836",
+        "name": "Mistletoe Sage"
+      },
+      {
+        "num": 18,
+        "hex": "#73AC54",
+        "name": "Mistletoe Sage"
+      },
+      {
+        "num": 19,
+        "hex": "#3E6A31",
+        "name": "Evergreen Pine"
+      },
+      {
+        "num": 20,
+        "hex": "#35552F",
+        "name": "Evergreen Pine"
+      },
+      {
+        "num": 21,
+        "hex": "#192718",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 22,
+        "hex": "#358943",
+        "name": "Evergreen Pine"
+      },
+      {
+        "num": 23,
+        "hex": "#234028",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 24,
+        "hex": "#297B41",
+        "name": "Evergreen Pine"
+      }
+    ]
+  },
+  {
+    "id": "cbn-flower-copper-daffodils",
+    "title": "Copper Watering Can & Daffodils",
+    "category": "Flowers",
+    "difficulty": "Cozy",
+    "description": "Flowers Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-flower-copper-daffodils/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-flower-copper-daffodils/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-flower-copper-daffodils/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-flower-copper-daffodils/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-flower-copper-daffodils/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-flower-copper-daffodils/meta.json",
+    "regionCount": 216,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#734028",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 2,
+        "hex": "#A66039",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 3,
+        "hex": "#1D130C",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 4,
+        "hex": "#D4935C",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 5,
+        "hex": "#805A3A",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 6,
+        "hex": "#AD845C",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 7,
+        "hex": "#57412C",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 8,
+        "hex": "#F9C17D",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 9,
+        "hex": "#D59330",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 10,
+        "hex": "#A77B33",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 11,
+        "hex": "#EFBC4E",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 12,
+        "hex": "#CFB158",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 13,
+        "hex": "#E3E092",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 14,
+        "hex": "#CBCD9B",
+        "name": "Ice Mint"
+      },
+      {
+        "num": 15,
+        "hex": "#C2C865",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 16,
+        "hex": "#949C5D",
+        "name": "Mistletoe Sage"
+      },
+      {
+        "num": 17,
+        "hex": "#758342",
+        "name": "Mistletoe Sage"
+      },
+      {
+        "num": 18,
+        "hex": "#586335",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 19,
+        "hex": "#3A4224",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 20,
+        "hex": "#8A8578",
+        "name": "Hearth Stone"
+      }
+    ]
+  },
+  {
+    "id": "cbn-flower-marigold-arch",
+    "title": "Marigold & Chamomile Arch",
+    "category": "Flowers",
+    "difficulty": "Masterpiece",
+    "description": "Flowers Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-flower-marigold-arch/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-flower-marigold-arch/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-flower-marigold-arch/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-flower-marigold-arch/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-flower-marigold-arch/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-flower-marigold-arch/meta.json",
+    "regionCount": 466,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#AC6A22",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 2,
+        "hex": "#9D7341",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 3,
+        "hex": "#C07C25",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 4,
+        "hex": "#C89751",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 5,
+        "hex": "#64563D",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 6,
+        "hex": "#966D26",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 7,
+        "hex": "#CF9C3B",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 8,
+        "hex": "#C0AA7E",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 9,
+        "hex": "#E1CEA8",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 10,
+        "hex": "#887856",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 11,
+        "hex": "#D7B264",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 12,
+        "hex": "#F5D17E",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 13,
+        "hex": "#A18B53",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 14,
+        "hex": "#A68D38",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 15,
+        "hex": "#CAB043",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 16,
+        "hex": "#84732E",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 17,
+        "hex": "#FBE997",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 18,
+        "hex": "#716933",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 19,
+        "hex": "#252411",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 20,
+        "hex": "#535627",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 21,
+        "hex": "#40441F",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 22,
+        "hex": "#2D3619",
+        "name": "Espresso Cocoa"
+      }
+    ]
+  },
+  {
+    "id": "cbn-flower-waterlily-frog",
+    "title": "Water Lily Pad & Tiny Frog",
+    "category": "Flowers",
+    "difficulty": "Cozy",
+    "description": "Flowers Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-flower-waterlily-frog/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-flower-waterlily-frog/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-flower-waterlily-frog/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-flower-waterlily-frog/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-flower-waterlily-frog/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-flower-waterlily-frog/meta.json",
+    "regionCount": 169,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#E49492",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 2,
+        "hex": "#9F7769",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 3,
+        "hex": "#CEA18B",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 4,
+        "hex": "#864E32",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 5,
+        "hex": "#EFD5B0",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 6,
+        "hex": "#D1E181",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 7,
+        "hex": "#88B745",
+        "name": "Mistletoe Sage"
+      },
+      {
+        "num": 8,
+        "hex": "#5C8B3E",
+        "name": "Mistletoe Sage"
+      },
+      {
+        "num": 9,
+        "hex": "#4A703F",
+        "name": "Evergreen Pine"
+      },
+      {
+        "num": 10,
+        "hex": "#111910",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 11,
+        "hex": "#1F3A26",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 12,
+        "hex": "#2C9C4B",
+        "name": "Evergreen Pine"
+      },
+      {
+        "num": 13,
+        "hex": "#258444",
+        "name": "Evergreen Pine"
+      },
+      {
+        "num": 14,
+        "hex": "#59B0A1",
+        "name": "Frost Sky"
+      },
+      {
+        "num": 15,
+        "hex": "#2A7772",
+        "name": "Twilight Navy"
+      },
+      {
+        "num": 16,
+        "hex": "#C2EAED",
+        "name": "Snowflake White"
+      },
+      {
+        "num": 17,
+        "hex": "#5A5046",
+        "name": "Charcoal Slate"
+      }
+    ]
+  },
+  {
+    "id": "cbn-flower-cosmos-monarchs",
+    "title": "Pink Cosmos & Monarchs",
+    "category": "Flowers",
+    "difficulty": "Detailed",
+    "description": "Flowers Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-flower-cosmos-monarchs/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-flower-cosmos-monarchs/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-flower-cosmos-monarchs/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-flower-cosmos-monarchs/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-flower-cosmos-monarchs/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-flower-cosmos-monarchs/meta.json",
+    "regionCount": 359,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#A66765",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 2,
+        "hex": "#E8CBC8",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 3,
+        "hex": "#BF5C1B",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 4,
+        "hex": "#814E2C",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 5,
+        "hex": "#48301D",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 6,
+        "hex": "#B38965",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 7,
+        "hex": "#BA8948",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 8,
+        "hex": "#ECBA4C",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 9,
+        "hex": "#D6C492",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 10,
+        "hex": "#A3A476",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 11,
+        "hex": "#939652",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 12,
+        "hex": "#777D43",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 13,
+        "hex": "#515E33",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 14,
+        "hex": "#3B4A2A",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 15,
+        "hex": "#B43F71",
+        "name": "Holly Crimson"
+      },
+      {
+        "num": 16,
+        "hex": "#BC678A",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 17,
+        "hex": "#8A2D50",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 18,
+        "hex": "#DF89A4",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 19,
+        "hex": "#B03358",
+        "name": "Holly Crimson"
+      },
+      {
+        "num": 20,
+        "hex": "#D37079",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 21,
+        "hex": "#653637",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 22,
+        "hex": "#EE9093",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 23,
+        "hex": "#9E8988",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 24,
+        "hex": "#584A41",
+        "name": "Charcoal Slate"
+      }
+    ]
+  },
+  {
+    "id": "cbn-flower-iris-wisteria-pergola",
+    "title": "Purple Iris & Wisteria Pergola",
+    "category": "Flowers",
+    "difficulty": "Masterpiece",
+    "description": "Flowers Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-flower-iris-wisteria-pergola/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-flower-iris-wisteria-pergola/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-flower-iris-wisteria-pergola/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-flower-iris-wisteria-pergola/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-flower-iris-wisteria-pergola/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-flower-iris-wisteria-pergola/meta.json",
+    "regionCount": 520,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#584538",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 2,
+        "hex": "#7C634B",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 3,
+        "hex": "#A9875D",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 4,
+        "hex": "#D9B179",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 5,
+        "hex": "#B5AA81",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 6,
+        "hex": "#88845F",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 7,
+        "hex": "#BFBE7E",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 8,
+        "hex": "#E4E4C6",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 9,
+        "hex": "#A5AE5D",
+        "name": "Mistletoe Sage"
+      },
+      {
+        "num": 10,
+        "hex": "#989F64",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 11,
+        "hex": "#6F7948",
+        "name": "Mistletoe Sage"
+      },
+      {
+        "num": 12,
+        "hex": "#4F5E3C",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 13,
+        "hex": "#3C4831",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 14,
+        "hex": "#603F82",
+        "name": "Twilight Navy"
+      },
+      {
+        "num": 15,
+        "hex": "#79549E",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 16,
+        "hex": "#4E3565",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 17,
+        "hex": "#261C2F",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 18,
+        "hex": "#826894",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 19,
+        "hex": "#A27EB1",
+        "name": "Frost Sky"
+      },
+      {
+        "num": 20,
+        "hex": "#BE97B7",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 21,
+        "hex": "#D9B2CD",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 22,
+        "hex": "#BE9C9D",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 23,
+        "hex": "#9A7D9A",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 24,
+        "hex": "#80676D",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 25,
+        "hex": "#5D4B5E",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 26,
+        "hex": "#433940",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 27,
+        "hex": "#242A20",
+        "name": "Espresso Cocoa"
+      }
+    ]
+  },
+  {
+    "id": "cbn-flower-sunflower-lavender-gate",
+    "title": "Sunflower & Lavender Gate",
+    "category": "Flowers",
+    "difficulty": "Detailed",
+    "description": "Flowers Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-flower-sunflower-lavender-gate/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-flower-sunflower-lavender-gate/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-flower-sunflower-lavender-gate/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-flower-sunflower-lavender-gate/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-flower-sunflower-lavender-gate/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-flower-sunflower-lavender-gate/meta.json",
+    "regionCount": 358,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#6C4019",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 2,
+        "hex": "#896F58",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 3,
+        "hex": "#A48564",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 4,
+        "hex": "#986321",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 5,
+        "hex": "#D2AB78",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 6,
+        "hex": "#C1872D",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 7,
+        "hex": "#90703A",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 8,
+        "hex": "#F6CE88",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 9,
+        "hex": "#E0A42B",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 10,
+        "hex": "#C2A13F",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 11,
+        "hex": "#9A8641",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 12,
+        "hex": "#7C6F3F",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 13,
+        "hex": "#AA923A",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 14,
+        "hex": "#595231",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 15,
+        "hex": "#9F9D6E",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 16,
+        "hex": "#3F402E",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 17,
+        "hex": "#755783",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 18,
+        "hex": "#A07293",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 19,
+        "hex": "#B4848B",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 20,
+        "hex": "#6C5263",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 21,
+        "hex": "#67614C",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 22,
+        "hex": "#322925",
+        "name": "Espresso Cocoa"
+      }
+    ]
+  },
+  {
+    "id": "cbn-cat-ragdoll-teacup",
+    "title": "Ragdoll Kitten in Teacup",
+    "category": "Cats",
+    "difficulty": "Cozy",
+    "description": "Cats Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-cat-ragdoll-teacup/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-cat-ragdoll-teacup/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-cat-ragdoll-teacup/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-cat-ragdoll-teacup/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-cat-ragdoll-teacup/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-cat-ragdoll-teacup/meta.json",
+    "regionCount": 219,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#DEB0AB",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 2,
+        "hex": "#A18067",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 3,
+        "hex": "#B7916E",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 4,
+        "hex": "#ECCCA6",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 5,
+        "hex": "#D6C8B2",
+        "name": "Ice Mint"
+      },
+      {
+        "num": 6,
+        "hex": "#EDE5D8",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 7,
+        "hex": "#E4BB4C",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 8,
+        "hex": "#DFC57B",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 9,
+        "hex": "#7D7758",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 10,
+        "hex": "#ACBC96",
+        "name": "Ice Mint"
+      },
+      {
+        "num": 11,
+        "hex": "#DEE9EB",
+        "name": "Snowflake White"
+      },
+      {
+        "num": 12,
+        "hex": "#8499B5",
+        "name": "Frost Sky"
+      },
+      {
+        "num": 13,
+        "hex": "#667B9B",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 14,
+        "hex": "#D1BCD5",
+        "name": "Ice Mint"
+      },
+      {
+        "num": 15,
+        "hex": "#B3BFC5",
+        "name": "Ice Mint"
+      },
+      {
+        "num": 16,
+        "hex": "#B0A79C",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 17,
+        "hex": "#7A5E70",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 18,
+        "hex": "#6B5C4F",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 19,
+        "hex": "#373736",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 20,
+        "hex": "#131314",
+        "name": "Espresso Cocoa"
+      }
+    ]
+  },
+  {
+    "id": "cbn-cat-tortie-french-bakery",
+    "title": "Tortoiseshell Cat at Bakery",
+    "category": "Cats",
+    "difficulty": "Detailed",
+    "description": "Cats Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-cat-tortie-french-bakery/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-cat-tortie-french-bakery/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-cat-tortie-french-bakery/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-cat-tortie-french-bakery/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-cat-tortie-french-bakery/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-cat-tortie-french-bakery/meta.json",
+    "regionCount": 340,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#953E29",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 2,
+        "hex": "#5A2717",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 3,
+        "hex": "#7B5741",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 4,
+        "hex": "#956444",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 5,
+        "hex": "#B77444",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 6,
+        "hex": "#392F28",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 7,
+        "hex": "#524439",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 8,
+        "hex": "#B17F55",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 9,
+        "hex": "#9B7C5F",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 10,
+        "hex": "#886C51",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 11,
+        "hex": "#D0975D",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 12,
+        "hex": "#AD9B89",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 13,
+        "hex": "#CCB597",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 14,
+        "hex": "#F1C183",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 15,
+        "hex": "#F6E1B7",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 16,
+        "hex": "#BBB78E",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 17,
+        "hex": "#939256",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 18,
+        "hex": "#62623C",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 19,
+        "hex": "#44472D",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 20,
+        "hex": "#E5FBF8",
+        "name": "Snowflake White"
+      },
+      {
+        "num": 21,
+        "hex": "#68212E",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 22,
+        "hex": "#771A24",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 23,
+        "hex": "#7A6E5D",
+        "name": "Hearth Stone"
+      }
+    ]
+  },
+  {
+    "id": "cbn-cat-black-potted-ferns",
+    "title": "Black Cat Among Potted Ferns",
+    "category": "Cats",
+    "difficulty": "Detailed",
+    "description": "Cats Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-cat-black-potted-ferns/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-cat-black-potted-ferns/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-cat-black-potted-ferns/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-cat-black-potted-ferns/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-cat-black-potted-ferns/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-cat-black-potted-ferns/meta.json",
+    "regionCount": 364,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#6C3C24",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 2,
+        "hex": "#8C5032",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 3,
+        "hex": "#B0683D",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 4,
+        "hex": "#AA744D",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 5,
+        "hex": "#C18D5F",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 6,
+        "hex": "#76583C",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 7,
+        "hex": "#F7BD80",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 8,
+        "hex": "#FCD499",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 9,
+        "hex": "#55442A",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 10,
+        "hex": "#848456",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 11,
+        "hex": "#6B6E42",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 12,
+        "hex": "#2B301A",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 13,
+        "hex": "#D9E2BE",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 14,
+        "hex": "#BCC998",
+        "name": "Ice Mint"
+      },
+      {
+        "num": 15,
+        "hex": "#7C9A3C",
+        "name": "Mistletoe Sage"
+      },
+      {
+        "num": 16,
+        "hex": "#5E7734",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 17,
+        "hex": "#404E2B",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 18,
+        "hex": "#4B6031",
+        "name": "Evergreen Pine"
+      },
+      {
+        "num": 19,
+        "hex": "#958D76",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 20,
+        "hex": "#584E61",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 21,
+        "hex": "#221F27",
+        "name": "Espresso Cocoa"
+      }
+    ]
+  },
+  {
+    "id": "cbn-cat-siamese-lantern-rooftop",
+    "title": "Siamese Cat on Lantern Rooftop",
+    "category": "Cats",
+    "difficulty": "Masterpiece",
+    "description": "Cats Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-cat-siamese-lantern-rooftop/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-cat-siamese-lantern-rooftop/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-cat-siamese-lantern-rooftop/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-cat-siamese-lantern-rooftop/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-cat-siamese-lantern-rooftop/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-cat-siamese-lantern-rooftop/meta.json",
+    "regionCount": 164,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#723D34",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 2,
+        "hex": "#2A1B17",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 3,
+        "hex": "#7C5951",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 4,
+        "hex": "#924C3A",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 5,
+        "hex": "#BA6A46",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 6,
+        "hex": "#E59B5A",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 7,
+        "hex": "#F0D5B5",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 8,
+        "hex": "#38494D",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 9,
+        "hex": "#172637",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 10,
+        "hex": "#353A5E",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 11,
+        "hex": "#4B2D2E",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 12,
+        "hex": "#A1837E",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 13,
+        "hex": "#7F6F7B",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 14,
+        "hex": "#5C474E",
+        "name": "Charcoal Slate"
+      }
+    ]
+  },
+  {
+    "id": "cbn-cat-three-plant-shelf",
+    "title": "Three Cats on Plant Shelf",
+    "category": "Cats",
+    "difficulty": "Masterpiece",
+    "description": "Cats Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-cat-three-plant-shelf/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-cat-three-plant-shelf/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-cat-three-plant-shelf/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-cat-three-plant-shelf/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-cat-three-plant-shelf/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-cat-three-plant-shelf/meta.json",
+    "regionCount": 291,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#C7703B",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 2,
+        "hex": "#412A1C",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 3,
+        "hex": "#8D522C",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 4,
+        "hex": "#A27858",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 5,
+        "hex": "#674327",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 6,
+        "hex": "#D5A176",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 7,
+        "hex": "#CC864B",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 8,
+        "hex": "#BA9472",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 9,
+        "hex": "#E29751",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 10,
+        "hex": "#CF9457",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 11,
+        "hex": "#A47440",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 12,
+        "hex": "#D9B690",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 13,
+        "hex": "#815F38",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 14,
+        "hex": "#EAAD66",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 15,
+        "hex": "#CE9845",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 16,
+        "hex": "#E8D0A9",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 17,
+        "hex": "#D8B36E",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 18,
+        "hex": "#443D23",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 19,
+        "hex": "#FAEEC4",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 20,
+        "hex": "#5B572F",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 21,
+        "hex": "#A19E79",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 22,
+        "hex": "#6B6938",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 23,
+        "hex": "#878648",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 24,
+        "hex": "#9C9F55",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 25,
+        "hex": "#7D7566",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 26,
+        "hex": "#564B3F",
+        "name": "Charcoal Slate"
+      }
+    ]
+  },
+  {
+    "id": "cbn-cat-scarf-cocoa",
+    "title": "Cozy Cat in Knit Scarf",
+    "category": "Cats",
+    "difficulty": "Cozy",
+    "description": "Cats Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-cat-scarf-cocoa/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-cat-scarf-cocoa/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-cat-scarf-cocoa/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-cat-scarf-cocoa/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-cat-scarf-cocoa/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-cat-scarf-cocoa/meta.json",
+    "regionCount": 133,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#311D19",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 2,
+        "hex": "#462B23",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 3,
+        "hex": "#7A4735",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 4,
+        "hex": "#8E6C5E",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 5,
+        "hex": "#945D40",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 6,
+        "hex": "#A88673",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 7,
+        "hex": "#BB7F54",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 8,
+        "hex": "#C8A286",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 9,
+        "hex": "#E5C29F",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 10,
+        "hex": "#E7B077",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 11,
+        "hex": "#C0CEDF",
+        "name": "Ice Mint"
+      },
+      {
+        "num": 12,
+        "hex": "#6B252D",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 13,
+        "hex": "#A3ABB9",
+        "name": "Ice Mint"
+      },
+      {
+        "num": 14,
+        "hex": "#A89993",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 15,
+        "hex": "#120D0D",
+        "name": "Espresso Cocoa"
+      }
+    ]
+  },
+  {
+    "id": "cbn-cat-vinyl-player",
+    "title": "Ginger Cat & Vinyl Turntable",
+    "category": "Cats",
+    "difficulty": "Detailed",
+    "description": "Cats Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-cat-vinyl-player/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-cat-vinyl-player/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-cat-vinyl-player/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-cat-vinyl-player/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-cat-vinyl-player/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-cat-vinyl-player/meta.json",
+    "regionCount": 284,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#472615",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 2,
+        "hex": "#693A1F",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 3,
+        "hex": "#25160D",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 4,
+        "hex": "#814B29",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 5,
+        "hex": "#AA5F2C",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 6,
+        "hex": "#D07B37",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 7,
+        "hex": "#69482E",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 8,
+        "hex": "#98663A",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 9,
+        "hex": "#967656",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 10,
+        "hex": "#C4894B",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 11,
+        "hex": "#C09E75",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 12,
+        "hex": "#EDAB53",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 13,
+        "hex": "#DCB980",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 14,
+        "hex": "#DDC8A0",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 15,
+        "hex": "#F7D482",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 16,
+        "hex": "#746838",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 17,
+        "hex": "#9F995D",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 18,
+        "hex": "#9B9536",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 19,
+        "hex": "#49481C",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 20,
+        "hex": "#758023",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 21,
+        "hex": "#5B651B",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 22,
+        "hex": "#7E8862",
+        "name": "Mistletoe Sage"
+      },
+      {
+        "num": 23,
+        "hex": "#655C4B",
+        "name": "Cinnamon Bark"
+      }
+    ]
+  },
+  {
+    "id": "cbn-cat-laundry-basket",
+    "title": "Calico Cat in Laundry Basket",
+    "category": "Cats",
+    "difficulty": "Cozy",
+    "description": "Cats Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-cat-laundry-basket/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-cat-laundry-basket/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-cat-laundry-basket/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-cat-laundry-basket/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-cat-laundry-basket/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-cat-laundry-basket/meta.json",
+    "regionCount": 175,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#DC9D8D",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 2,
+        "hex": "#1C100C",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 3,
+        "hex": "#593C2E",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 4,
+        "hex": "#BF9783",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 5,
+        "hex": "#965E41",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 6,
+        "hex": "#BB7A58",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 7,
+        "hex": "#C87041",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 8,
+        "hex": "#E1B79B",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 9,
+        "hex": "#F2A762",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 10,
+        "hex": "#D69F69",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 11,
+        "hex": "#F4C27F",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 12,
+        "hex": "#F9E4BF",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 13,
+        "hex": "#F0DE94",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 14,
+        "hex": "#6F6641",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 15,
+        "hex": "#D2DCCC",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 16,
+        "hex": "#9EA49D",
+        "name": "Frost Sky"
+      },
+      {
+        "num": 17,
+        "hex": "#938279",
+        "name": "Hearth Stone"
+      }
+    ]
+  },
+  {
+    "id": "cbn-cat-potting-shed",
+    "title": "Tabby Cat in Potting Shed",
+    "category": "Cats",
+    "difficulty": "Detailed",
+    "description": "Cats Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-cat-potting-shed/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-cat-potting-shed/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-cat-potting-shed/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-cat-potting-shed/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-cat-potting-shed/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-cat-potting-shed/meta.json",
+    "regionCount": 366,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#714027",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 2,
+        "hex": "#9C5631",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 3,
+        "hex": "#BA7345",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 4,
+        "hex": "#573924",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 5,
+        "hex": "#302116",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 6,
+        "hex": "#967049",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 7,
+        "hex": "#413627",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 8,
+        "hex": "#6F5839",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 9,
+        "hex": "#5A4E3C",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 10,
+        "hex": "#BC9F72",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 11,
+        "hex": "#DAC288",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 12,
+        "hex": "#887B57",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 13,
+        "hex": "#A69F70",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 14,
+        "hex": "#BEB570",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 15,
+        "hex": "#A39C5A",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 16,
+        "hex": "#D4D3B3",
+        "name": "Ice Mint"
+      },
+      {
+        "num": 17,
+        "hex": "#727245",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 18,
+        "hex": "#E6EED3",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 19,
+        "hex": "#89846D",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 20,
+        "hex": "#62614D",
+        "name": "Cinnamon Bark"
+      }
+    ]
+  },
+  {
+    "id": "cbn-cat-white-snowy-window",
+    "title": "White Cat at Snowy Window",
+    "category": "Cats",
+    "difficulty": "Cozy",
+    "description": "Cats Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-cat-white-snowy-window/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-cat-white-snowy-window/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-cat-white-snowy-window/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-cat-white-snowy-window/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-cat-white-snowy-window/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-cat-white-snowy-window/meta.json",
+    "regionCount": 170,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#734E46",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 2,
+        "hex": "#AC7E69",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 3,
+        "hex": "#C18263",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 4,
+        "hex": "#D3A78E",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 5,
+        "hex": "#F4F1ED",
+        "name": "Snowflake White"
+      },
+      {
+        "num": 6,
+        "hex": "#3F4E66",
+        "name": "Twilight Navy"
+      },
+      {
+        "num": 7,
+        "hex": "#7389B9",
+        "name": "Frost Sky"
+      },
+      {
+        "num": 8,
+        "hex": "#A7B6DB",
+        "name": "Ice Mint"
+      },
+      {
+        "num": 9,
+        "hex": "#CACCDB",
+        "name": "Ice Mint"
+      },
+      {
+        "num": 10,
+        "hex": "#B1A8D5",
+        "name": "Ice Mint"
+      },
+      {
+        "num": 11,
+        "hex": "#5D4255",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 12,
+        "hex": "#9C7D7B",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 13,
+        "hex": "#6F667E",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 14,
+        "hex": "#6A6B51",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 15,
+        "hex": "#474F45",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 16,
+        "hex": "#523C3C",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 17,
+        "hex": "#2A2125",
+        "name": "Espresso Cocoa"
+      }
+    ]
+  },
+  {
+    "id": "cbn-home-scandi-dining",
+    "title": "Scandinavian Oak Dining Room",
+    "category": "Home Layouts",
+    "difficulty": "Cozy",
+    "description": "Home Layouts Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-home-scandi-dining/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-home-scandi-dining/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-home-scandi-dining/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-home-scandi-dining/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-home-scandi-dining/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-home-scandi-dining/meta.json",
+    "regionCount": 194,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#503A2A",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 2,
+        "hex": "#725841",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 3,
+        "hex": "#946F4C",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 4,
+        "hex": "#B99269",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 5,
+        "hex": "#BDA78A",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 6,
+        "hex": "#D8C2A1",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 7,
+        "hex": "#EDCE9D",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 8,
+        "hex": "#E6D7BD",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 9,
+        "hex": "#FBF8E9",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 10,
+        "hex": "#B1A877",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 11,
+        "hex": "#84805D",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 12,
+        "hex": "#4C4A3A",
+        "name": "Charcoal Slate"
+      }
+    ]
+  },
+  {
+    "id": "cbn-home-cottage-entryway",
+    "title": "Cottagecore Entryway & Bench",
+    "category": "Home Layouts",
+    "difficulty": "Cozy",
+    "description": "Home Layouts Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-home-cottage-entryway/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-home-cottage-entryway/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-home-cottage-entryway/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-home-cottage-entryway/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-home-cottage-entryway/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-home-cottage-entryway/meta.json",
+    "regionCount": 124,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#3C2A1E",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 2,
+        "hex": "#6F5239",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 3,
+        "hex": "#826040",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 4,
+        "hex": "#16110B",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 5,
+        "hex": "#9D7C57",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 6,
+        "hex": "#AA8F6D",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 7,
+        "hex": "#C09E71",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 8,
+        "hex": "#524736",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 9,
+        "hex": "#E0CBA4",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 10,
+        "hex": "#EDCD8B",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 11,
+        "hex": "#EBDAA5",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 12,
+        "hex": "#FDF5C6",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 13,
+        "hex": "#FAF9E4",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 14,
+        "hex": "#B2B38B",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 15,
+        "hex": "#6B6C50",
+        "name": "Cinnamon Bark"
+      }
+    ]
+  },
+  {
+    "id": "cbn-home-mcm-vinyl-study",
+    "title": "Mid-Century Vinyl Study",
+    "category": "Home Layouts",
+    "difficulty": "Detailed",
+    "description": "Home Layouts Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-home-mcm-vinyl-study/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-home-mcm-vinyl-study/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-home-mcm-vinyl-study/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-home-mcm-vinyl-study/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-home-mcm-vinyl-study/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-home-mcm-vinyl-study/meta.json",
+    "regionCount": 353,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#70381C",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 2,
+        "hex": "#AF5A2A",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 3,
+        "hex": "#4F2F1A",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 4,
+        "hex": "#835529",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 5,
+        "hex": "#71593F",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 6,
+        "hex": "#A78358",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 7,
+        "hex": "#A16B29",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 8,
+        "hex": "#C69F6E",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 9,
+        "hex": "#D59331",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 10,
+        "hex": "#BF852A",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 11,
+        "hex": "#2B261D",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 12,
+        "hex": "#F2D99C",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 13,
+        "hex": "#5F5524",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 14,
+        "hex": "#FCF2BF",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 15,
+        "hex": "#CDBF6A",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 16,
+        "hex": "#726E49",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 17,
+        "hex": "#A19A56",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 18,
+        "hex": "#62965D",
+        "name": "Mistletoe Sage"
+      },
+      {
+        "num": 19,
+        "hex": "#3C7146",
+        "name": "Evergreen Pine"
+      },
+      {
+        "num": 20,
+        "hex": "#21492E",
+        "name": "Evergreen Pine"
+      },
+      {
+        "num": 21,
+        "hex": "#475944",
+        "name": "Charcoal Slate"
+      }
+    ]
+  },
+  {
+    "id": "cbn-home-rooftop-pergola",
+    "title": "String-Light Rooftop Pergola",
+    "category": "Home Layouts",
+    "difficulty": "Masterpiece",
+    "description": "Home Layouts Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-home-rooftop-pergola/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-home-rooftop-pergola/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-home-rooftop-pergola/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-home-rooftop-pergola/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-home-rooftop-pergola/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-home-rooftop-pergola/meta.json",
+    "regionCount": 369,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#503532",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 2,
+        "hex": "#C7887F",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 3,
+        "hex": "#804937",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 4,
+        "hex": "#826256",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 5,
+        "hex": "#EA9773",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 6,
+        "hex": "#AA5E3B",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 7,
+        "hex": "#A77B64",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 8,
+        "hex": "#C1784C",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 9,
+        "hex": "#D3965C",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 10,
+        "hex": "#F6CA9A",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 11,
+        "hex": "#504E7B",
+        "name": "Twilight Navy"
+      },
+      {
+        "num": 12,
+        "hex": "#352F43",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 13,
+        "hex": "#514562",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 14,
+        "hex": "#AE6B70",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 15,
+        "hex": "#3B2727",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 16,
+        "hex": "#997874",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 17,
+        "hex": "#604A4D",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 18,
+        "hex": "#493E4D",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 19,
+        "hex": "#211920",
+        "name": "Espresso Cocoa"
+      }
+    ]
+  },
+  {
+    "id": "cbn-home-clawfoot-spa-bath",
+    "title": "Botanical Clawfoot Spa Bath",
+    "category": "Home Layouts",
+    "difficulty": "Detailed",
+    "description": "Home Layouts Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-home-clawfoot-spa-bath/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-home-clawfoot-spa-bath/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-home-clawfoot-spa-bath/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-home-clawfoot-spa-bath/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-home-clawfoot-spa-bath/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-home-clawfoot-spa-bath/meta.json",
+    "regionCount": 358,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#925D40",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 2,
+        "hex": "#C6835B",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 3,
+        "hex": "#846C49",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 4,
+        "hex": "#9F8A67",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 5,
+        "hex": "#C8AC77",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 6,
+        "hex": "#DECB9B",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 7,
+        "hex": "#C4BEAA",
+        "name": "Ice Mint"
+      },
+      {
+        "num": 8,
+        "hex": "#F5E9B7",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 9,
+        "hex": "#343120",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 10,
+        "hex": "#D5D2B1",
+        "name": "Ice Mint"
+      },
+      {
+        "num": 11,
+        "hex": "#ADAB87",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 12,
+        "hex": "#F4F4D7",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 13,
+        "hex": "#4B4C35",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 14,
+        "hex": "#818254",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 15,
+        "hex": "#A6AC66",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 16,
+        "hex": "#5A6540",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 17,
+        "hex": "#809658",
+        "name": "Mistletoe Sage"
+      },
+      {
+        "num": 18,
+        "hex": "#909777",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 19,
+        "hex": "#6D745A",
+        "name": "Mistletoe Sage"
+      }
+    ]
+  },
+  {
+    "id": "cbn-home-attic-craft-room",
+    "title": "Skylight Attic Craft Room",
+    "category": "Home Layouts",
+    "difficulty": "Masterpiece",
+    "description": "Home Layouts Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-home-attic-craft-room/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-home-attic-craft-room/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-home-attic-craft-room/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-home-attic-craft-room/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-home-attic-craft-room/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-home-attic-craft-room/meta.json",
+    "regionCount": 384,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#2F2520",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 2,
+        "hex": "#58463E",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 3,
+        "hex": "#F3B491",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 4,
+        "hex": "#AA846F",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 5,
+        "hex": "#6E594C",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 6,
+        "hex": "#866955",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 7,
+        "hex": "#D1AE88",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 8,
+        "hex": "#B29F89",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 9,
+        "hex": "#E5CCAB",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 10,
+        "hex": "#D5CBB9",
+        "name": "Ice Mint"
+      },
+      {
+        "num": 11,
+        "hex": "#C4DADA",
+        "name": "Ice Mint"
+      },
+      {
+        "num": 12,
+        "hex": "#E1EFEE",
+        "name": "Snowflake White"
+      },
+      {
+        "num": 13,
+        "hex": "#CAA5C3",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 14,
+        "hex": "#AE889A",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 15,
+        "hex": "#B2BEAC",
+        "name": "Ice Mint"
+      },
+      {
+        "num": 16,
+        "hex": "#9AABA6",
+        "name": "Frost Sky"
+      },
+      {
+        "num": 17,
+        "hex": "#A19A93",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 18,
+        "hex": "#938178",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 19,
+        "hex": "#748887",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 20,
+        "hex": "#898F6A",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 21,
+        "hex": "#786F77",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 22,
+        "hex": "#6F6F5B",
+        "name": "Hearth Stone"
+      }
+    ]
+  },
+  {
+    "id": "cbn-home-fireplace-library",
+    "title": "Fireplace Book Library",
+    "category": "Home Layouts",
+    "difficulty": "Masterpiece",
+    "description": "Home Layouts Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-home-fireplace-library/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-home-fireplace-library/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-home-fireplace-library/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-home-fireplace-library/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-home-fireplace-library/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-home-fireplace-library/meta.json",
+    "regionCount": 457,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#3C1F18",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 2,
+        "hex": "#532A1D",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 3,
+        "hex": "#7F3E20",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 4,
+        "hex": "#9E5025",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 5,
+        "hex": "#B75E26",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 6,
+        "hex": "#96623C",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 7,
+        "hex": "#C47A36",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 8,
+        "hex": "#E18830",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 9,
+        "hex": "#B47F48",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 10,
+        "hex": "#513E28",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 11,
+        "hex": "#D19342",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 12,
+        "hex": "#F5BE57",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 13,
+        "hex": "#FCE082",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 14,
+        "hex": "#FBE970",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 15,
+        "hex": "#809AB9",
+        "name": "Frost Sky"
+      },
+      {
+        "num": 16,
+        "hex": "#677FA0",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 17,
+        "hex": "#909898",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 18,
+        "hex": "#6A727A",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 19,
+        "hex": "#52616B",
+        "name": "Twilight Navy"
+      },
+      {
+        "num": 20,
+        "hex": "#664C4D",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 21,
+        "hex": "#332C27",
+        "name": "Espresso Cocoa"
+      }
+    ]
+  },
+  {
+    "id": "cbn-home-breakfast-bar",
+    "title": "Sunlit French Press Bar",
+    "category": "Home Layouts",
+    "difficulty": "Cozy",
+    "description": "Home Layouts Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-home-breakfast-bar/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-home-breakfast-bar/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-home-breakfast-bar/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-home-breakfast-bar/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-home-breakfast-bar/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-home-breakfast-bar/meta.json",
+    "regionCount": 189,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#4D2E22",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 2,
+        "hex": "#0F0603",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 3,
+        "hex": "#BC8C68",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 4,
+        "hex": "#7B4F2E",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 5,
+        "hex": "#AD703F",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 6,
+        "hex": "#CB7E3A",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 7,
+        "hex": "#A9947D",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 8,
+        "hex": "#88653A",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 9,
+        "hex": "#DBAB65",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 10,
+        "hex": "#F0D5A6",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 11,
+        "hex": "#D2C4A5",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 12,
+        "hex": "#A08C44",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 13,
+        "hex": "#F9F7DC",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 14,
+        "hex": "#5D5B35",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 15,
+        "hex": "#818542",
+        "name": "Mistletoe Sage"
+      },
+      {
+        "num": 16,
+        "hex": "#693942",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 17,
+        "hex": "#8B9B98",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 18,
+        "hex": "#807567",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 19,
+        "hex": "#423932",
+        "name": "Charcoal Slate"
+      }
+    ]
+  },
+  {
+    "id": "cbn-home-wicker-veranda",
+    "title": "Wicker Veranda & Planters",
+    "category": "Home Layouts",
+    "difficulty": "Detailed",
+    "description": "Home Layouts Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-home-wicker-veranda/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-home-wicker-veranda/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-home-wicker-veranda/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-home-wicker-veranda/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-home-wicker-veranda/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-home-wicker-veranda/meta.json",
+    "regionCount": 357,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#927F5D",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 2,
+        "hex": "#7A694C",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 3,
+        "hex": "#5E523D",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 4,
+        "hex": "#DAC18E",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 5,
+        "hex": "#AF9E79",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 6,
+        "hex": "#F5EBB6",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 7,
+        "hex": "#D3D6BB",
+        "name": "Ice Mint"
+      },
+      {
+        "num": 8,
+        "hex": "#DEE797",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 9,
+        "hex": "#B4B89B",
+        "name": "Ice Mint"
+      },
+      {
+        "num": 10,
+        "hex": "#C3CD84",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 11,
+        "hex": "#A8B270",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 12,
+        "hex": "#BECD70",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 13,
+        "hex": "#F2F7E4",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 14,
+        "hex": "#7C8D51",
+        "name": "Mistletoe Sage"
+      },
+      {
+        "num": 15,
+        "hex": "#C3D3AA",
+        "name": "Ice Mint"
+      },
+      {
+        "num": 16,
+        "hex": "#435132",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 17,
+        "hex": "#576A41",
+        "name": "Evergreen Pine"
+      },
+      {
+        "num": 18,
+        "hex": "#BBCDC7",
+        "name": "Ice Mint"
+      },
+      {
+        "num": 19,
+        "hex": "#8FA092",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 20,
+        "hex": "#9B9681",
+        "name": "Hearth Stone"
+      }
+    ]
+  },
+  {
+    "id": "cbn-home-mediterranean-courtyard",
+    "title": "Mediterranean Courtyard",
+    "category": "Home Layouts",
+    "difficulty": "Masterpiece",
+    "description": "Home Layouts Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-home-mediterranean-courtyard/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-home-mediterranean-courtyard/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-home-mediterranean-courtyard/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-home-mediterranean-courtyard/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-home-mediterranean-courtyard/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-home-mediterranean-courtyard/meta.json",
+    "regionCount": 395,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#82442C",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 2,
+        "hex": "#A85930",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 3,
+        "hex": "#987E6F",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 4,
+        "hex": "#E27C3A",
+        "name": "Tangerine Glow"
+      },
+      {
+        "num": 5,
+        "hex": "#624A3A",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 6,
+        "hex": "#D08953",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 7,
+        "hex": "#B9997A",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 8,
+        "hex": "#8F6537",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 9,
+        "hex": "#D6C2A4",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 10,
+        "hex": "#3A3020",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 11,
+        "hex": "#E4C594",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 12,
+        "hex": "#CD9E33",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 13,
+        "hex": "#F2DCA7",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 14,
+        "hex": "#A98730",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 15,
+        "hex": "#766943",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 16,
+        "hex": "#766625",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 17,
+        "hex": "#FEFCDE",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 18,
+        "hex": "#839239",
+        "name": "Mistletoe Sage"
+      },
+      {
+        "num": 19,
+        "hex": "#616C2D",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 20,
+        "hex": "#3D451F",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 21,
+        "hex": "#91B8BD",
+        "name": "Frost Sky"
+      },
+      {
+        "num": 22,
+        "hex": "#86D0F4",
+        "name": "Ice Mint"
+      },
+      {
+        "num": 23,
+        "hex": "#3B4E5D",
+        "name": "Twilight Navy"
+      },
+      {
+        "num": 24,
+        "hex": "#5296CE",
+        "name": "Frost Sky"
+      },
+      {
+        "num": 25,
+        "hex": "#4160A1",
+        "name": "Twilight Navy"
+      },
+      {
+        "num": 26,
+        "hex": "#27396B",
+        "name": "Twilight Navy"
+      },
+      {
+        "num": 27,
+        "hex": "#B19E99",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 28,
+        "hex": "#6E7984",
+        "name": "Hearth Stone"
+      }
+    ]
+  },
+  {
+    "id": "cbn-home-tea-ceremony-room",
+    "title": "Minimalist Tea Ceremony Room",
+    "category": "Home Layouts",
+    "difficulty": "Cozy",
+    "description": "Home Layouts Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-home-tea-ceremony-room/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-home-tea-ceremony-room/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-home-tea-ceremony-room/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-home-tea-ceremony-room/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-home-tea-ceremony-room/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-home-tea-ceremony-room/meta.json",
+    "regionCount": 119,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#B7603A",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 2,
+        "hex": "#D7864B",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 3,
+        "hex": "#352B25",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 4,
+        "hex": "#61422B",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 5,
+        "hex": "#927A65",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 6,
+        "hex": "#7B5B3B",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 7,
+        "hex": "#C2AA91",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 8,
+        "hex": "#B78754",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 9,
+        "hex": "#D5B080",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 10,
+        "hex": "#92734A",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 11,
+        "hex": "#B4986F",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 12,
+        "hex": "#EEDBBB",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 13,
+        "hex": "#A89558",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 14,
+        "hex": "#F0F9F1",
+        "name": "Snowflake White"
+      },
+      {
+        "num": 15,
+        "hex": "#383540",
+        "name": "Charcoal Slate"
+      }
+    ]
+  },
+  {
+    "id": "cbn-home-apothecary-pantry",
+    "title": "Vintage Apothecary Pantry",
+    "category": "Home Layouts",
+    "difficulty": "Masterpiece",
+    "description": "Home Layouts Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-home-apothecary-pantry/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-home-apothecary-pantry/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-home-apothecary-pantry/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-home-apothecary-pantry/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-home-apothecary-pantry/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-home-apothecary-pantry/meta.json",
+    "regionCount": 386,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#7C5E54",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 2,
+        "hex": "#271710",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 3,
+        "hex": "#412B1F",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 4,
+        "hex": "#573B28",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 5,
+        "hex": "#754C2E",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 6,
+        "hex": "#A15B19",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 7,
+        "hex": "#8D6744",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 8,
+        "hex": "#785B3F",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 9,
+        "hex": "#C0874B",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 10,
+        "hex": "#D09E67",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 11,
+        "hex": "#BB9367",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 12,
+        "hex": "#CB852C",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 13,
+        "hex": "#DEBD8E",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 14,
+        "hex": "#F3C980",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 15,
+        "hex": "#DAA02B",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 16,
+        "hex": "#645833",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 17,
+        "hex": "#F2E3B0",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 18,
+        "hex": "#FCF8D3",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 19,
+        "hex": "#5C474E",
+        "name": "Charcoal Slate"
+      }
+    ]
+  },
+  {
+    "id": "cbn-holiday-tree-farm-truck",
+    "title": "Tree Farm Red Pickup Truck",
+    "category": "Christmas",
+    "difficulty": "Detailed",
+    "description": "Christmas Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-holiday-tree-farm-truck/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-holiday-tree-farm-truck/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-holiday-tree-farm-truck/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-holiday-tree-farm-truck/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-holiday-tree-farm-truck/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-holiday-tree-farm-truck/meta.json",
+    "regionCount": 195,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#B75450",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 2,
+        "hex": "#E78264",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 3,
+        "hex": "#937567",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 4,
+        "hex": "#8B644D",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 5,
+        "hex": "#DCAD89",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 6,
+        "hex": "#C08958",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 7,
+        "hex": "#F7E8D3",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 8,
+        "hex": "#84795A",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 9,
+        "hex": "#ACA683",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 10,
+        "hex": "#777A44",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 11,
+        "hex": "#6F1F29",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 12,
+        "hex": "#552025",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 13,
+        "hex": "#992B30",
+        "name": "Holly Crimson"
+      },
+      {
+        "num": 14,
+        "hex": "#834A4B",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 15,
+        "hex": "#BEB7C3",
+        "name": "Ice Mint"
+      },
+      {
+        "num": 16,
+        "hex": "#888594",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 17,
+        "hex": "#5A614B",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 18,
+        "hex": "#3F4D3B",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 19,
+        "hex": "#433B3F",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 20,
+        "hex": "#1A191B",
+        "name": "Espresso Cocoa"
+      }
+    ]
+  },
+  {
+    "id": "cbn-holiday-north-pole-post",
+    "title": "North Pole Cozy Post Office",
+    "category": "Christmas",
+    "difficulty": "Masterpiece",
+    "description": "Christmas Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-holiday-north-pole-post/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-holiday-north-pole-post/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-holiday-north-pole-post/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-holiday-north-pole-post/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-holiday-north-pole-post/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-holiday-north-pole-post/meta.json",
+    "regionCount": 517,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#74201A",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 2,
+        "hex": "#4D3735",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 3,
+        "hex": "#902D1E",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 4,
+        "hex": "#B94726",
+        "name": "Holly Crimson"
+      },
+      {
+        "num": 5,
+        "hex": "#422318",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 6,
+        "hex": "#654334",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 7,
+        "hex": "#5D3220",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 8,
+        "hex": "#7B4428",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 9,
+        "hex": "#A65D2F",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 10,
+        "hex": "#8B5E3F",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 11,
+        "hex": "#A76D42",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 12,
+        "hex": "#C3793B",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 13,
+        "hex": "#DBAB6E",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 14,
+        "hex": "#B6976C",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 15,
+        "hex": "#CF9644",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 16,
+        "hex": "#F2C33F",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 17,
+        "hex": "#E2CA7D",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 18,
+        "hex": "#7A6E36",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 19,
+        "hex": "#4F4926",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 20,
+        "hex": "#7B963A",
+        "name": "Mistletoe Sage"
+      },
+      {
+        "num": 21,
+        "hex": "#94B8D6",
+        "name": "Frost Sky"
+      },
+      {
+        "num": 22,
+        "hex": "#55739C",
+        "name": "Mistletoe Sage"
+      },
+      {
+        "num": 23,
+        "hex": "#B7B1A6",
+        "name": "Ice Mint"
+      },
+      {
+        "num": 24,
+        "hex": "#9AA3B4",
+        "name": "Frost Sky"
+      },
+      {
+        "num": 25,
+        "hex": "#68886F",
+        "name": "Mistletoe Sage"
+      },
+      {
+        "num": 26,
+        "hex": "#846B6B",
+        "name": "Hearth Stone"
+      }
+    ]
+  },
+  {
+    "id": "cbn-holiday-alpine-chalet",
+    "title": "Snowy Alpine Chalet Living",
+    "category": "Cozy Winter",
+    "difficulty": "Detailed",
+    "description": "Cozy Winter Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-holiday-alpine-chalet/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-holiday-alpine-chalet/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-holiday-alpine-chalet/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-holiday-alpine-chalet/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-holiday-alpine-chalet/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-holiday-alpine-chalet/meta.json",
+    "regionCount": 347,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#211410",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 2,
+        "hex": "#904A2D",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 3,
+        "hex": "#4C2D1F",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 4,
+        "hex": "#724229",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 5,
+        "hex": "#6A5043",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 6,
+        "hex": "#90684F",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 7,
+        "hex": "#BB692F",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 8,
+        "hex": "#CAAB94",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 9,
+        "hex": "#A46C40",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 10,
+        "hex": "#D9A26B",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 11,
+        "hex": "#ECA056",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 12,
+        "hex": "#F9CB69",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 13,
+        "hex": "#C5A254",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 14,
+        "hex": "#62582E",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 15,
+        "hex": "#6D87A2",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 16,
+        "hex": "#C4D9F0",
+        "name": "Snowflake White"
+      },
+      {
+        "num": 17,
+        "hex": "#8EA9CA",
+        "name": "Frost Sky"
+      },
+      {
+        "num": 18,
+        "hex": "#CFCAD6",
+        "name": "Ice Mint"
+      },
+      {
+        "num": 19,
+        "hex": "#837C84",
+        "name": "Hearth Stone"
+      }
+    ]
+  },
+  {
+    "id": "cbn-flower-bluebell-woodland",
+    "title": "Bluebell Woodland Path",
+    "category": "Flowers",
+    "difficulty": "Detailed",
+    "description": "Flowers Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-flower-bluebell-woodland/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-flower-bluebell-woodland/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-flower-bluebell-woodland/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-flower-bluebell-woodland/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-flower-bluebell-woodland/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-flower-bluebell-woodland/meta.json",
+    "regionCount": 467,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#E0DCB9",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 2,
+        "hex": "#B8B897",
+        "name": "Ice Mint"
+      },
+      {
+        "num": 3,
+        "hex": "#EEF1BC",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 4,
+        "hex": "#92A657",
+        "name": "Mistletoe Sage"
+      },
+      {
+        "num": 5,
+        "hex": "#C6DB8C",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 6,
+        "hex": "#738B40",
+        "name": "Mistletoe Sage"
+      },
+      {
+        "num": 7,
+        "hex": "#7B9065",
+        "name": "Mistletoe Sage"
+      },
+      {
+        "num": 8,
+        "hex": "#455F32",
+        "name": "Evergreen Pine"
+      },
+      {
+        "num": 9,
+        "hex": "#527639",
+        "name": "Evergreen Pine"
+      },
+      {
+        "num": 10,
+        "hex": "#354C39",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 11,
+        "hex": "#41505B",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 12,
+        "hex": "#4E5278",
+        "name": "Twilight Navy"
+      },
+      {
+        "num": 13,
+        "hex": "#8587B7",
+        "name": "Frost Sky"
+      },
+      {
+        "num": 14,
+        "hex": "#535393",
+        "name": "Twilight Navy"
+      },
+      {
+        "num": 15,
+        "hex": "#6D66C5",
+        "name": "Frost Sky"
+      },
+      {
+        "num": 16,
+        "hex": "#919CA1",
+        "name": "Frost Sky"
+      },
+      {
+        "num": 17,
+        "hex": "#959A87",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 18,
+        "hex": "#777C95",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 19,
+        "hex": "#61746A",
+        "name": "Mistletoe Sage"
+      },
+      {
+        "num": 20,
+        "hex": "#627055",
+        "name": "Mistletoe Sage"
+      },
+      {
+        "num": 21,
+        "hex": "#263328",
+        "name": "Espresso Cocoa"
+      }
+    ]
+  },
+  {
+    "id": "cbn-flower-poppy-wheat-field",
+    "title": "Poppy & Wheat Field",
+    "category": "Flowers",
+    "difficulty": "Masterpiece",
+    "description": "Flowers Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-flower-poppy-wheat-field/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-flower-poppy-wheat-field/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-flower-poppy-wheat-field/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-flower-poppy-wheat-field/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-flower-poppy-wheat-field/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-flower-poppy-wheat-field/meta.json",
+    "regionCount": 395,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#941D1C",
+        "name": "Holly Crimson"
+      },
+      {
+        "num": 2,
+        "hex": "#AE2220",
+        "name": "Holly Crimson"
+      },
+      {
+        "num": 3,
+        "hex": "#2F100D",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 4,
+        "hex": "#EE422B",
+        "name": "Tangerine Glow"
+      },
+      {
+        "num": 5,
+        "hex": "#D73F29",
+        "name": "Holly Crimson"
+      },
+      {
+        "num": 6,
+        "hex": "#994027",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 7,
+        "hex": "#773925",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 8,
+        "hex": "#E96436",
+        "name": "Tangerine Glow"
+      },
+      {
+        "num": 9,
+        "hex": "#5A2F1F",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 10,
+        "hex": "#734A2D",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 11,
+        "hex": "#85542D",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 12,
+        "hex": "#F8A563",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 13,
+        "hex": "#9D6533",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 14,
+        "hex": "#C9823E",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 15,
+        "hex": "#B37A3E",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 16,
+        "hex": "#D4994B",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 17,
+        "hex": "#E6A852",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 18,
+        "hex": "#BF9654",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 19,
+        "hex": "#EAC171",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 20,
+        "hex": "#EFD584",
+        "name": "Buttercream Gold"
+      }
+    ]
+  },
+  {
+    "id": "cbn-flower-camellia-tea-garden",
+    "title": "Camellia & Tea Garden",
+    "category": "Flowers",
+    "difficulty": "Detailed",
+    "description": "Flowers Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-flower-camellia-tea-garden/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-flower-camellia-tea-garden/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-flower-camellia-tea-garden/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-flower-camellia-tea-garden/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-flower-camellia-tea-garden/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-flower-camellia-tea-garden/meta.json",
+    "regionCount": 544,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#BD6154",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 2,
+        "hex": "#D87965",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 3,
+        "hex": "#7D4C41",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 4,
+        "hex": "#594E3C",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 5,
+        "hex": "#998A6D",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 6,
+        "hex": "#D8C8A3",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 7,
+        "hex": "#EFE2BE",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 8,
+        "hex": "#393528",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 9,
+        "hex": "#ADA583",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 10,
+        "hex": "#73724A",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 11,
+        "hex": "#7F8543",
+        "name": "Mistletoe Sage"
+      },
+      {
+        "num": 12,
+        "hex": "#A1A974",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 13,
+        "hex": "#70835B",
+        "name": "Mistletoe Sage"
+      },
+      {
+        "num": 14,
+        "hex": "#5A7146",
+        "name": "Evergreen Pine"
+      },
+      {
+        "num": 15,
+        "hex": "#3A4C32",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 16,
+        "hex": "#E1F0DA",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 17,
+        "hex": "#232D20",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 18,
+        "hex": "#91A383",
+        "name": "Hearth Stone"
+      }
+    ]
+  },
+  {
+    "id": "cbn-flower-magnolia-branch",
+    "title": "Magnolia Spring Branch",
+    "category": "Flowers",
+    "difficulty": "Cozy",
+    "description": "Flowers Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-flower-magnolia-branch/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-flower-magnolia-branch/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-flower-magnolia-branch/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-flower-magnolia-branch/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-flower-magnolia-branch/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-flower-magnolia-branch/meta.json",
+    "regionCount": 228,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#D19E9A",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 2,
+        "hex": "#BAA699",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 3,
+        "hex": "#E5D6C6",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 4,
+        "hex": "#9EA273",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 5,
+        "hex": "#8D9C54",
+        "name": "Mistletoe Sage"
+      },
+      {
+        "num": 6,
+        "hex": "#7A884A",
+        "name": "Mistletoe Sage"
+      },
+      {
+        "num": 7,
+        "hex": "#64723E",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 8,
+        "hex": "#BDC9EF",
+        "name": "Ice Mint"
+      },
+      {
+        "num": 9,
+        "hex": "#D7DFFA",
+        "name": "Snowflake White"
+      },
+      {
+        "num": 10,
+        "hex": "#B9BBC7",
+        "name": "Ice Mint"
+      },
+      {
+        "num": 11,
+        "hex": "#7F786F",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 12,
+        "hex": "#4F4E4B",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 13,
+        "hex": "#494936",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 14,
+        "hex": "#3A302A",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 15,
+        "hex": "#1A1817",
+        "name": "Espresso Cocoa"
+      }
+    ]
+  },
+  {
+    "id": "cbn-flower-foxglove-border",
+    "title": "Foxglove Cottage Border",
+    "category": "Flowers",
+    "difficulty": "Masterpiece",
+    "description": "Flowers Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-flower-foxglove-border/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-flower-foxglove-border/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-flower-foxglove-border/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-flower-foxglove-border/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-flower-foxglove-border/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-flower-foxglove-border/meta.json",
+    "regionCount": 500,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#A6755F",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 2,
+        "hex": "#D6A887",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 3,
+        "hex": "#6C5C49",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 4,
+        "hex": "#EACAA3",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 5,
+        "hex": "#98886D",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 6,
+        "hex": "#BAA784",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 7,
+        "hex": "#7C7153",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 8,
+        "hex": "#292C20",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 9,
+        "hex": "#6F874B",
+        "name": "Mistletoe Sage"
+      },
+      {
+        "num": 10,
+        "hex": "#576B3E",
+        "name": "Evergreen Pine"
+      },
+      {
+        "num": 11,
+        "hex": "#7D9467",
+        "name": "Mistletoe Sage"
+      },
+      {
+        "num": 12,
+        "hex": "#384B31",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 13,
+        "hex": "#BFDFE9",
+        "name": "Ice Mint"
+      },
+      {
+        "num": 14,
+        "hex": "#A06BA2",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 15,
+        "hex": "#8B4F84",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 16,
+        "hex": "#744A6E",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 17,
+        "hex": "#996681",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 18,
+        "hex": "#9D4C74",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 19,
+        "hex": "#66394E",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 20,
+        "hex": "#BE8B99",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 21,
+        "hex": "#9D7D91",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 22,
+        "hex": "#766F69",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 23,
+        "hex": "#51553F",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 24,
+        "hex": "#47363E",
+        "name": "Charcoal Slate"
+      }
+    ]
+  },
+  {
+    "id": "cbn-flower-bird-of-paradise",
+    "title": "Bird of Paradise Conservatory",
+    "category": "Flowers",
+    "difficulty": "Detailed",
+    "description": "Flowers Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-flower-bird-of-paradise/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-flower-bird-of-paradise/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-flower-bird-of-paradise/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-flower-bird-of-paradise/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-flower-bird-of-paradise/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-flower-bird-of-paradise/meta.json",
+    "regionCount": 359,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#783F2C",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 2,
+        "hex": "#9F5033",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 3,
+        "hex": "#DB6026",
+        "name": "Tangerine Glow"
+      },
+      {
+        "num": 4,
+        "hex": "#BD5C29",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 5,
+        "hex": "#4A382C",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 6,
+        "hex": "#E6772B",
+        "name": "Tangerine Glow"
+      },
+      {
+        "num": 7,
+        "hex": "#D07A3B",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 8,
+        "hex": "#6D5C4D",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 9,
+        "hex": "#A48160",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 10,
+        "hex": "#B5B482",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 11,
+        "hex": "#535231",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 12,
+        "hex": "#D3D49F",
+        "name": "Ice Mint"
+      },
+      {
+        "num": 13,
+        "hex": "#83854B",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 14,
+        "hex": "#E4ECD0",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 15,
+        "hex": "#569F5C",
+        "name": "Mistletoe Sage"
+      },
+      {
+        "num": 16,
+        "hex": "#2F7B52",
+        "name": "Evergreen Pine"
+      },
+      {
+        "num": 17,
+        "hex": "#286648",
+        "name": "Evergreen Pine"
+      },
+      {
+        "num": 18,
+        "hex": "#23503D",
+        "name": "Evergreen Pine"
+      },
+      {
+        "num": 19,
+        "hex": "#3B476D",
+        "name": "Twilight Navy"
+      },
+      {
+        "num": 20,
+        "hex": "#B4C6B8",
+        "name": "Ice Mint"
+      },
+      {
+        "num": 21,
+        "hex": "#878A68",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 22,
+        "hex": "#525A4F",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 23,
+        "hex": "#3B3B44",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 24,
+        "hex": "#1F231C",
+        "name": "Espresso Cocoa"
+      }
+    ]
+  },
+  {
+    "id": "cbn-flower-chamomile-honey-jar",
+    "title": "Chamomile & Honey Jar",
+    "category": "Flowers",
+    "difficulty": "Cozy",
+    "description": "Flowers Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-flower-chamomile-honey-jar/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-flower-chamomile-honey-jar/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-flower-chamomile-honey-jar/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-flower-chamomile-honey-jar/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-flower-chamomile-honey-jar/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-flower-chamomile-honey-jar/meta.json",
+    "regionCount": 210,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#3D190A",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 2,
+        "hex": "#6F3513",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 3,
+        "hex": "#8E5A32",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 4,
+        "hex": "#BC6A21",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 5,
+        "hex": "#BA824C",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 6,
+        "hex": "#D08E4A",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 7,
+        "hex": "#9A8163",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 8,
+        "hex": "#1B160F",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 9,
+        "hex": "#D98418",
+        "name": "Tangerine Glow"
+      },
+      {
+        "num": 10,
+        "hex": "#C8B69A",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 11,
+        "hex": "#EEC689",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 12,
+        "hex": "#D39A3A",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 13,
+        "hex": "#E5D6BA",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 14,
+        "hex": "#EAAF2E",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 15,
+        "hex": "#EFC561",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 16,
+        "hex": "#F7EDD6",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 17,
+        "hex": "#FDDC39",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 18,
+        "hex": "#37381E",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 19,
+        "hex": "#52562D",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 20,
+        "hex": "#6D7245",
+        "name": "Cinnamon Bark"
+      }
+    ]
+  },
+  {
+    "id": "cbn-flower-chrysanthemum-bouquet",
+    "title": "Chrysanthemum Autumn Bouquet",
+    "category": "Flowers",
+    "difficulty": "Masterpiece",
+    "description": "Flowers Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-flower-chrysanthemum-bouquet/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-flower-chrysanthemum-bouquet/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-flower-chrysanthemum-bouquet/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-flower-chrysanthemum-bouquet/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-flower-chrysanthemum-bouquet/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-flower-chrysanthemum-bouquet/meta.json",
+    "regionCount": 341,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#561E1C",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 2,
+        "hex": "#260C0A",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 3,
+        "hex": "#100503",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 4,
+        "hex": "#83361D",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 5,
+        "hex": "#341D14",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 6,
+        "hex": "#A5461F",
+        "name": "Holly Crimson"
+      },
+      {
+        "num": 7,
+        "hex": "#5E3A24",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 8,
+        "hex": "#7C614F",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 9,
+        "hex": "#784F32",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 10,
+        "hex": "#8E6443",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 11,
+        "hex": "#B16E2E",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 12,
+        "hex": "#9D652D",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 13,
+        "hex": "#B79670",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 14,
+        "hex": "#BD8239",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 15,
+        "hex": "#D1B188",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 16,
+        "hex": "#3F2E19",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 17,
+        "hex": "#D5963F",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 18,
+        "hex": "#5F5134",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 19,
+        "hex": "#4B491F",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 20,
+        "hex": "#69272B",
+        "name": "Espresso Cocoa"
+      }
+    ]
+  },
+  {
+    "id": "cbn-spider-daisy-petal",
+    "title": "Jumping Spider on Daisy Petal",
+    "category": "Critters",
+    "difficulty": "Cozy",
+    "description": "Critters Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-spider-daisy-petal/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-spider-daisy-petal/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-spider-daisy-petal/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-spider-daisy-petal/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-spider-daisy-petal/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-spider-daisy-petal/meta.json",
+    "regionCount": 89,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#AA6137",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 2,
+        "hex": "#EB8840",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 3,
+        "hex": "#423122",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 4,
+        "hex": "#E6A567",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 5,
+        "hex": "#DA9228",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 6,
+        "hex": "#EDC774",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 7,
+        "hex": "#191409",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 8,
+        "hex": "#F6E7BB",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 9,
+        "hex": "#FACE43",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 10,
+        "hex": "#F9F7DC",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 11,
+        "hex": "#CEE358",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 12,
+        "hex": "#7D9248",
+        "name": "Mistletoe Sage"
+      },
+      {
+        "num": 13,
+        "hex": "#395224",
+        "name": "Evergreen Pine"
+      },
+      {
+        "num": 14,
+        "hex": "#E89AA9",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 15,
+        "hex": "#653335",
+        "name": "Espresso Cocoa"
+      }
+    ]
+  },
+  {
+    "id": "cbn-spider-acorn-cap",
+    "title": "Jumping Spider in Acorn Cap",
+    "category": "Critters",
+    "difficulty": "Detailed",
+    "description": "Critters Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-spider-acorn-cap/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-spider-acorn-cap/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-spider-acorn-cap/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-spider-acorn-cap/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-spider-acorn-cap/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-spider-acorn-cap/meta.json",
+    "regionCount": 105,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#9D4629",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 2,
+        "hex": "#321E14",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 3,
+        "hex": "#58301C",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 4,
+        "hex": "#C56728",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 5,
+        "hex": "#89522B",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 6,
+        "hex": "#875C3E",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 7,
+        "hex": "#DB8637",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 8,
+        "hex": "#BD8D5E",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 9,
+        "hex": "#DFAB6D",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 10,
+        "hex": "#A8722F",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 11,
+        "hex": "#363212",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 12,
+        "hex": "#64601B",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 13,
+        "hex": "#C4C137",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 14,
+        "hex": "#818425",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 15,
+        "hex": "#989D2B",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 16,
+        "hex": "#A46267",
+        "name": "Hearth Stone"
+      }
+    ]
+  },
+  {
+    "id": "cbn-cat-cardboard-box",
+    "title": "Ginger Tabby in Cardboard Box",
+    "category": "Cats",
+    "difficulty": "Cozy",
+    "description": "Cats Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-cat-cardboard-box/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-cat-cardboard-box/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-cat-cardboard-box/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-cat-cardboard-box/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-cat-cardboard-box/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-cat-cardboard-box/meta.json",
+    "regionCount": 176,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#913425",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 2,
+        "hex": "#6F3E2B",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 3,
+        "hex": "#1E110B",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 4,
+        "hex": "#89573A",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 5,
+        "hex": "#866853",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 6,
+        "hex": "#B07B54",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 7,
+        "hex": "#C97C41",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 8,
+        "hex": "#37281A",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 9,
+        "hex": "#E8A768",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 10,
+        "hex": "#C7A98C",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 11,
+        "hex": "#F3C080",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 12,
+        "hex": "#796B3F",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 13,
+        "hex": "#FAF6DE",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 14,
+        "hex": "#4B4920",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 15,
+        "hex": "#ABAD4C",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 16,
+        "hex": "#72792E",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 17,
+        "hex": "#69716A",
+        "name": "Hearth Stone"
+      }
+    ]
+  },
+  {
+    "id": "cbn-cat-piano-keys",
+    "title": "Tuxedo Cat on Piano Keys",
+    "category": "Cats",
+    "difficulty": "Detailed",
+    "description": "Cats Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-cat-piano-keys/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-cat-piano-keys/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-cat-piano-keys/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-cat-piano-keys/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-cat-piano-keys/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-cat-piano-keys/meta.json",
+    "regionCount": 194,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#461712",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 2,
+        "hex": "#301A15",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 3,
+        "hex": "#6C2B1B",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 4,
+        "hex": "#1D1412",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 5,
+        "hex": "#8F4323",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 6,
+        "hex": "#876351",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 7,
+        "hex": "#B16137",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 8,
+        "hex": "#643B24",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 9,
+        "hex": "#B19377",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 10,
+        "hex": "#7B5329",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 11,
+        "hex": "#CEB698",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 12,
+        "hex": "#EEDFCB",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 13,
+        "hex": "#C39243",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 14,
+        "hex": "#D8BB88",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 15,
+        "hex": "#F5D990",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 16,
+        "hex": "#827F46",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 17,
+        "hex": "#434425",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 18,
+        "hex": "#9D817C",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 19,
+        "hex": "#473D36",
+        "name": "Charcoal Slate"
+      }
+    ]
+  },
+  {
+    "id": "cbn-cat-calico-fairy-lights",
+    "title": "Calico Cat & Fairy Lights",
+    "category": "Cats",
+    "difficulty": "Masterpiece",
+    "description": "Cats Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-cat-calico-fairy-lights/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-cat-calico-fairy-lights/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-cat-calico-fairy-lights/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-cat-calico-fairy-lights/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-cat-calico-fairy-lights/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-cat-calico-fairy-lights/meta.json",
+    "regionCount": 269,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#130D0D",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 2,
+        "hex": "#905C56",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 3,
+        "hex": "#614339",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 4,
+        "hex": "#967367",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 5,
+        "hex": "#AE8471",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 6,
+        "hex": "#C79D86",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 7,
+        "hex": "#805841",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 8,
+        "hex": "#AA764C",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 9,
+        "hex": "#DAA77F",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 10,
+        "hex": "#3C2F25",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 11,
+        "hex": "#CC7E3D",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 12,
+        "hex": "#EAC9AA",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 13,
+        "hex": "#C28F57",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 14,
+        "hex": "#E9BD89",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 15,
+        "hex": "#948B6C",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 16,
+        "hex": "#515F7D",
+        "name": "Twilight Navy"
+      },
+      {
+        "num": 17,
+        "hex": "#9E969A",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 18,
+        "hex": "#988783",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 19,
+        "hex": "#887781",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 20,
+        "hex": "#6C727F",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 21,
+        "hex": "#654E4F",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 22,
+        "hex": "#423F51",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 23,
+        "hex": "#382F39",
+        "name": "Charcoal Slate"
+      }
+    ]
+  },
+  {
+    "id": "cbn-cat-maine-coon-rocker",
+    "title": "Maine Coon on Porch Rocker",
+    "category": "Cats",
+    "difficulty": "Detailed",
+    "description": "Cats Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-cat-maine-coon-rocker/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-cat-maine-coon-rocker/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-cat-maine-coon-rocker/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-cat-maine-coon-rocker/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-cat-maine-coon-rocker/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-cat-maine-coon-rocker/meta.json",
+    "regionCount": 361,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#2E1912",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 2,
+        "hex": "#7E3C24",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 3,
+        "hex": "#AC4C21",
+        "name": "Holly Crimson"
+      },
+      {
+        "num": 4,
+        "hex": "#A65936",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 5,
+        "hex": "#523122",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 6,
+        "hex": "#D06B28",
+        "name": "Tangerine Glow"
+      },
+      {
+        "num": 7,
+        "hex": "#7C5F49",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 8,
+        "hex": "#67472D",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 9,
+        "hex": "#B16D33",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 10,
+        "hex": "#EE852A",
+        "name": "Tangerine Glow"
+      },
+      {
+        "num": 11,
+        "hex": "#B38355",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 12,
+        "hex": "#42382D",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 13,
+        "hex": "#AC8D6C",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 14,
+        "hex": "#DA8D3A",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 15,
+        "hex": "#927B62",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 16,
+        "hex": "#835E32",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 17,
+        "hex": "#E4AD65",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 18,
+        "hex": "#C2914B",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 19,
+        "hex": "#C2A06D",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 20,
+        "hex": "#EDC588",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 21,
+        "hex": "#E5CCA1",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 22,
+        "hex": "#A69F84",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 23,
+        "hex": "#EAEAD6",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 24,
+        "hex": "#615546",
+        "name": "Cinnamon Bark"
+      }
+    ]
+  },
+  {
+    "id": "cbn-cat-kittens-milk-bowl",
+    "title": "Two Kittens & Milk Bowl",
+    "category": "Cats",
+    "difficulty": "Cozy",
+    "description": "Cats Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-cat-kittens-milk-bowl/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-cat-kittens-milk-bowl/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-cat-kittens-milk-bowl/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-cat-kittens-milk-bowl/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-cat-kittens-milk-bowl/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-cat-kittens-milk-bowl/meta.json",
+    "regionCount": 111,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#A06046",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 2,
+        "hex": "#17110F",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 3,
+        "hex": "#9E7052",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 4,
+        "hex": "#DC9D6B",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 5,
+        "hex": "#736252",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 6,
+        "hex": "#BE9977",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 7,
+        "hex": "#F4CD9B",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 8,
+        "hex": "#D1C2B0",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 9,
+        "hex": "#F6EEDD",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 10,
+        "hex": "#FDEBC1",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 11,
+        "hex": "#665D39",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 12,
+        "hex": "#A1B6C3",
+        "name": "Ice Mint"
+      },
+      {
+        "num": 13,
+        "hex": "#968571",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 14,
+        "hex": "#6E7B89",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 15,
+        "hex": "#353A40",
+        "name": "Charcoal Slate"
+      }
+    ]
+  },
+  {
+    "id": "cbn-cat-sunlit-laundry",
+    "title": "Cat Curled in Sunlit Laundry",
+    "category": "Cats",
+    "difficulty": "Cozy",
+    "description": "Cats Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-cat-sunlit-laundry/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-cat-sunlit-laundry/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-cat-sunlit-laundry/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-cat-sunlit-laundry/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-cat-sunlit-laundry/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-cat-sunlit-laundry/meta.json",
+    "regionCount": 134,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#AD877D",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 2,
+        "hex": "#654D3F",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 3,
+        "hex": "#886D59",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 4,
+        "hex": "#1A1510",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 5,
+        "hex": "#A07A5B",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 6,
+        "hex": "#B29E87",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 7,
+        "hex": "#DDBA86",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 8,
+        "hex": "#D9B36D",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 9,
+        "hex": "#C9BDA0",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 10,
+        "hex": "#E4D8AD",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 11,
+        "hex": "#F6F0D5",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 12,
+        "hex": "#BEBE65",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 13,
+        "hex": "#5E6138",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 14,
+        "hex": "#939B61",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 15,
+        "hex": "#9A8690",
+        "name": "Hearth Stone"
+      }
+    ]
+  },
+  {
+    "id": "cbn-cat-goldfish-bowl",
+    "title": "Cat Watching Goldfish Bowl",
+    "category": "Cats",
+    "difficulty": "Detailed",
+    "description": "Cats Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-cat-goldfish-bowl/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-cat-goldfish-bowl/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-cat-goldfish-bowl/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-cat-goldfish-bowl/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-cat-goldfish-bowl/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-cat-goldfish-bowl/meta.json",
+    "regionCount": 172,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#4A2D1F",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 2,
+        "hex": "#683E2A",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 3,
+        "hex": "#110904",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 4,
+        "hex": "#814C29",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 5,
+        "hex": "#B36E3E",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 6,
+        "hex": "#B07E57",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 7,
+        "hex": "#8E7057",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 8,
+        "hex": "#DB8B41",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 9,
+        "hex": "#C4A681",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 10,
+        "hex": "#F4CC8F",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 11,
+        "hex": "#E9D2AC",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 12,
+        "hex": "#FCF5DB",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 13,
+        "hex": "#4A4527",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 14,
+        "hex": "#5E5F2E",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 15,
+        "hex": "#7F9748",
+        "name": "Mistletoe Sage"
+      },
+      {
+        "num": 16,
+        "hex": "#647B3F",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 17,
+        "hex": "#B3CEA4",
+        "name": "Ice Mint"
+      },
+      {
+        "num": 18,
+        "hex": "#DFFDF7",
+        "name": "Snowflake White"
+      }
+    ]
+  },
+  {
+    "id": "cbn-cat-autumn-leaves",
+    "title": "Sleepy Cat in Autumn Leaves",
+    "category": "Cats",
+    "difficulty": "Masterpiece",
+    "description": "Cats Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-cat-autumn-leaves/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-cat-autumn-leaves/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-cat-autumn-leaves/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-cat-autumn-leaves/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-cat-autumn-leaves/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-cat-autumn-leaves/meta.json",
+    "regionCount": 227,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#8B2D20",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 2,
+        "hex": "#190A07",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 3,
+        "hex": "#441910",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 4,
+        "hex": "#BA4428",
+        "name": "Holly Crimson"
+      },
+      {
+        "num": 5,
+        "hex": "#74381E",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 6,
+        "hex": "#9B4B21",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 7,
+        "hex": "#C06A2B",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 8,
+        "hex": "#A86028",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 9,
+        "hex": "#CBA17C",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 10,
+        "hex": "#8C5C2B",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 11,
+        "hex": "#61472C",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 12,
+        "hex": "#E99C4C",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 13,
+        "hex": "#443422",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 14,
+        "hex": "#D8A156",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 15,
+        "hex": "#937C58",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 16,
+        "hex": "#776545",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 17,
+        "hex": "#F7CC81",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 18,
+        "hex": "#F7E6C7",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 19,
+        "hex": "#847636",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 20,
+        "hex": "#92812C",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 21,
+        "hex": "#A99C37",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 22,
+        "hex": "#5F5A1C",
+        "name": "Cinnamon Bark"
+      }
+    ]
+  },
+  {
+    "id": "cbn-home-sunlit-conservatory",
+    "title": "Sunlit Glass Conservatory",
+    "category": "Home Layouts",
+    "difficulty": "Masterpiece",
+    "description": "Home Layouts Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-home-sunlit-conservatory/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-home-sunlit-conservatory/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-home-sunlit-conservatory/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-home-sunlit-conservatory/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-home-sunlit-conservatory/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-home-sunlit-conservatory/meta.json",
+    "regionCount": 513,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#B57A43",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 2,
+        "hex": "#7D5A38",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 3,
+        "hex": "#61472C",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 4,
+        "hex": "#A58559",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 5,
+        "hex": "#C19961",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 6,
+        "hex": "#392F1E",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 7,
+        "hex": "#F2CF88",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 8,
+        "hex": "#E1C772",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 9,
+        "hex": "#B7AE6D",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 10,
+        "hex": "#A89D45",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 11,
+        "hex": "#BFB248",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 12,
+        "hex": "#DDD9AB",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 13,
+        "hex": "#908B49",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 14,
+        "hex": "#FBF8CB",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 15,
+        "hex": "#B8B996",
+        "name": "Ice Mint"
+      },
+      {
+        "num": 16,
+        "hex": "#727436",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 17,
+        "hex": "#444527",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 18,
+        "hex": "#7F8158",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 19,
+        "hex": "#5D5F2E",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 20,
+        "hex": "#999D6B",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 21,
+        "hex": "#E1E9CD",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 22,
+        "hex": "#5E6448",
+        "name": "Cinnamon Bark"
+      }
+    ]
+  },
+  {
+    "id": "cbn-home-coastal-sunroom",
+    "title": "Coastal Driftwood Sunroom",
+    "category": "Home Layouts",
+    "difficulty": "Cozy",
+    "description": "Home Layouts Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-home-coastal-sunroom/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-home-coastal-sunroom/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-home-coastal-sunroom/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-home-coastal-sunroom/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-home-coastal-sunroom/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-home-coastal-sunroom/meta.json",
+    "regionCount": 176,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#41362B",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 2,
+        "hex": "#968164",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 3,
+        "hex": "#675A48",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 4,
+        "hex": "#D2B990",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 5,
+        "hex": "#E1D5BD",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 6,
+        "hex": "#D2CDA2",
+        "name": "Ice Mint"
+      },
+      {
+        "num": 7,
+        "hex": "#B7B794",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 8,
+        "hex": "#F0F5E9",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 9,
+        "hex": "#C4D7D6",
+        "name": "Ice Mint"
+      },
+      {
+        "num": 10,
+        "hex": "#DBF3F4",
+        "name": "Snowflake White"
+      },
+      {
+        "num": 11,
+        "hex": "#BBB8AC",
+        "name": "Ice Mint"
+      },
+      {
+        "num": 12,
+        "hex": "#A0B1B1",
+        "name": "Ice Mint"
+      },
+      {
+        "num": 13,
+        "hex": "#A59C8C",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 14,
+        "hex": "#839091",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 15,
+        "hex": "#889478",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 16,
+        "hex": "#887F71",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 17,
+        "hex": "#6B7059",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 18,
+        "hex": "#5C635D",
+        "name": "Hearth Stone"
+      }
+    ]
+  },
+  {
+    "id": "cbn-home-parisian-balcony",
+    "title": "Parisian Balcony Bistro",
+    "category": "Home Layouts",
+    "difficulty": "Detailed",
+    "description": "Home Layouts Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-home-parisian-balcony/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-home-parisian-balcony/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-home-parisian-balcony/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-home-parisian-balcony/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-home-parisian-balcony/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-home-parisian-balcony/meta.json",
+    "regionCount": 355,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#6A4D45",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 2,
+        "hex": "#4C2519",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 3,
+        "hex": "#66382A",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 4,
+        "hex": "#94482B",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 5,
+        "hex": "#4F372D",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 6,
+        "hex": "#7E5747",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 7,
+        "hex": "#AB562E",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 8,
+        "hex": "#9A6E56",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 9,
+        "hex": "#A56846",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 10,
+        "hex": "#B98A64",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 11,
+        "hex": "#DA945B",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 12,
+        "hex": "#D8B392",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 13,
+        "hex": "#F4BC82",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 14,
+        "hex": "#D1AE7E",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 15,
+        "hex": "#6F5630",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 16,
+        "hex": "#EBC991",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 17,
+        "hex": "#72515C",
+        "name": "Cinnamon Bark"
+      }
+    ]
+  },
+  {
+    "id": "cbn-home-nordic-sauna",
+    "title": "Warm Timber Sauna & Spa",
+    "category": "Home Layouts",
+    "difficulty": "Cozy",
+    "description": "Home Layouts Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-home-nordic-sauna/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-home-nordic-sauna/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-home-nordic-sauna/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-home-nordic-sauna/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-home-nordic-sauna/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-home-nordic-sauna/meta.json",
+    "regionCount": 159,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#4A2A1D",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 2,
+        "hex": "#6A3C25",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 3,
+        "hex": "#31251E",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 4,
+        "hex": "#885131",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 5,
+        "hex": "#D1753D",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 6,
+        "hex": "#A8663B",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 7,
+        "hex": "#BD7B4A",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 8,
+        "hex": "#A97E58",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 9,
+        "hex": "#E09C60",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 10,
+        "hex": "#514830",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 11,
+        "hex": "#7D7045",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 12,
+        "hex": "#E8F4FB",
+        "name": "Snowflake White"
+      },
+      {
+        "num": 13,
+        "hex": "#4B5F6D",
+        "name": "Twilight Navy"
+      },
+      {
+        "num": 14,
+        "hex": "#ADBED0",
+        "name": "Ice Mint"
+      },
+      {
+        "num": 15,
+        "hex": "#8C9DB3",
+        "name": "Frost Sky"
+      },
+      {
+        "num": 16,
+        "hex": "#767375",
+        "name": "Hearth Stone"
+      }
+    ]
+  },
+  {
+    "id": "cbn-home-brick-vinyl-loft",
+    "title": "Vintage Vinyl & Plant Loft",
+    "category": "Home Layouts",
+    "difficulty": "Masterpiece",
+    "description": "Home Layouts Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-home-brick-vinyl-loft/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-home-brick-vinyl-loft/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-home-brick-vinyl-loft/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-home-brick-vinyl-loft/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-home-brick-vinyl-loft/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-home-brick-vinyl-loft/meta.json",
+    "regionCount": 514,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#874021",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 2,
+        "hex": "#C1663E",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 3,
+        "hex": "#5C3727",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 4,
+        "hex": "#6F412C",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 5,
+        "hex": "#5E4639",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 6,
+        "hex": "#8A583B",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 7,
+        "hex": "#775842",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 8,
+        "hex": "#AA7148",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 9,
+        "hex": "#A48367",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 10,
+        "hex": "#382E25",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 11,
+        "hex": "#D69351",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 12,
+        "hex": "#EAB178",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 13,
+        "hex": "#BA8B5C",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 14,
+        "hex": "#EAAB53",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 15,
+        "hex": "#DAC79B",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 16,
+        "hex": "#EDE1BC",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 17,
+        "hex": "#B7A35C",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 18,
+        "hex": "#746B37",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 19,
+        "hex": "#9C9668",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 20,
+        "hex": "#9F9E45",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 21,
+        "hex": "#4F5027",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 22,
+        "hex": "#A6C29D",
+        "name": "Ice Mint"
+      },
+      {
+        "num": 23,
+        "hex": "#EEFAF3",
+        "name": "Snowflake White"
+      },
+      {
+        "num": 24,
+        "hex": "#706658",
+        "name": "Hearth Stone"
+      }
+    ]
+  },
+  {
+    "id": "cbn-home-ceramicist-studio",
+    "title": "Minimalist Ceramicist Studio",
+    "category": "Home Layouts",
+    "difficulty": "Detailed",
+    "description": "Home Layouts Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-home-ceramicist-studio/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-home-ceramicist-studio/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-home-ceramicist-studio/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-home-ceramicist-studio/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-home-ceramicist-studio/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-home-ceramicist-studio/meta.json",
+    "regionCount": 253,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#8A664D",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 2,
+        "hex": "#332A24",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 3,
+        "hex": "#6F5440",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 4,
+        "hex": "#4C3C30",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 5,
+        "hex": "#9C7251",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 6,
+        "hex": "#A18269",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 7,
+        "hex": "#C9A179",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 8,
+        "hex": "#BBA58C",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 9,
+        "hex": "#E2BF97",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 10,
+        "hex": "#DACAB2",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 11,
+        "hex": "#F8F1DD",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 12,
+        "hex": "#5E623C",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 13,
+        "hex": "#82795F",
+        "name": "Hearth Stone"
+      }
+    ]
+  },
+  {
+    "id": "cbn-home-attic-bunk-nook",
+    "title": "Cozy Attic Bunk-Bed Nook",
+    "category": "Home Layouts",
+    "difficulty": "Cozy",
+    "description": "Home Layouts Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-home-attic-bunk-nook/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-home-attic-bunk-nook/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-home-attic-bunk-nook/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-home-attic-bunk-nook/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-home-attic-bunk-nook/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-home-attic-bunk-nook/meta.json",
+    "regionCount": 213,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#24140D",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 2,
+        "hex": "#4D2917",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 3,
+        "hex": "#D87234",
+        "name": "Tangerine Glow"
+      },
+      {
+        "num": 4,
+        "hex": "#6C3C1F",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 5,
+        "hex": "#A36B43",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 6,
+        "hex": "#655141",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 7,
+        "hex": "#A0622E",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 8,
+        "hex": "#BC7434",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 9,
+        "hex": "#896B51",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 10,
+        "hex": "#A18361",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 11,
+        "hex": "#DD9C43",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 12,
+        "hex": "#D1A667",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 13,
+        "hex": "#F1C169",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 14,
+        "hex": "#4C5293",
+        "name": "Twilight Navy"
+      },
+      {
+        "num": 15,
+        "hex": "#887177",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 16,
+        "hex": "#303027",
+        "name": "Espresso Cocoa"
+      }
+    ]
+  },
+  {
+    "id": "cbn-home-stone-wine-cellar",
+    "title": "Rustic Stone Bread Cellar",
+    "category": "Home Layouts",
+    "difficulty": "Masterpiece",
+    "description": "Home Layouts Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-home-stone-wine-cellar/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-home-stone-wine-cellar/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-home-stone-wine-cellar/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-home-stone-wine-cellar/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-home-stone-wine-cellar/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-home-stone-wine-cellar/meta.json",
+    "regionCount": 314,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#512D1D",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 2,
+        "hex": "#312118",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 3,
+        "hex": "#1D130E",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 4,
+        "hex": "#784B2E",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 5,
+        "hex": "#593B28",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 6,
+        "hex": "#945C35",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 7,
+        "hex": "#B0652F",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 8,
+        "hex": "#A46D43",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 9,
+        "hex": "#BB7940",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 10,
+        "hex": "#DD8F49",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 11,
+        "hex": "#AA8767",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 12,
+        "hex": "#D9AF81",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 13,
+        "hex": "#CD9559",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 14,
+        "hex": "#F1AF5E",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 15,
+        "hex": "#EBA23F",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 16,
+        "hex": "#F3CE83",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 17,
+        "hex": "#685928",
+        "name": "Cinnamon Bark"
+      }
+    ]
+  },
+  {
+    "id": "cbn-holiday-weenie-sweater-tree",
+    "title": "Weenie Dog Sweater by Tree",
+    "category": "Weenie Dogs",
+    "difficulty": "Cozy",
+    "description": "Weenie Dogs Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-holiday-weenie-sweater-tree/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-holiday-weenie-sweater-tree/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-holiday-weenie-sweater-tree/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-holiday-weenie-sweater-tree/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-holiday-weenie-sweater-tree/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-holiday-weenie-sweater-tree/meta.json",
+    "regionCount": 213,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#7B2E29",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 2,
+        "hex": "#9F362C",
+        "name": "Holly Crimson"
+      },
+      {
+        "num": 3,
+        "hex": "#C14432",
+        "name": "Holly Crimson"
+      },
+      {
+        "num": 4,
+        "hex": "#1B0D09",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 5,
+        "hex": "#5F3423",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 6,
+        "hex": "#944D28",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 7,
+        "hex": "#CD6A2C",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 8,
+        "hex": "#2D1E14",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 9,
+        "hex": "#CB8F68",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 10,
+        "hex": "#B47636",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 11,
+        "hex": "#D29340",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 12,
+        "hex": "#F4CE81",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 13,
+        "hex": "#7B682D",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 14,
+        "hex": "#595227",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 15,
+        "hex": "#394124",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 16,
+        "hex": "#667D40",
+        "name": "Mistletoe Sage"
+      },
+      {
+        "num": 17,
+        "hex": "#435E37",
+        "name": "Evergreen Pine"
+      },
+      {
+        "num": 18,
+        "hex": "#5A6D84",
+        "name": "Mistletoe Sage"
+      },
+      {
+        "num": 19,
+        "hex": "#324055",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 20,
+        "hex": "#706662",
+        "name": "Hearth Stone"
+      }
+    ]
+  },
+  {
+    "id": "cbn-holiday-hamster-gingerbread",
+    "title": "Hamster in Gingerbread House",
+    "category": "Cozy Hamsters",
+    "difficulty": "Detailed",
+    "description": "Cozy Hamsters Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-holiday-hamster-gingerbread/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-holiday-hamster-gingerbread/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-holiday-hamster-gingerbread/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-holiday-hamster-gingerbread/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-holiday-hamster-gingerbread/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-holiday-hamster-gingerbread/meta.json",
+    "regionCount": 197,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#C64941",
+        "name": "Holly Crimson"
+      },
+      {
+        "num": 2,
+        "hex": "#D1726B",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 3,
+        "hex": "#CF8E87",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 4,
+        "hex": "#5C3B31",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 5,
+        "hex": "#7F4E39",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 6,
+        "hex": "#B47A4B",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 7,
+        "hex": "#EACDAC",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 8,
+        "hex": "#DFA562",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 9,
+        "hex": "#F8DB99",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 10,
+        "hex": "#DCB94F",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 11,
+        "hex": "#5FB054",
+        "name": "Mistletoe Sage"
+      },
+      {
+        "num": 12,
+        "hex": "#4C8844",
+        "name": "Evergreen Pine"
+      },
+      {
+        "num": 13,
+        "hex": "#374A6E",
+        "name": "Twilight Navy"
+      },
+      {
+        "num": 14,
+        "hex": "#9BA2C0",
+        "name": "Frost Sky"
+      },
+      {
+        "num": 15,
+        "hex": "#A03639",
+        "name": "Holly Crimson"
+      },
+      {
+        "num": 16,
+        "hex": "#E5DFE1",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 17,
+        "hex": "#C5C6D4",
+        "name": "Ice Mint"
+      },
+      {
+        "num": 18,
+        "hex": "#A38E8C",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 19,
+        "hex": "#4A5B61",
+        "name": "Twilight Navy"
+      },
+      {
+        "num": 20,
+        "hex": "#2B2625",
+        "name": "Espresso Cocoa"
+      }
+    ]
+  },
+  {
+    "id": "cbn-seasonal-autumn-diner-pie",
+    "title": "Autumn Diner Pie Booth",
+    "category": "2000s Fall",
+    "difficulty": "Detailed",
+    "description": "2000s Fall Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-seasonal-autumn-diner-pie/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-seasonal-autumn-diner-pie/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-seasonal-autumn-diner-pie/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-seasonal-autumn-diner-pie/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-seasonal-autumn-diner-pie/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-seasonal-autumn-diner-pie/meta.json",
+    "regionCount": 188,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#703D1F",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 2,
+        "hex": "#645143",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 3,
+        "hex": "#876E5B",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 4,
+        "hex": "#A06230",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 5,
+        "hex": "#201913",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 6,
+        "hex": "#A27B55",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 7,
+        "hex": "#D27D29",
+        "name": "Tangerine Glow"
+      },
+      {
+        "num": 8,
+        "hex": "#BE864C",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 9,
+        "hex": "#A28669",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 10,
+        "hex": "#C7A475",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 11,
+        "hex": "#DCC4A0",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 12,
+        "hex": "#EAAC47",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 13,
+        "hex": "#ECCE99",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 14,
+        "hex": "#F2C467",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 15,
+        "hex": "#EFF1D7",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 16,
+        "hex": "#67947D",
+        "name": "Mistletoe Sage"
+      },
+      {
+        "num": 17,
+        "hex": "#7BAC99",
+        "name": "Mistletoe Sage"
+      },
+      {
+        "num": 18,
+        "hex": "#38786C",
+        "name": "Twilight Navy"
+      },
+      {
+        "num": 19,
+        "hex": "#214944",
+        "name": "Evergreen Pine"
+      }
+    ]
+  },
+  {
+    "id": "cbn-seasonal-halloween-porch",
+    "title": "Halloween Lantern Porch",
+    "category": "2000s Halloween",
+    "difficulty": "Masterpiece",
+    "description": "2000s Halloween Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-seasonal-halloween-porch/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-seasonal-halloween-porch/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-seasonal-halloween-porch/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-seasonal-halloween-porch/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-seasonal-halloween-porch/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-seasonal-halloween-porch/meta.json",
+    "regionCount": 402,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#42201C",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 2,
+        "hex": "#B26B61",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 3,
+        "hex": "#6A2A1F",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 4,
+        "hex": "#604742",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 5,
+        "hex": "#BD461D",
+        "name": "Holly Crimson"
+      },
+      {
+        "num": 6,
+        "hex": "#4C3831",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 7,
+        "hex": "#7C4027",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 8,
+        "hex": "#AB5120",
+        "name": "Holly Crimson"
+      },
+      {
+        "num": 9,
+        "hex": "#704B35",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 10,
+        "hex": "#915832",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 11,
+        "hex": "#D5691F",
+        "name": "Tangerine Glow"
+      },
+      {
+        "num": 12,
+        "hex": "#8F6344",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 13,
+        "hex": "#B66423",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 14,
+        "hex": "#B87D46",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 15,
+        "hex": "#EDA45C",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 16,
+        "hex": "#E18E31",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 17,
+        "hex": "#F6C26B",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 18,
+        "hex": "#363826",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 19,
+        "hex": "#4B4578",
+        "name": "Twilight Navy"
+      },
+      {
+        "num": 20,
+        "hex": "#2E2A44",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 21,
+        "hex": "#77436A",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 22,
+        "hex": "#8E5B6C",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 23,
+        "hex": "#2A2627",
+        "name": "Espresso Cocoa"
+      }
+    ]
+  },
+  {
+    "id": "cbn-seasonal-snowy-lighthouse",
+    "title": "Snowy Lighthouse Harbor",
+    "category": "Cozy Winter",
+    "difficulty": "Masterpiece",
+    "description": "Cozy Winter Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-seasonal-snowy-lighthouse/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-seasonal-snowy-lighthouse/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-seasonal-snowy-lighthouse/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-seasonal-snowy-lighthouse/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-seasonal-snowy-lighthouse/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-seasonal-snowy-lighthouse/meta.json",
+    "regionCount": 229,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#8A3D35",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 2,
+        "hex": "#A84437",
+        "name": "Holly Crimson"
+      },
+      {
+        "num": 3,
+        "hex": "#A16D63",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 4,
+        "hex": "#774739",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 5,
+        "hex": "#BF5D34",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 6,
+        "hex": "#EDE2DC",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 7,
+        "hex": "#665449",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 8,
+        "hex": "#DFA058",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 9,
+        "hex": "#AB8C5B",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 10,
+        "hex": "#617491",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 11,
+        "hex": "#354665",
+        "name": "Twilight Navy"
+      },
+      {
+        "num": 12,
+        "hex": "#A9B9D9",
+        "name": "Ice Mint"
+      },
+      {
+        "num": 13,
+        "hex": "#D0DAF0",
+        "name": "Snowflake White"
+      },
+      {
+        "num": 14,
+        "hex": "#2A303F",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 15,
+        "hex": "#D4D0D7",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 16,
+        "hex": "#ABAABA",
+        "name": "Ice Mint"
+      },
+      {
+        "num": 17,
+        "hex": "#898A92",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 18,
+        "hex": "#4B4C53",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 19,
+        "hex": "#405244",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 20,
+        "hex": "#423834",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 21,
+        "hex": "#221F24",
+        "name": "Espresso Cocoa"
+      }
+    ]
+  },
+  {
+    "id": "cbn-holiday-cinnamon-roll-bakery",
+    "title": "Cinnamon Roll Bakery Counter",
+    "category": "Holiday Baking",
+    "difficulty": "Detailed",
+    "description": "Holiday Baking Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-holiday-cinnamon-roll-bakery/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-holiday-cinnamon-roll-bakery/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-holiday-cinnamon-roll-bakery/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-holiday-cinnamon-roll-bakery/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-holiday-cinnamon-roll-bakery/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-holiday-cinnamon-roll-bakery/meta.json",
+    "regionCount": 336,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#341A11",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 2,
+        "hex": "#AD4A29",
+        "name": "Holly Crimson"
+      },
+      {
+        "num": 3,
+        "hex": "#4D2617",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 4,
+        "hex": "#6A361E",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 5,
+        "hex": "#934E29",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 6,
+        "hex": "#905D3D",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 7,
+        "hex": "#B36533",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 8,
+        "hex": "#CE702E",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 9,
+        "hex": "#B17849",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 10,
+        "hex": "#C7A486",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 11,
+        "hex": "#D29C67",
+        "name": "Warm Honey"
+      },
+      {
+        "num": 12,
+        "hex": "#9B7D5D",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 13,
+        "hex": "#6B512C",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 14,
+        "hex": "#F4DEB8",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 15,
+        "hex": "#15120B",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 16,
+        "hex": "#F9C764",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 17,
+        "hex": "#524D3A",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 18,
+        "hex": "#68643C",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 19,
+        "hex": "#FCF287",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 20,
+        "hex": "#38371F",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 21,
+        "hex": "#979B89",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 22,
+        "hex": "#757661",
+        "name": "Hearth Stone"
+      }
+    ]
+  },
+  {
+    "id": "cbn-holiday-snowy-bookshop",
+    "title": "Cozy Bookshop Window in Snow",
+    "category": "Cozy Winter",
+    "difficulty": "Detailed",
+    "description": "Cozy Winter Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-holiday-snowy-bookshop/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-holiday-snowy-bookshop/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-holiday-snowy-bookshop/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-holiday-snowy-bookshop/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-holiday-snowy-bookshop/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-holiday-snowy-bookshop/meta.json",
+    "regionCount": 370,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#5B3B2F",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 2,
+        "hex": "#8B563C",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 3,
+        "hex": "#C19E88",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 4,
+        "hex": "#9E775C",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 5,
+        "hex": "#AF7349",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 6,
+        "hex": "#BC8C5D",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 7,
+        "hex": "#DCAA73",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 8,
+        "hex": "#5C513E",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 9,
+        "hex": "#90794C",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 10,
+        "hex": "#FBE4A0",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 11,
+        "hex": "#8997B8",
+        "name": "Frost Sky"
+      },
+      {
+        "num": 12,
+        "hex": "#A7B5D9",
+        "name": "Ice Mint"
+      },
+      {
+        "num": 13,
+        "hex": "#515F8A",
+        "name": "Twilight Navy"
+      },
+      {
+        "num": 14,
+        "hex": "#BEC3DC",
+        "name": "Ice Mint"
+      },
+      {
+        "num": 15,
+        "hex": "#D4D3E0",
+        "name": "Soft Paper Cream"
+      },
+      {
+        "num": 16,
+        "hex": "#9E8E8F",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 17,
+        "hex": "#887D89",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 18,
+        "hex": "#716778",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 19,
+        "hex": "#6E5955",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 20,
+        "hex": "#5C4C51",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 21,
+        "hex": "#45485D",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 22,
+        "hex": "#44443C",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 23,
+        "hex": "#3C2F30",
+        "name": "Espresso Cocoa"
+      }
+    ]
+  },
+  {
+    "id": "cbn-holiday-mistletoe-doorway",
+    "title": "Mistletoe Doorway Garlands",
+    "category": "Christmas",
+    "difficulty": "Cozy",
+    "description": "Christmas Color-by-Number illustration.",
+    "kind": "baked",
+    "artImageUrl": "/assets/cbn/cbn-holiday-mistletoe-doorway/art.jpg",
+    "thumbUrl": "/assets/cbn/cbn-holiday-mistletoe-doorway/thumb.webp",
+    "stockImageUrl": "/assets/cbn/cbn-holiday-mistletoe-doorway/art.jpg",
+    "referenceColorUrl": "/assets/cbn/cbn-holiday-mistletoe-doorway/art.jpg",
+    "idMapUrl": "/assets/cbn/cbn-holiday-mistletoe-doorway/idmap.png",
+    "metaUrl": "/assets/cbn/cbn-holiday-mistletoe-doorway/meta.json",
+    "regionCount": 212,
+    "palette": [
+      {
+        "num": 1,
+        "hex": "#574238",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 2,
+        "hex": "#68432D",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 3,
+        "hex": "#8B5C3D",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 4,
+        "hex": "#BF9772",
+        "name": "Candy Pink"
+      },
+      {
+        "num": 5,
+        "hex": "#B08447",
+        "name": "Spiced Ginger"
+      },
+      {
+        "num": 6,
+        "hex": "#F7BE61",
+        "name": "Buttercream Gold"
+      },
+      {
+        "num": 7,
+        "hex": "#645C33",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 8,
+        "hex": "#313021",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 9,
+        "hex": "#3D4128",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 10,
+        "hex": "#E0E5EA",
+        "name": "Snowflake White"
+      },
+      {
+        "num": 11,
+        "hex": "#C2C9D4",
+        "name": "Ice Mint"
+      },
+      {
+        "num": 12,
+        "hex": "#551D26",
+        "name": "Espresso Cocoa"
+      },
+      {
+        "num": 13,
+        "hex": "#812A34",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 14,
+        "hex": "#9A887C",
+        "name": "Hearth Stone"
+      },
+      {
+        "num": 15,
+        "hex": "#756055",
+        "name": "Cinnamon Bark"
+      },
+      {
+        "num": 16,
+        "hex": "#464355",
+        "name": "Charcoal Slate"
+      },
+      {
+        "num": 17,
+        "hex": "#201C19",
+        "name": "Espresso Cocoa"
+      }
+    ]
+  }
 ];

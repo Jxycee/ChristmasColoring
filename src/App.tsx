@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { auth, signInWithGoogle, signOutUser } from './lib/firebase';
 import {
@@ -20,14 +20,30 @@ import { STOCK_COLORING_PAGES } from './data/stockPages';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { TopNav } from './components/TopNav';
 import { HomeView } from './components/HomeView';
-import { LibraryView } from './components/LibraryView';
-import { GalleryView } from './components/GalleryView';
-import { CustomArtView } from './components/CustomArtView';
-import { ColoringStudio } from './components/ColoringStudio';
-import { ColorByNumberView } from './components/ColorByNumberView';
-import { ColorByNumberStudio } from './components/ColorByNumberStudio';
+const LibraryView = lazy(() =>
+  import('./components/LibraryView').then((m) => ({ default: m.LibraryView }))
+);
+const GalleryView = lazy(() =>
+  import('./components/GalleryView').then((m) => ({ default: m.GalleryView }))
+);
+const CustomArtView = lazy(() =>
+  import('./components/CustomArtView').then((m) => ({ default: m.CustomArtView }))
+);
+const ColoringStudio = lazy(() =>
+  import('./components/ColoringStudio').then((m) => ({ default: m.ColoringStudio }))
+);
+const ColorByNumberView = lazy(() =>
+  import('./components/ColorByNumberView').then((m) => ({ default: m.ColorByNumberView }))
+);
+const ColorByNumberStudio = lazy(() =>
+  import('./components/ColorByNumberStudio').then((m) => ({ default: m.ColorByNumberStudio }))
+);
+const BrushQaRunner = lazy(() =>
+  import('./components/BrushQaRunner').then((m) => ({ default: m.BrushQaRunner }))
+);
+import { type ColorByNumberGalleryItem } from './components/ColorByNumberView';
 import { PagePreviewModal } from './components/PagePreviewModal';
-import type { ColorByNumberPageDef } from './data/colorByNumberPages';
+import { COLOR_BY_NUMBER_PAGES, type ColorByNumberPageDef } from './data/colorByNumberPages';
 import { BookFlipTransition, type BookFlipPageItem } from './components/BookFlipTransition';
 import { getStockPagePreviewUrl } from './data/stockPages';
 import {
@@ -39,8 +55,42 @@ import {
   type ThemePreference,
 } from './lib/theme';
 
+function resolveInitialCbnTestPage(): ColorByNumberPageDef | null {
+  if (typeof window === 'undefined') return null;
+  const host = window.location.hostname;
+  if (!import.meta.env.DEV && host !== 'localhost' && host !== '127.0.0.1') {
+    return null;
+  }
+  const param = new URLSearchParams(window.location.search).get('cbnTest');
+  if (!param) return null;
+  return (
+    COLOR_BY_NUMBER_PAGES.find((p) => p.id === param) ??
+    COLOR_BY_NUMBER_PAGES[0] ??
+    null
+  );
+}
+
+function isDevBrushQaMode(): boolean {
+  if (typeof window === 'undefined') return false;
+  const host = window.location.hostname;
+  if (!import.meta.env.DEV && host !== 'localhost' && host !== '127.0.0.1') return false;
+  return new URLSearchParams(window.location.search).has('brushQa');
+}
+
 function StudioAppShell() {
-  const [view, setView] = useState<AppView>('home');
+  if (isDevBrushQaMode()) {
+    return (
+      <Suspense fallback={<div className="p-6 text-sm">Loading Brush Craftsman QA…</div>}>
+        <BrushQaRunner />
+      </Suspense>
+    );
+  }
+  const [initialCbnTestPage] = useState<ColorByNumberPageDef | null>(() =>
+    resolveInitialCbnTestPage()
+  );
+  const [view, setView] = useState<AppView>(() =>
+    initialCbnTestPage ? 'numbers-studio' : 'home'
+  );
   const [user, setUser] = useState<User | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [authMessage, setAuthMessage] = useState('');
@@ -91,7 +141,9 @@ function StudioAppShell() {
 
   const [previewPage, setPreviewPage] = useState<StockColoringPage | null>(null);
   const [activeSession, setActiveSession] = useState<StudioSession | null>(null);
-  const [activeCbnPage, setActiveCbnPage] = useState<ColorByNumberPageDef | null>(null);
+  const [activeCbnPage, setActiveCbnPage] = useState<ColorByNumberGalleryItem | null>(
+    () => initialCbnTestPage
+  );
   const [libraryCategory, setLibraryCategory] = useState<ColoringCategory | 'All'>('All');
   const [bookFlipState, setBookFlipState] = useState<{
     pagesToFlip: BookFlipPageItem[];
@@ -313,29 +365,45 @@ function StudioAppShell() {
   // Fullscreen Tap-to-Color by Number Studio
   if (view === 'numbers-studio' && activeCbnPage) {
     return (
-      <ColorByNumberStudio
-        page={activeCbnPage}
-        isDarkMode={isDarkMode}
-        onToggleDarkMode={handleToggleDarkMode}
-        onExit={() => setView('numbers')}
-      />
+      <Suspense
+        fallback={
+          <div className="h-[100dvh] w-full flex items-center justify-center bg-[#FAF9F7] dark:bg-[#141312] text-sm text-[#6B655D] dark:text-[#A39C92]">
+            Preparing Color-by-Number Studio…
+          </div>
+        }
+      >
+        <ColorByNumberStudio
+          page={activeCbnPage}
+          isDarkMode={isDarkMode}
+          onToggleDarkMode={handleToggleDarkMode}
+          onExit={() => setView('numbers')}
+        />
+      </Suspense>
     );
   }
 
   // Fullscreen distraction-free Coloring Studio
   if (view === 'studio' && activeSession) {
     return (
-      <ColoringStudio
-        session={activeSession}
-        user={user}
-        isDarkMode={isDarkMode}
-        onToggleDarkMode={handleToggleDarkMode}
-        onExit={() => {
-          setView('home');
-          void refreshLocalProjects();
-        }}
-        onProjectSaved={handleProjectSaved}
-      />
+      <Suspense
+        fallback={
+          <div className="h-[100dvh] w-full flex items-center justify-center bg-[#FAF9F7] dark:bg-[#141312] text-sm text-[#6B655D] dark:text-[#A39C92]">
+            Opening Studio…
+          </div>
+        }
+      >
+        <ColoringStudio
+          session={activeSession}
+          user={user}
+          isDarkMode={isDarkMode}
+          onToggleDarkMode={handleToggleDarkMode}
+          onExit={() => {
+            setView('home');
+            void refreshLocalProjects();
+          }}
+          onProjectSaved={handleProjectSaved}
+        />
+      </Suspense>
     );
   }
 
@@ -383,7 +451,14 @@ function StudioAppShell() {
           />
         )}
 
-        {view === 'library' && (
+        <Suspense
+          fallback={
+            <div className="max-w-6xl mx-auto px-4 py-12 text-center text-sm text-[#6B655D] dark:text-[#A39C92]">
+              Loading…
+            </div>
+          }
+        >
+          {view === 'library' && (
           <LibraryView
             initialCategory={libraryCategory}
             onPreviewPage={setPreviewPage}
@@ -416,6 +491,7 @@ function StudioAppShell() {
         {view === 'custom' && (
           <CustomArtView onStartCustomColoring={handleStartCustomColoring} />
         )}
+        </Suspense>
       </div>
 
       <footer className="border-t border-[#ECE8E0] dark:border-[#2C2926] py-6 px-4 sm:px-6 lg:px-8 mt-10">

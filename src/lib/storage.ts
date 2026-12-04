@@ -37,6 +37,8 @@ const MAX_LOCAL_UNDO_SNAPSHOTS = 10;
 const MAX_LOCAL_REDO_SNAPSHOTS = 10;
 
 
+import { isScratchSession } from './scratchMode';
+
 export interface PersistedProjectHistory {
   projectId: string;
   undoSnapshots: string[];
@@ -99,6 +101,7 @@ export async function loadLocalProjects(): Promise<SavedProject[]> {
 
 
 export async function saveLocalProject(project: SavedProject): Promise<void> {
+  if (isScratchSession()) return;
   try {
     const database = await openLocalDb();
     await new Promise<void>((resolve, reject) => {
@@ -114,6 +117,7 @@ export async function saveLocalProject(project: SavedProject): Promise<void> {
 
 
 export async function deleteLocalProject(projectId: string): Promise<void> {
+  if (isScratchSession()) return;
   try {
     const database = await openLocalDb();
     await new Promise<void>((resolve, reject) => {
@@ -141,7 +145,7 @@ export async function saveLocalProjectHistory(
   undoFxSnapshots: string[] = [],
   redoFxSnapshots: string[] = []
 ): Promise<void> {
-  if (!projectId) return;
+  if (!projectId || isScratchSession()) return;
   try {
     const database = await openLocalDb();
     const record: PersistedProjectHistory = {
@@ -205,7 +209,7 @@ export async function loadLocalProjectHistory(
 
 
 export async function deleteLocalProjectHistory(projectId: string): Promise<void> {
-  if (!projectId) return;
+  if (!projectId || isScratchSession()) return;
   try {
     const database = await openLocalDb();
     await new Promise<void>((resolve, reject) => {
