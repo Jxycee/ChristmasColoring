@@ -24,7 +24,10 @@ import { LibraryView } from './components/LibraryView';
 import { GalleryView } from './components/GalleryView';
 import { CustomArtView } from './components/CustomArtView';
 import { ColoringStudio } from './components/ColoringStudio';
+import { ColorByNumberView } from './components/ColorByNumberView';
+import { ColorByNumberStudio } from './components/ColorByNumberStudio';
 import { PagePreviewModal } from './components/PagePreviewModal';
+import type { ColorByNumberPageDef } from './data/colorByNumberPages';
 import { BookFlipTransition, type BookFlipPageItem } from './components/BookFlipTransition';
 import { getStockPagePreviewUrl } from './data/stockPages';
 import {
@@ -88,6 +91,7 @@ function StudioAppShell() {
 
   const [previewPage, setPreviewPage] = useState<StockColoringPage | null>(null);
   const [activeSession, setActiveSession] = useState<StudioSession | null>(null);
+  const [activeCbnPage, setActiveCbnPage] = useState<ColorByNumberPageDef | null>(null);
   const [libraryCategory, setLibraryCategory] = useState<ColoringCategory | 'All'>('All');
   const [bookFlipState, setBookFlipState] = useState<{
     pagesToFlip: BookFlipPageItem[];
@@ -306,6 +310,18 @@ function StudioAppShell() {
     await refreshLocalProjects();
   };
 
+  // Fullscreen Tap-to-Color by Number Studio
+  if (view === 'numbers-studio' && activeCbnPage) {
+    return (
+      <ColorByNumberStudio
+        page={activeCbnPage}
+        isDarkMode={isDarkMode}
+        onToggleDarkMode={handleToggleDarkMode}
+        onExit={() => setView('numbers')}
+      />
+    );
+  }
+
   // Fullscreen distraction-free Coloring Studio
   if (view === 'studio' && activeSession) {
     return (
@@ -372,6 +388,15 @@ function StudioAppShell() {
             initialCategory={libraryCategory}
             onPreviewPage={setPreviewPage}
             onQuickColorPage={handleStartStockPage}
+          />
+        )}
+
+        {view === 'numbers' && (
+          <ColorByNumberView
+            onStartColorByNumber={(page) => {
+              setActiveCbnPage(page);
+              setView('numbers-studio');
+            }}
           />
         )}
 

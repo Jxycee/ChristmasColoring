@@ -39,6 +39,7 @@ export function resolveTheme(pref: ThemePreference): ResolvedTheme {
 export function applyResolvedThemeToDocument(resolved: ResolvedTheme): void {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
+  root.dataset.theme = resolved;
   if (resolved === 'dark') {
     root.classList.add('dark');
     root.style.colorScheme = 'dark';

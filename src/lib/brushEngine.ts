@@ -1,6 +1,30 @@
 import type { BrushSettings } from '../types';
 import { isLightFxBrush, renderLightFxSegment } from './fxBrushes';
 import { isSpecialtyBrush, renderSpecialtyBrushSegment } from './specialtyBrushes';
+import {
+  isExtraBrush,
+  renderExtraBrushSegment,
+  type ExtraBrushState,
+} from './brushPackExtra';
+import {
+  isWave2Brush,
+  renderWave2BrushSegment,
+  type Wave2BrushState,
+} from './brushPackWave2';
+import {
+  isWave3Brush,
+  renderWave3BrushSegment,
+  createWave3BrushState,
+  resetWave3BrushState,
+  type Wave3BrushState,
+} from './brushPackWave3';
+import {
+  isWave4Brush,
+  renderWave4BrushSegment,
+  createWave4BrushState,
+  resetWave4BrushState,
+  type Wave4BrushState,
+} from './brushPackWave4';
 
 export interface StrokePoint {
   x: number;
@@ -30,6 +54,10 @@ export interface BrushEngineState {
   fxStampIndex: number;
   fxHasStamped: boolean;
   fxSeed: number;
+  extraState: ExtraBrushState;
+  wave2State: Wave2BrushState;
+  wave3State: Wave3BrushState;
+  wave4State: Wave4BrushState;
 }
 
 export function createBrushEngineState(): BrushEngineState {
@@ -49,6 +77,10 @@ export function createBrushEngineState(): BrushEngineState {
     fxStampIndex: 0,
     fxHasStamped: false,
     fxSeed: Math.random() * 10000,
+    extraState: { distCarry: 0, stampIndex: 0, hasStamped: false, seed: Math.random() * 10000, smoothAngle: 0, angleInit: false },
+    wave2State: { distCarry: 0, stampIndex: 0, hasStamped: false, seed: Math.random() * 10000, smoothAngle: 0, angleInit: false },
+    wave3State: createWave3BrushState(),
+    wave4State: createWave4BrushState(),
   };
 }
 
@@ -59,6 +91,10 @@ export function resetBrushStrokeState(state: BrushEngineState): void {
   state.fxStampIndex = 0;
   state.fxHasStamped = false;
   state.fxSeed = Math.random() * 10000;
+  state.extraState = { distCarry: 0, stampIndex: 0, hasStamped: false, seed: Math.random() * 10000, smoothAngle: 0, angleInit: false };
+  state.wave2State = { distCarry: 0, stampIndex: 0, hasStamped: false, seed: Math.random() * 10000, smoothAngle: 0, angleInit: false };
+  resetWave3BrushState(state.wave3State);
+  resetWave4BrushState(state.wave4State);
 }
 
 export function hexToRgb(hex: string): { r: number; g: number; b: number } {
@@ -145,6 +181,50 @@ export function renderBrushSegment(
     return;
   }
 
+  // Wave 1 High-Craft Procedural Brush Pack (20 brushes)
+  if (isExtraBrush(settings.type)) {
+    renderExtraBrushSegment(
+      ctx,
+      from,
+      to,
+      settings.type,
+      settings.size,
+      settings.opacity,
+      settings.flow,
+      settings.color,
+      settings.pressureSensitivity,
+      state.extraState
+    );
+    return;
+  }
+
+  // Wave 2 High-Craft Procedural Brush Pack (16 brushes)
+  if (isWave2Brush(settings.type)) {
+    renderWave2BrushSegment(
+      ctx,
+      from,
+      to,
+      settings.type,
+      settings.size,
+      settings.opacity,
+      settings.flow,
+      settings.color,
+      settings.pressureSensitivity,
+      state.wave2State
+    );
+    return;
+  }
+
+  if (isWave3Brush(settings.type)) {
+    renderWave3BrushSegment(ctx, from, to, settings, state.wave3State);
+    return;
+  }
+
+  if (isWave4Brush(settings.type)) {
+    renderWave4BrushSegment(ctx, from, to, settings, state.wave4State);
+    return;
+  }
+
   // Static Light FX fallback (used for brush preview rendering or static baking)
   if (isLightFxBrush(settings.type)) {
     renderLightFxSegment(
@@ -183,6 +263,19 @@ export function renderBrushSegment(
     state.oilR = rgb.r;
     state.oilG = rgb.g;
     state.oilB = rgb.b;
+    try {
+      const sx = Math.max(0, Math.min(ctx.canvas.width - 1, Math.round(from.x)));
+      const sy = Math.max(0, Math.min(ctx.canvas.height - 1, Math.round(from.y)));
+      const under = ctx.getImageData(sx, sy, 1, 1).data;
+      if (under[3] > 20) {
+        const pickup = 0.22 * (1 - settings.flow * 0.35);
+        state.oilR = rgb.r * (1 - pickup) + under[0] * pickup;
+        state.oilG = rgb.g * (1 - pickup) + under[1] * pickup;
+        state.oilB = rgb.b * (1 - pickup) + under[2] * pickup;
+      }
+    } catch {
+      // Ignore tainted canvas
+    }
     state.oilInitialized = true;
   }
 
@@ -225,17 +318,23 @@ export function renderBrushSegment(
       }
 
       case 'marker': {
-        // Alcohol marker: elliptical chisel tip, translucent buildable pigment with soft edge
+        // Alcohol marker: silky continuous chisel stroke with soft feathered edges (zero coin-stacking)
         ctx.globalCompositeOperation = 'source-over';
-        const rx = radius * (1.15 + tiltMag * 0.45);
-        const ry = radius * (0.55 + (1 - tiltMag) * 0.22);
-        const passAlpha = Math.min(0.45, alphaBase * 0.28 * (0.65 + pressure * 0.5));
+        const rx = radius * (1.08 + tiltMag * 0.38);
+        const ry = radius * (0.62 + (1 - tiltMag) * 0.2);
+        const passAlpha = Math.min(0.32, alphaBase * 0.16 * (0.7 + pressure * 0.4));
+        const flowAngle = dist > 0.6 ? Math.atan2(dy, dx) : tiltAngle;
         ctx.save();
         ctx.translate(x, y);
-        ctx.rotate(tiltAngle);
-        ctx.fillStyle = `rgba(${rgb.r},${rgb.g},${rgb.b},${passAlpha})`;
+        ctx.rotate(flowAngle + 0.35);
+        const grad = ctx.createRadialGradient(0, 0, rx * 0.35, 0, 0, rx);
+        grad.addColorStop(0, `rgba(${rgb.r},${rgb.g},${rgb.b},${passAlpha})`);
+        grad.addColorStop(0.78, `rgba(${rgb.r},${rgb.g},${rgb.b},${(passAlpha * 0.72).toFixed(3)})`);
+        grad.addColorStop(1, `rgba(${rgb.r},${rgb.g},${rgb.b},0)`);
+        ctx.scale(1, ry / rx);
+        ctx.fillStyle = grad;
         ctx.beginPath();
-        ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+        ctx.arc(0, 0, rx, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
         break;
@@ -285,20 +384,11 @@ export function renderBrushSegment(
       case 'oil': {
         // Thick oil paint: samples underlying pigment subtly and paints directional bristle streaks
         ctx.globalCompositeOperation = 'source-over';
-        const sampleX = Math.max(0, Math.min(ctx.canvas.width - 1, Math.round(x)));
-        const sampleY = Math.max(0, Math.min(ctx.canvas.height - 1, Math.round(y)));
-        if (i % 3 === 0) {
-          const under = ctx.getImageData(sampleX, sampleY, 1, 1).data;
-          if (under[3] > 20) {
-            const pickup = 0.14 * (1 - settings.flow * 0.4);
-            state.oilR = state.oilR * (1 - pickup) + under[0] * pickup;
-            state.oilG = state.oilG * (1 - pickup) + under[1] * pickup;
-            state.oilB = state.oilB * (1 - pickup) + under[2] * pickup;
-          }
-          // Gradually replenish brush with selected color
-          state.oilR = state.oilR * 0.88 + rgb.r * 0.12;
-          state.oilG = state.oilG * 0.88 + rgb.g * 0.12;
-          state.oilB = state.oilB * 0.88 + rgb.b * 0.12;
+        if (i % 4 === 0) {
+          // Gradually replenish brush with selected color (zero per-dab GPU readback!)
+          state.oilR = state.oilR * 0.92 + rgb.r * 0.08;
+          state.oilG = state.oilG * 0.92 + rgb.g * 0.08;
+          state.oilB = state.oilB * 0.92 + rgb.b * 0.08;
         }
 
         const strokeAngle = dist > 0.5 ? Math.atan2(dy, dx) : tiltAngle;

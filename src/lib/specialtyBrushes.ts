@@ -1111,59 +1111,78 @@ function stampDelicateLace(
   opacity: number,
   baseRgb: SpecialtyRgb
 ): void {
-  const threadHi = mixRgb(baseRgb, WHITE, 0.55);
-  const shadow = shiftHsl(baseRgb, 0, -0.05, -0.2);
-
+  // True scalloped picot-arch lace trim ribbon with tulle mesh & delicate eyelets
+  const threadHi = mixRgb(baseRgb, WHITE, 0.58);
+  const shadow = shiftHsl(baseRgb, 0, -0.06, -0.24);
+  const span = radius * 1.1;
 
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(angle);
   ctx.globalCompositeOperation = 'source-over';
+  ctx.lineCap = 'round';
 
-
-  // Delicate shadow underlay for contrast over pale fabrics
-  ctx.strokeStyle = rgba(shadow, opacity * 0.25);
-  ctx.lineWidth = Math.max(1.4, radius * 0.16);
-  ctx.beginPath();
-  ctx.arc(0, 1, radius * 0.65, 0, Math.PI * 2);
-  ctx.stroke();
-
-
-  // Outer scalloped picot ring
-  ctx.strokeStyle = rgba(baseRgb, opacity * 0.94);
+  // Straight embroidered ribbon heading along top edge
+  ctx.strokeStyle = rgba(baseRgb, opacity * 0.88);
   ctx.lineWidth = Math.max(1.1, radius * 0.12);
   ctx.beginPath();
-  ctx.arc(0, 0, radius * 0.64, 0, Math.PI * 2);
+  ctx.moveTo(-span * 0.55, -radius * 0.36);
+  ctx.lineTo(span * 0.55, -radius * 0.36);
   ctx.stroke();
 
+  // Translucent scalloped tulle arch fill
+  ctx.fillStyle = rgba(threadHi, opacity * 0.22);
+  ctx.beginPath();
+  ctx.moveTo(-span * 0.52, -radius * 0.34);
+  ctx.quadraticCurveTo(0, radius * 0.88, span * 0.52, -radius * 0.34);
+  ctx.closePath();
+  ctx.fill();
 
-  // Inner eyelet lace petals & picot dots
-  const petals = 6;
-  ctx.strokeStyle = rgba(threadHi, opacity * 0.88);
-  ctx.lineWidth = Math.max(0.75, radius * 0.08);
-  for (let p = 0; p < petals; p++) {
-    const a = (p / petals) * Math.PI * 2;
-    const px = Math.cos(a) * radius * 0.64;
-    const py = Math.sin(a) * radius * 0.64;
+  // Fine crisscrossing tulle netting inside scallop
+  ctx.strokeStyle = rgba(baseRgb, opacity * 0.36);
+  ctx.lineWidth = Math.max(0.6, radius * 0.05);
+  ctx.beginPath();
+  ctx.moveTo(-span * 0.34, -radius * 0.34);
+  ctx.lineTo(span * 0.18, radius * 0.36);
+  ctx.moveTo(span * 0.34, -radius * 0.34);
+  ctx.lineTo(-span * 0.18, radius * 0.36);
+  ctx.moveTo(0, -radius * 0.34);
+  ctx.lineTo(0, radius * 0.42);
+  ctx.stroke();
+
+  // Subtle shadow + scalloped outer arch edge
+  ctx.strokeStyle = rgba(shadow, opacity * 0.26);
+  ctx.lineWidth = Math.max(1.4, radius * 0.14);
+  ctx.beginPath();
+  ctx.moveTo(-span * 0.52, -radius * 0.32);
+  ctx.quadraticCurveTo(0, radius * 0.9, span * 0.52, -radius * 0.32);
+  ctx.stroke();
+
+  ctx.strokeStyle = rgba(baseRgb, opacity * 0.92);
+  ctx.lineWidth = Math.max(1.0, radius * 0.1);
+  ctx.beginPath();
+  ctx.moveTo(-span * 0.52, -radius * 0.34);
+  ctx.quadraticCurveTo(0, radius * 0.86, span * 0.52, -radius * 0.34);
+  ctx.stroke();
+
+  // Tiny scalloped picot loops along outer edge
+  ctx.fillStyle = rgba(baseRgb, opacity * 0.88);
+  for (let p = -2; p <= 2; p++) {
+    const t = (p + 2) / 4;
+    const px = -span * 0.46 + t * span * 0.92;
+    const py = -radius * 0.26 + Math.sin(t * Math.PI) * radius * 0.68;
     ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(px, py);
-    ctx.stroke();
-
-
-    // Scalloped outer picot bead
-    ctx.fillStyle = rgba(threadHi, opacity * 0.94);
-    ctx.beginPath();
-    ctx.arc(Math.cos(a) * radius * 0.84, Math.sin(a) * radius * 0.84, Math.max(0.9, radius * 0.1), 0, Math.PI * 2);
+    ctx.arc(px, py, Math.max(0.8, radius * 0.08), 0, Math.PI * 2);
     ctx.fill();
   }
 
-
-  // Crisp eyelet center ring
-  ctx.fillStyle = rgba(baseRgb, opacity * 0.92);
+  // Delicate center eyelet ring
+  ctx.strokeStyle = rgba(baseRgb, opacity * 0.86);
+  ctx.lineWidth = Math.max(0.9, radius * 0.09);
   ctx.beginPath();
-  ctx.arc(0, 0, Math.max(1.1, radius * 0.18), 0, Math.PI * 2);
-  ctx.fill();
+  ctx.arc(0, radius * 0.06, Math.max(1.2, radius * 0.16), 0, Math.PI * 2);
+  ctx.stroke();
+
   ctx.restore();
 }
 
@@ -1361,16 +1380,22 @@ function stampDreamyBokeh(
 
 
     ctx.save();
-    ctx.globalCompositeOperation = 'screen';
-    const grad = ctx.createRadialGradient(bx, by, br * 0.1, bx, by, br);
-    grad.addColorStop(0, rgba(bright, opacity * 0.22));
-    grad.addColorStop(0.74, rgba(bright, opacity * 0.3));
-    grad.addColorStop(0.92, rgba(WHITE, opacity * 0.48));
-    grad.addColorStop(1, rgba(bright, 0));
+    ctx.globalCompositeOperation = 'source-over';
+    const rimColor = mixRgb(baseRgb, WHITE, 0.28);
+    const grad = ctx.createRadialGradient(bx, by, br * 0.08, bx, by, br);
+    grad.addColorStop(0, rgba(bright, opacity * 0.24));
+    grad.addColorStop(0.72, rgba(baseRgb, opacity * 0.3));
+    grad.addColorStop(0.9, rgba(rimColor, opacity * 0.65));
+    grad.addColorStop(1, rgba(baseRgb, 0));
     ctx.fillStyle = grad;
     ctx.beginPath();
     ctx.arc(bx, by, br, 0, Math.PI * 2);
     ctx.fill();
+    ctx.strokeStyle = rgba(WHITE, opacity * 0.5);
+    ctx.lineWidth = Math.max(0.8, br * 0.07);
+    ctx.beginPath();
+    ctx.arc(bx, by, br * 0.88, -Math.PI * 0.78, -Math.PI * 0.18);
+    ctx.stroke();
     ctx.restore();
   }
 }

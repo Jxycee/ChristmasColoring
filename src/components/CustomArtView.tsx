@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   CheckCircle2,
+  Columns2,
   Download,
   ImagePlus,
   Paintbrush,
@@ -12,12 +13,22 @@ import {
   convertImageToLineArt,
   prepareDirectColoringImage,
   type LineArtOptions,
+  type LineArtPreset,
   type LineArtResult,
 } from '../lib/lineArtConverter';
 import { HERO_STUDIO_IMAGE, STOCK_COLORING_PAGES } from '../data/stockPages';
 import type { LineStyle } from '../types';
 
 type CustomUploadMode = 'direct' | 'fine' | 'bold';
+type PreviewViewMode = 'line' | 'split' | 'original';
+
+const PRESET_LABELS: { id: LineArtPreset; label: string; hint: string }[] = [
+  { id: 'balanced', label: 'Balanced', hint: 'All-around photo & color edge detection' },
+  { id: 'portrait', label: 'Portraits', hint: 'Smooth skin tones, crisp eyes & smiles' },
+  { id: 'pets', label: 'Pets & Fur', hint: 'Crisp whiskers, noses & cozy fur tufts' },
+  { id: 'scene', label: 'Cozy Scene', hint: 'Clean rooms, baking & holiday props' },
+  { id: 'cleanup', label: 'Sketch Cleanup', hint: 'Whitens paper & sharpens pencil/ink scans' },
+];
 
 interface CustomArtViewProps {
   onStartCustomColoring: (payload: {
@@ -35,7 +46,8 @@ export const CustomArtView: React.FC<CustomArtViewProps> = ({
   const [sourceImage, setSourceImage] = useState<HTMLImageElement | null>(null);
   const [sourcePreviewUrl, setSourcePreviewUrl] = useState<string>('');
   const [artworkTitle, setArtworkTitle] = useState('My Custom Coloring Page');
-  const [showOriginal, setShowOriginal] = useState(false);
+  const [previewMode, setPreviewMode] = useState<PreviewViewMode>('line');
+  const [splitPercent, setSplitPercent] = useState(50);
   const [processing, setProcessing] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -44,7 +56,9 @@ export const CustomArtView: React.FC<CustomArtViewProps> = ({
     mode: 'bold',
     thickness: 2,
     detail: 62,
-    contrast: 76,
+    contrast: 78,
+    preset: 'balanced',
+    closeGaps: true,
   });
 
   const [result, setResult] = useState<LineArtResult | null>(null);
@@ -68,7 +82,7 @@ export const CustomArtView: React.FC<CustomArtViewProps> = ({
       setSourceImage(img);
       setSourcePreviewUrl(src);
       setArtworkTitle(titleSuggestion);
-      setShowOriginal(false);
+      setPreviewMode('line');
     };
     img.onerror = () => {
       setProcessing(false);
@@ -104,12 +118,12 @@ export const CustomArtView: React.FC<CustomArtViewProps> = ({
       try {
         const prepared =
           uploadMode === 'direct'
-            ? prepareDirectColoringImage(sourceImage, 900, 1200)
+            ? prepareDirectColoringImage(sourceImage, 1200, 1600)
             : convertImageToLineArt(
                 sourceImage,
                 { ...options, mode: uploadMode },
-                900,
-                1200
+                1200,
+                1600
               );
         setResult(prepared);
       } catch (err) {
@@ -126,19 +140,21 @@ export const CustomArtView: React.FC<CustomArtViewProps> = ({
   const selectMode = (mode: CustomUploadMode) => {
     setUploadMode(mode);
     if (mode === 'fine') {
-      setOptions({
+      setOptions((prev) => ({
+        ...prev,
         mode: 'fine',
         thickness: 1,
         detail: 74,
-        contrast: 80,
-      });
+        contrast: 82,
+      }));
     } else if (mode === 'bold') {
-      setOptions({
+      setOptions((prev) => ({
+        ...prev,
         mode: 'bold',
         thickness: 2,
         detail: 58,
-        contrast: 78,
-      });
+        contrast: 80,
+      }));
     }
   };
 
@@ -314,6 +330,37 @@ export const CustomArtView: React.FC<CustomArtViewProps> = ({
               </div>
 
               <div>
+                <span className="block text-xs text-[#5C574F] dark:text-[#A8A196] mb-1.5">
+                  Subject Optimization Preset
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {PRESET_LABELS.map((preset) => {
+                    const active = (options.preset ?? 'balanced') === preset.id;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        title={preset.hint}
+                        onClick={() =>
+                          setOptions((prev) => ({ ...prev, preset: preset.id }))
+                        }
+                        className={`min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[#1E4D3B] text-white border-[#1E4D3B]'
+                            : 'bg-[#FAF9F7] dark:bg-[#242220] text-[#5C574F] dark:text-[#B5AEA4] border-[#DFDBD2] dark:border-[#34302C] hover:text-[#1F1D1B] dark:hover:text-[#F3F0EA]'
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="text-[11px] text-[#7A746B] dark:text-[#9E978C] mt-1.5">
+                  {PRESET_LABELS.find((p) => p.id === (options.preset ?? 'balanced'))?.hint}
+                </p>
+              </div>
+
+              <div>
                 <div className="flex justify-between text-xs mb-1.5">
                   <span className="text-[#5C574F] dark:text-[#A8A196]">Line Thickness</span>
                   <span className="font-medium text-[#1F1D1B] dark:text-[#F3F0EA] tabular-nums">
@@ -372,6 +419,25 @@ export const CustomArtView: React.FC<CustomArtViewProps> = ({
                   className="w-full studio-slider"
                 />
               </div>
+
+              <label className="flex items-center justify-between gap-3 pt-1 cursor-pointer select-none">
+                <div>
+                  <span className="block text-xs font-medium text-[#1F1D1B] dark:text-[#F3F0EA]">
+                    Seal Micro-Gaps for Tap-to-Fill
+                  </span>
+                  <span className="block text-[11px] text-[#7A746B] dark:text-[#9E978C]">
+                    Closes tiny 1–2px contour breaks so fill paint stays inside regions
+                  </span>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={options.closeGaps !== false}
+                  onChange={(e) =>
+                    setOptions((prev) => ({ ...prev, closeGaps: e.target.checked }))
+                  }
+                  className="w-4 h-4 accent-[#1E4D3B] rounded cursor-pointer shrink-0"
+                />
+              </label>
             </div>
           )}
 
@@ -440,9 +506,9 @@ export const CustomArtView: React.FC<CustomArtViewProps> = ({
               <div className="flex items-center p-1 bg-white/80 dark:bg-[#22201E] rounded-xl border border-[#DFDBD2] dark:border-[#34302C]">
                 <button
                   type="button"
-                  onClick={() => setShowOriginal(false)}
+                  onClick={() => setPreviewMode('line')}
                   className={`min-h-[32px] px-3 py-1 rounded-lg text-xs font-medium cursor-pointer transition-colors ${
-                    !showOriginal
+                    previewMode === 'line'
                       ? 'bg-[#1E4D3B] text-white'
                       : 'text-[#5C574F] dark:text-[#B5AEA4] hover:text-[#1F1D1B] dark:hover:text-[#F3F0EA]'
                   }`}
@@ -451,20 +517,46 @@ export const CustomArtView: React.FC<CustomArtViewProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setShowOriginal(true)}
-                  className={`min-h-[32px] px-3 py-1 rounded-lg text-xs font-medium cursor-pointer transition-colors ${
-                    showOriginal
+                  onClick={() => setPreviewMode('split')}
+                  className={`min-h-[32px] px-3 py-1 rounded-lg text-xs font-medium cursor-pointer transition-colors inline-flex items-center gap-1 ${
+                    previewMode === 'split'
                       ? 'bg-[#1E4D3B] text-white'
                       : 'text-[#5C574F] dark:text-[#B5AEA4] hover:text-[#1F1D1B] dark:hover:text-[#F3F0EA]'
                   }`}
                 >
-                  Original Photo
+                  <Columns2 className="w-3.5 h-3.5" />
+                  <span>Compare</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPreviewMode('original')}
+                  className={`min-h-[32px] px-3 py-1 rounded-lg text-xs font-medium cursor-pointer transition-colors ${
+                    previewMode === 'original'
+                      ? 'bg-[#1E4D3B] text-white'
+                      : 'text-[#5C574F] dark:text-[#B5AEA4] hover:text-[#1F1D1B] dark:hover:text-[#F3F0EA]'
+                  }`}
+                >
+                  Original
                 </button>
               </div>
             )}
           </div>
 
-          <div className="w-full max-w-[480px] aspect-[3/4] bg-white rounded-2xl border border-[#DFDBD2] dark:border-white/50 shadow-sm dark:shadow-[0_0_0_1px_rgba(255,255,255,0.45),0_0_24px_rgba(255,255,255,0.18),0_18px_40px_rgba(0,0,0,0.7)] p-3 flex items-center justify-center relative overflow-hidden">
+          <div
+            className="w-full max-w-[480px] aspect-[3/4] bg-white rounded-2xl border border-[#DFDBD2] dark:border-white/50 shadow-sm dark:shadow-[0_0_0_1px_rgba(255,255,255,0.45),0_0_24px_rgba(255,255,255,0.18),0_18px_40px_rgba(0,0,0,0.7)] p-3 flex items-center justify-center relative overflow-hidden"
+            onPointerMove={(e) => {
+              if (previewMode !== 'split' || e.buttons !== 1) return;
+              const rect = e.currentTarget.getBoundingClientRect();
+              const pct = Math.max(5, Math.min(95, ((e.clientX - rect.left) / rect.width) * 100));
+              setSplitPercent(pct);
+            }}
+            onPointerDown={(e) => {
+              if (previewMode !== 'split') return;
+              const rect = e.currentTarget.getBoundingClientRect();
+              const pct = Math.max(5, Math.min(95, ((e.clientX - rect.left) / rect.width) * 100));
+              setSplitPercent(pct);
+            }}
+          >
             {!sourceImage ? (
               <div className="text-center p-8 max-w-xs">
                 <div className="w-14 h-14 rounded-2xl bg-[#F5F2EC] text-[#7A746B] flex items-center justify-center mx-auto mb-4">
@@ -478,15 +570,51 @@ export const CustomArtView: React.FC<CustomArtViewProps> = ({
                   personal photos into fine-line or bold cartoony art.
                 </p>
               </div>
+            ) : previewMode === 'split' && uploadMode !== 'direct' ? (
+              <>
+                <img
+                  src={result?.previewWhiteDataUrl || sourcePreviewUrl}
+                  alt="Generated coloring page preview"
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-contain rounded-lg select-none pointer-events-none"
+                />
+                <div
+                  className="absolute inset-3 overflow-hidden rounded-lg pointer-events-none"
+                  style={{ clipPath: `inset(0 ${100 - splitPercent}% 0 0)` }}
+                >
+                  <img
+                    src={sourcePreviewUrl}
+                    alt="Original photo side"
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-contain bg-white select-none"
+                  />
+                </div>
+                <div
+                  aria-hidden="true"
+                  className="absolute top-3 bottom-3 w-0.5 bg-[#1E4D3B] shadow-[0_0_8px_rgba(0,0,0,0.35)] pointer-events-none"
+                  style={{ left: `${splitPercent}%` }}
+                >
+                  <div className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-[#1E4D3B] text-white text-[10px] font-bold flex items-center justify-center shadow-md">
+                    ↔
+                  </div>
+                </div>
+                {processing && (
+                  <div className="absolute inset-0 bg-white/70 backdrop-blur-[2px] flex items-center justify-center">
+                    <span className="text-sm font-medium text-[#1E4D3B]">
+                      Refining ink lines…
+                    </span>
+                  </div>
+                )}
+              </>
             ) : (
               <>
                 <img
                   src={
-                    showOriginal
+                    previewMode === 'original'
                       ? sourcePreviewUrl
                       : result?.previewWhiteDataUrl || sourcePreviewUrl
                   }
-                  alt={showOriginal ? 'Original uploaded image' : 'Prepared coloring page preview'}
+                  alt={previewMode === 'original' ? 'Original uploaded image' : 'Prepared coloring page preview'}
                   referrerPolicy="no-referrer"
                   className="w-full h-full object-contain rounded-lg"
                 />

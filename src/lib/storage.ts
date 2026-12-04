@@ -48,8 +48,11 @@ export interface PersistedProjectHistory {
 }
 
 
+let cachedLocalDbPromise: Promise<IDBDatabase> | null = null;
+
 function openLocalDb(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
+  if (cachedLocalDbPromise) return cachedLocalDbPromise;
+  cachedLocalDbPromise = new Promise((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = () => {
       const database = req.result;
@@ -60,9 +63,18 @@ function openLocalDb(): Promise<IDBDatabase> {
         database.createObjectStore(STORE_HISTORY, { keyPath: 'projectId' });
       }
     };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
+    req.onsuccess = () => {
+      const db = req.result;
+      db.onclose = () => { cachedLocalDbPromise = null; };
+      db.onversionchange = () => { db.close(); cachedLocalDbPromise = null; };
+      resolve(db);
+    };
+    req.onerror = () => {
+      cachedLocalDbPromise = null;
+      reject(req.error);
+    };
   });
+  return cachedLocalDbPromise;
 }
 
 
@@ -371,7 +383,22 @@ export async function fitDataUrlToLimit(
       };
 
 
+      let webpSupported: boolean | null = null;
+      const supportsWebpCanvasEncode = (): boolean => {
+        if (webpSupported !== null) return webpSupported;
+        try {
+          const test = document.createElement('canvas');
+          test.width = 2;
+          test.height = 2;
+          webpSupported = test.toDataURL('image/webp').startsWith('data:image/webp');
+        } catch {
+          webpSupported = false;
+        }
+        return webpSupported;
+      };
       const tryFormat = (targetMime: 'image/webp' | 'image/jpeg' | 'image/png'): string | null => {
+        // WebKit/iPad Safari returns PNG for image/webp, causing 48x synchronous PNG freezes. Skip immediately!
+        if (targetMime === 'image/webp' && !supportsWebpCanvasEncode()) return null;
         for (const scale of scales) {
           const canvas = document.createElement('canvas');
           canvas.width = Math.max(96, Math.round(img.width * scale));

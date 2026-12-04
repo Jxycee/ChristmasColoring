@@ -4,6 +4,12 @@ import type {
   FxStroke,
   FxStrokeNode,
 } from '../types';
+import {
+  getExtraFxSpacing,
+  isExtraAnimatedFxType,
+  renderExtraAnimatedFxStroke,
+  type ExtraFxStroke,
+} from './animatedFxExtra';
 
 
 export const ANIMATED_FX_LOOP_SECONDS = 4.0;
@@ -17,6 +23,10 @@ const ANIMATED_FX_SET: ReadonlySet<BrushType> = new Set<BrushType>([
   'fire',
   'water',
   'butterflies',
+  'fairylights',
+  'snowfall',
+  'steam',
+  'aurora',
 ]);
 
 
@@ -771,11 +781,16 @@ function getSpacingForFxType(type: AnimatedFxBrushType, size: number): number {
     case 'glow':
       return Math.max(4.5, radius * 0.36);
     case 'fire':
-      return Math.max(8, radius * 0.62);
+      return Math.max(11, radius * 1.05);
     case 'water':
       return Math.max(5.5, radius * 0.36);
     case 'butterflies':
       return Math.max(36, radius * 2.25);
+    case 'fairylights':
+    case 'snowfall':
+    case 'steam':
+    case 'aurora':
+      return getExtraFxSpacing(type, size);
   }
 }
 
@@ -1384,9 +1399,34 @@ function renderFireStroke(
   };
 
 
+  // Continuous glowing hearth ember base ribbon connecting all flame nodes smoothly
+  if (stroke.nodes.length >= 2) {
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(stroke.nodes[0].x, stroke.nodes[0].y);
+    for (let i = 1; i < stroke.nodes.length; i++) {
+      const prev = stroke.nodes[i - 1];
+      const curr = stroke.nodes[i];
+      ctx.quadraticCurveTo(prev.x, prev.y, (prev.x + curr.x) * 0.5, (prev.y + curr.y) * 0.5);
+    }
+    const last = stroke.nodes[stroke.nodes.length - 1];
+    ctx.lineTo(last.x, last.y);
+    ctx.strokeStyle = `rgba(${deepFlame.r},${deepFlame.g},${deepFlame.b},${(stroke.opacity * 0.42).toFixed(3)})`;
+    ctx.lineWidth = Math.max(6, baseRadius * 1.45);
+    ctx.stroke();
+    ctx.strokeStyle = `rgba(${midFlame.r},${midFlame.g},${midFlame.b},${(stroke.opacity * 0.55).toFixed(3)})`;
+    ctx.lineWidth = Math.max(3, baseRadius * 0.72);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   for (let ni = 0; ni < stroke.nodes.length; ni++) {
     const node = stroke.nodes[ni];
-    const radius = baseRadius * (0.48 + node.p * 0.58);
+    // Organic height & width variance so flames lick naturally instead of marching like uniform candles
+    const plumeScale = 0.76 + hash(node.s, 7) * 0.68;
+    const radius = baseRadius * (0.52 + node.p * 0.54) * plumeScale;
     const alpha = clamp(stroke.opacity * (0.76 + node.p * 0.24), 0.22, 1);
     const p1 = hash(node.s, 1) * Math.PI * 2;
     const p2 = hash(node.s, 2) * Math.PI * 2;
@@ -1813,6 +1853,11 @@ export function renderAnimatedFxLayer(
         break;
       case 'butterflies':
         renderButterfliesStroke(ctx, stroke, phaseRad, palette);
+        break;
+      default:
+        if (isExtraAnimatedFxType(stroke.type)) {
+          renderExtraAnimatedFxStroke(ctx, stroke as ExtraFxStroke, phaseRad);
+        }
         break;
     }
   }

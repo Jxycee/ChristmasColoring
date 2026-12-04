@@ -1,4 +1,4 @@
-export type AppView = 'home' | 'library' | 'gallery' | 'custom' | 'studio';
+export type AppView = 'home' | 'library' | 'numbers' | 'numbers-studio' | 'gallery' | 'custom' | 'studio';
 
 export type ColoringCategory =
   | 'Cute Couples'
@@ -27,7 +27,11 @@ export type AnimatedFxBrushType =
   | 'glow'
   | 'fire'
   | 'water'
-  | 'butterflies';
+  | 'butterflies'
+  | 'fairylights'
+  | 'snowfall'
+  | 'steam'
+  | 'aurora';
 
 export type SpecialtyBrushType =
   | 'chrome'
@@ -49,6 +53,39 @@ export type SpecialtyBrushType =
   | 'bokeh'
   | 'ribbon';
 
+export type ExtraProceduralBrushType =
+  | 'airbrush' | 'gouache' | 'calligraphy' | 'charcoal'
+  | 'pearl' | 'holographic' | 'enamel' | 'stainedglass'
+  | 'pinebough' | 'autumnleaves' | 'frost' | 'starfield'
+  | 'piping' | 'sprinkles' | 'velvet' | 'stitches'
+  | 'candy' | 'pearls' | 'confetti' | 'halftone'
+  | 'highlighter' | 'stipple' | 'splatter' | 'rainbowpencil'
+  | 'neonmarker' | 'rosegold' | 'copper' | 'sequins'
+  | 'brick' | 'cobblestone' | 'flannel' | 'sherpa'
+  | 'holly' | 'gingerbread' | 'spookyweb' | 'bats';
+
+export type Wave3BrushType =
+  | 'wetbloom' | 'porcelainblush' | 'hairstrands'
+  | 'cableknit' | 'waxseal' | 'goldemboss'
+  | 'mistletoe' | 'eucalyptus' | 'frostedglass'
+  | 'tinsel' | 'sugarfrost' | 'candlelight';
+
+export type Wave4BrushType =
+  | 'alcoholblender' | 'chiselmarker' | 'sumibrush' | 'drybrush' | 'tempera'
+  | 'chalkpastel' | 'crosshatch' | 'colordodge' | 'linocut' | 'watercolorbloom'
+  | 'buttercream' | 'royalicing' | 'chocdrizzle' | 'caramelglaze' | 'cinnamonswirl'
+  | 'flakypastry' | 'whippedcream' | 'peppermintswirl' | 'cookiecrumb' | 'jamglaze'
+  | 'meringue' | 'marshmallow'
+  | 'skinvelvet' | 'freckles' | 'eyeshine' | 'lipgloss' | 'denim'
+  | 'corduroy' | 'tulle' | 'shearling' | 'boucle' | 'leather'
+  | 'sleekfur' | 'plushfur' | 'whiskers' | 'pawprints' | 'haynest'
+  | 'knitribbing' | 'nosesheen' | 'tabby'
+  | 'pinecone' | 'poinsettia' | 'sleighbells' | 'wrappingbow' | 'icicles'
+  | 'birchbark' | 'hearthstone' | 'snowflake' | 'candywrap' | 'lantern'
+  | 'gelglitter' | 'lisafoil' | 'starstickers' | 'checkerboard' | 'plaidskirt'
+  | 'pumpkinskin' | 'jackoglow' | 'candycorn' | 'witchhat' | 'autumnacorn'
+  | 'vhssparkle' | 'doodlehearts';
+
 export type BrushType =
   | 'marker'
   | 'pencil'
@@ -58,6 +95,9 @@ export type BrushType =
   | 'watercolor'
   | 'pastel'
   | SpecialtyBrushType
+  | ExtraProceduralBrushType
+  | Wave3BrushType
+  | Wave4BrushType
   | 'gelpen'
   | AnimatedFxBrushType
   | 'blender'

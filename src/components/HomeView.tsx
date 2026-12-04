@@ -5,9 +5,8 @@ import {
   BookOpen,
   Clock,
   FolderHeart,
+  Grid2x2,
   ImagePlus,
-  LogIn,
-  LogOut,
   Palette,
 } from 'lucide-react';
 import type {
@@ -228,20 +227,18 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
             <button
               type="button"
-              onClick={user ? onSignOut : onSignIn}
+              onClick={() => onNavigate('numbers')}
               className="group text-left bg-[#FAF9F7]/96 dark:bg-[#1D1C1A]/96 backdrop-blur-md rounded-2xl border border-[#DFDBD2] dark:border-[#322F2B] p-5 sm:p-6 hover:border-[#1E4D3B]/45 dark:hover:border-[#74C6A3]/55 hover:bg-white dark:hover:bg-[#242220] transition-all shadow-[0_10px_28px_rgba(31,29,27,0.07)] dark:shadow-[0_12px_32px_rgba(0,0,0,0.45)] cursor-pointer flex flex-col justify-between min-h-[138px]"
             >
               <div className="w-11 h-11 rounded-xl bg-[#2E3846]/10 dark:bg-[#91A4BE]/18 text-[#2E3846] dark:text-[#BDD0E8] flex items-center justify-center mb-3.5">
-                {user ? <LogOut className="w-5 h-5" /> : <LogIn className="w-5 h-5" />}
+                <Grid2x2 className="w-5 h-5" />
               </div>
               <div>
                 <h2 className="text-base font-semibold text-[#1F1D1B] dark:text-[#F3F0EA] group-hover:text-[#1E4D3B] dark:group-hover:text-[#74C6A3] transition-colors">
-                  {user ? 'Sign Out' : 'Sign In & Sync'}
+                  Color by Number
                 </h2>
-                <p className="text-xs text-[#5C574F] dark:text-[#A39C92] mt-1 truncate">
-                  {user
-                    ? `${user.displayName || user.email} · Cloud sync active`
-                    : 'Keep saved pages synced across iPad'}
+                <p className="text-xs text-[#5C574F] dark:text-[#A39C92] mt-1">
+                  Tap-to-color numbered regions
                 </p>
               </div>
             </button>

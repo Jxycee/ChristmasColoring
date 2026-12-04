@@ -293,7 +293,23 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
     '#EAB6B9',
     '#87A7BE',
   ]);
-  const [showPaletteDrawer, setShowPaletteDrawer] = useState(true);
+  const [showPaletteDrawer, setShowPaletteDrawer] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
+  );
+  useEffect(() => {
+    let wasWide = window.innerWidth >= 1024;
+    const onResize = () => {
+      const isWide = window.innerWidth >= 1024;
+      if (wasWide && !isWide) setShowPaletteDrawer(false);
+      wasWide = isWide;
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+  const brushMemoryRef = useRef<Partial<Record<BrushType, { size: number; opacity: number; flow: number }>>>({});
+  const debouncedSaveTimerRef = useRef<number | null>(null);
+  const pressureLabelRef = useRef<HTMLParagraphElement | null>(null);
+  const autoPencilNotifiedRef = useRef(false);
   const [focusMode, setFocusMode] = useState(false);
 
   // iPad & Apple Pencil Ergonomics
@@ -438,10 +454,10 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
     }
   }, []);
 
-  // Continuous 60fps Animated Light FX + Ambient loop (pauses cleanly when idle)
+  // Continuous 60fps Animated Light FX + Ambient loop (pauses when idle, hidden, or Brush Studio open)
   useEffect(() => {
     const needsLoop = hasAnimatedFx || ambientMood !== 'none';
-    if (!needsLoop || !fxPlaying) {
+    if (!needsLoop || !fxPlaying || showBrushLibrary) {
       drawFxCanvasNow(fxTimeSecRef.current);
       return;
     }
@@ -450,16 +466,24 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
     let lastMs = performance.now();
 
     const tick = (nowMs: number) => {
-      const dt = Math.min(0.08, Math.max(0, (nowMs - lastMs) / 1000));
-      lastMs = nowMs;
-      fxTimeSecRef.current += dt;
-      drawFxCanvasNow(fxTimeSecRef.current);
+      if (document.hidden) {
+        lastMs = nowMs;
+        rafId = window.requestAnimationFrame(tick);
+        return;
+      }
+      const elapsed = nowMs - lastMs;
+      if (elapsed >= 15.5) {
+        const dt = Math.min(0.08, Math.max(0, elapsed / 1000));
+        lastMs = nowMs;
+        fxTimeSecRef.current += dt;
+        drawFxCanvasNow(fxTimeSecRef.current);
+      }
       rafId = window.requestAnimationFrame(tick);
     };
 
     rafId = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(rafId);
-  }, [ambientMood, drawFxCanvasNow, fxPlaying, hasAnimatedFx]);
+  }, [ambientMood, drawFxCanvasNow, fxPlaying, hasAnimatedFx, showBrushLibrary]);
 
   const showSaveFeedback = useCallback((message: string, durationMs = 1800) => {
     setSaveNotice(message);
@@ -788,7 +812,13 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
       }
 
       if (autosave) {
-        void persistCurrentState({ syncCloudNow: false, showToast: true });
+        if (debouncedSaveTimerRef.current !== null) {
+          window.clearTimeout(debouncedSaveTimerRef.current);
+        }
+        debouncedSaveTimerRef.current = window.setTimeout(() => {
+          debouncedSaveTimerRef.current = null;
+          void persistCurrentState({ syncCloudNow: false, showToast: false });
+        }, 2500);
       }
     },
     [persistCurrentState, syncHistoryFlags]
@@ -815,8 +845,13 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
     historyStackRef.current = nextState;
     applyHistoryEntry(nextState.entries[nextState.index]);
     syncHistoryFlags();
-    void persistCurrentState({ syncCloudNow: false, showToast: true });
-  }, [applyHistoryEntry, persistCurrentState, syncHistoryFlags]);
+    showSaveFeedback('Undid', 1100);
+    if (debouncedSaveTimerRef.current !== null) window.clearTimeout(debouncedSaveTimerRef.current);
+    debouncedSaveTimerRef.current = window.setTimeout(() => {
+      debouncedSaveTimerRef.current = null;
+      void persistCurrentState({ syncCloudNow: false, showToast: false });
+    }, 2000);
+  }, [applyHistoryEntry, persistCurrentState, showSaveFeedback, syncHistoryFlags]);
 
   const handleRedo = useCallback(() => {
     const nextState = stepRedoInStack(historyStackRef.current);
@@ -824,8 +859,13 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
     historyStackRef.current = nextState;
     applyHistoryEntry(nextState.entries[nextState.index]);
     syncHistoryFlags();
-    void persistCurrentState({ syncCloudNow: false, showToast: true });
-  }, [applyHistoryEntry, persistCurrentState, syncHistoryFlags]);
+    showSaveFeedback('Redid', 1100);
+    if (debouncedSaveTimerRef.current !== null) window.clearTimeout(debouncedSaveTimerRef.current);
+    debouncedSaveTimerRef.current = window.setTimeout(() => {
+      debouncedSaveTimerRef.current = null;
+      void persistCurrentState({ syncCloudNow: false, showToast: false });
+    }, 2000);
+  }, [applyHistoryEntry, persistCurrentState, showSaveFeedback, syncHistoryFlags]);
 
   // Keyboard shortcuts (Cmd/Ctrl+Z, Cmd/Ctrl+Shift+Z, Escape closes drawer/focus)
   useEffect(() => {
@@ -1365,7 +1405,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
       const lineCanvas = lineArtCanvasRef.current;
       if (!paintCanvas || !lineCanvas) return;
 
-      const pCtx = paintCanvas.getContext('2d', { willReadFrequently: true });
+      const pCtx = paintCanvas.getContext('2d');
       const lCtx = lineCanvas.getContext('2d', { willReadFrequently: true });
       if (!pCtx || !lCtx) return;
 
@@ -1476,14 +1516,23 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
       }
     }
 
-    setBrush((prev) => ({
-      ...prev,
-      type,
-      size: preset.defaultSize,
-      opacity: preset.defaultOpacity,
-      flow: preset.defaultFlow,
-      color: suggestedColor ?? prev.color,
-    }));
+    setBrush((prev) => {
+      // Remember her custom size/opacity/flow for the brush she is leaving
+      brushMemoryRef.current[prev.type] = {
+        size: prev.size,
+        opacity: prev.opacity,
+        flow: prev.flow,
+      };
+      const remembered = brushMemoryRef.current[type];
+      return {
+        ...prev,
+        type,
+        size: remembered ? remembered.size : preset.defaultSize,
+        opacity: remembered ? remembered.opacity : preset.defaultOpacity,
+        flow: remembered ? remembered.flow : preset.defaultFlow,
+        color: suggestedColor ?? prev.color,
+      };
+    });
 
     if (suggestedColor && suggestedColor.toUpperCase() !== '#FFFFFF') {
       setShadeAnchorColor(suggestedColor.toUpperCase());
@@ -1729,7 +1778,14 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
       for (const ev of eventsToProcess) {
         const nextPt = clientToCanvasPoint(ev);
         if (ev.pointerType === 'pen') {
-          setLivePressure(ev.pressure);
+          if (pressureLabelRef.current && ev.pressure > 0) {
+            pressureLabelRef.current.textContent = `Pressure ${Math.round(ev.pressure * 100)}%`;
+          }
+          if (!applePencilOnly && !autoPencilNotifiedRef.current) {
+            autoPencilNotifiedRef.current = true;
+            setApplePencilOnly(true);
+            showSaveFeedback('Apple Pencil detected · Palm rejection on', 2400);
+          }
         }
         const fromPt = lastStrokePointRef.current;
         const added = appendFxStrokeSegment(
@@ -1754,7 +1810,14 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
     for (const ev of eventsToProcess) {
       const nextPt = clientToCanvasPoint(ev);
       if (ev.pointerType === 'pen') {
-        setLivePressure(ev.pressure);
+        if (pressureLabelRef.current && ev.pressure > 0) {
+          pressureLabelRef.current.textContent = `Pressure ${Math.round(ev.pressure * 100)}%`;
+        }
+        if (!applePencilOnly && !autoPencilNotifiedRef.current) {
+          autoPencilNotifiedRef.current = true;
+          setApplePencilOnly(true);
+          showSaveFeedback('Apple Pencil detected · Palm rejection on', 2400);
+        }
       }
       if (brush.type === 'eraser') {
         const res = eraseFxStrokesAtSegment(
@@ -2409,7 +2472,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
               type="button"
               onClick={() => setShowBrushLibrary((v) => !v)}
               aria-expanded={showBrushLibrary}
-              title="Open full 36-brush Library (Metals, Rust, Nature, Cozy, Whimsy, Animated Light FX)"
+              title={`Open full ${BRUSH_PRESETS.length}-brush Studio`}
               className={`w-full min-h-[52px] rounded-xl px-1 py-1.5 flex flex-col items-center justify-center gap-1 border transition-colors cursor-pointer shrink-0 ${
                 showBrushLibrary
                   ? 'bg-[#1E4D3B] text-white border-[#1E4D3B] shadow-sm'
@@ -2621,13 +2684,13 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
             <div
               data-studio-overlay="true"
               onPointerDown={(e) => e.stopPropagation()}
-              className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 bg-[#FAF9F7]/95 dark:bg-[#1B1A18]/94 backdrop-blur-md border border-[#DFDBD2] dark:border-[#34302C] rounded-2xl shadow-lg dark:shadow-[0_14px_36px_rgba(0,0,0,0.65)] px-4 py-2.5 flex items-center gap-4 sm:gap-5 max-w-[95%] overflow-x-auto studio-scroll"
+              className="absolute bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-20 bg-[#FAF9F7]/96 dark:bg-[#1B1A18]/96 border border-[#DFDBD2] dark:border-[#34302C] rounded-2xl shadow-lg dark:shadow-[0_14px_36px_rgba(0,0,0,0.65)] px-3 sm:px-4 py-2 flex flex-wrap sm:flex-nowrap items-center justify-center gap-x-3 gap-y-1.5 sm:gap-4 max-w-[calc(100%-16px)]"
             >
               <button
                 type="button"
                 onClick={() => setShowBrushLibrary((v) => !v)}
-                className="flex items-center gap-2 shrink-0 text-left cursor-pointer group"
-                title="Tap to browse all 36 brushes"
+                className="flex items-center gap-2 shrink-0 text-left cursor-pointer group min-h-[40px]"
+                title={`Tap to browse all ${BRUSH_PRESETS.length} brushes`}
               >
                 <span
                   className={`w-6 h-6 rounded-full border shrink-0 ${
@@ -2648,7 +2711,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
                   <p className="text-xs font-semibold text-[#1F1D1B] dark:text-[#F3F0EA] group-hover:text-[#1E4D3B] dark:group-hover:text-[#74C6A3] whitespace-nowrap">
                     {activePreset.label}
                   </p>
-                  <p className="text-[10px] text-[#6B655D] dark:text-[#A39C92] whitespace-nowrap tabular-nums">
+                  <p ref={pressureLabelRef} className="text-[10px] text-[#6B655D] dark:text-[#A39C92] whitespace-nowrap tabular-nums">
                     {livePressure > 0
                       ? `Pressure ${Math.round(livePressure * 100)}%`
                       : activePreset.isBlender
@@ -2781,9 +2844,9 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
             }}
             className={`relative aspect-[3/4] ${
               focusMode
-                ? 'h-[calc(100%-16px)] max-h-[960px]'
-                : 'h-[calc(100%-64px)] max-h-[820px]'
-            } max-w-full rounded-lg overflow-hidden border border-[#DCD6CB] dark:border-white/60 shadow-[0_14px_40px_rgba(31,29,27,0.14)] dark:shadow-[0_0_0_1px_rgba(255,255,255,0.68),0_0_24px_rgba(255,255,255,0.32),0_0_64px_rgba(255,253,248,0.18),0_28px_64px_rgba(0,0,0,0.82)] transition-[box-shadow,border-color] duration-300`}
+                ? 'w-[min(calc(100%-16px),calc((100dvh-56px)*0.75),720px)] max-h-[calc(100%-16px)]'
+                : 'w-[min(calc(100%-16px),calc((100dvh-160px)*0.75),640px)] max-h-[calc(100%-76px)]'
+            } h-auto shrink-0 rounded-lg overflow-hidden border border-[#DCD6CB] dark:border-white/60 shadow-[0_14px_40px_rgba(31,29,27,0.14)] dark:shadow-[0_0_0_1px_rgba(255,255,255,0.68),0_0_24px_rgba(255,255,255,0.32),0_0_64px_rgba(255,253,248,0.18),0_28px_64px_rgba(0,0,0,0.82)] transition-[box-shadow,border-color] duration-300`}
           >
             {/* Layer 0: Cotton Paper Surface (always warm cotton/white for color accuracy) */}
             <div
@@ -2866,12 +2929,18 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
           </div>
         </div>
 
-        {/* Right Collapsible Color Studio Drawer (Hidden in Focus Mode) */}
+        {/* Right Collapsible Color Studio Drawer (Floating Popover on < lg Portrait/Split View, Docked on >= lg) */}
         {!focusMode && showPaletteDrawer && (
-          <aside
-            aria-label="Color Palettes"
-            className="w-72 sm:w-80 bg-[#FAF9F7] dark:bg-[#181715] border-l border-[#DFDBD2] dark:border-[#2C2926] p-4 flex flex-col gap-5 overflow-y-auto studio-scroll shrink-0 z-10 transition-colors"
-          >
+          <>
+            <div
+              className="fixed inset-0 z-20 bg-black/35 lg:hidden"
+              onClick={() => setShowPaletteDrawer(false)}
+              aria-hidden="true"
+            />
+            <aside
+              aria-label="Color Palettes"
+              className="fixed lg:static top-[calc(env(safe-area-inset-top)+4.25rem)] right-3 bottom-[max(5.25rem,calc(env(safe-area-inset-bottom)+4.75rem))] lg:inset-auto w-[min(320px,calc(100vw-24px))] lg:w-80 rounded-3xl lg:rounded-none border lg:border-0 lg:border-l border-[#DFDBD2] dark:border-[#2C2926] shadow-2xl lg:shadow-none bg-[#FAF9F7]/98 dark:bg-[#181715]/98 p-4 flex flex-col gap-5 overflow-y-auto studio-scroll shrink-0 z-30 lg:z-10 transition-colors"
+            >
             <div className="flex items-center justify-between">
               <h2 className="font-display text-lg font-semibold text-[#1F1D1B] dark:text-[#F3F0EA]">
                 Color Palettes
@@ -2880,7 +2949,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
                 type="button"
                 onClick={() => setShowPaletteDrawer(false)}
                 aria-label="Hide palettes"
-                className="min-w-[36px] min-h-[36px] rounded-lg text-[#5C574F] dark:text-[#A8A196] hover:bg-[#EFECE6] dark:hover:bg-[#282623] flex items-center justify-center cursor-pointer"
+                className="min-w-[44px] min-h-[44px] rounded-xl text-[#5C574F] dark:text-[#A8A196] hover:bg-[#EFECE6] dark:hover:bg-[#282623] flex items-center justify-center cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -3079,6 +3148,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
               </label>
             </div>
           </aside>
+          </>
         )}
       </div>
 
