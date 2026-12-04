@@ -499,6 +499,22 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
     });
   };
 
+  const isDevHost =
+    import.meta.env.DEV ||
+    (typeof window !== 'undefined' &&
+      (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'));
+
+  const handleDevColorAll = () => {
+    if (!compiled) return;
+    const allIds = new Set<number>();
+    for (let i = 0; i < compiled.regions.length; i++) {
+      allIds.add(i);
+    }
+    setFilledSet(allIds);
+    setUndoStack([]);
+    showToast(`Dev: Filled all ${compiled.regions.length} regions`);
+  };
+
   const handleReset = () => {
     setFilledSet(new Set());
     setUndoStack([]);
@@ -610,6 +626,19 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
             <Crosshair className="w-4 h-4" />
             <span className="hidden sm:inline">Hint</span>
           </button>
+
+          {isDevHost && (
+            <button
+              type="button"
+              onClick={handleDevColorAll}
+              disabled={isComplete || !compiled}
+              title="Dev tester: fill all regions at once"
+              className="min-h-[40px] px-2.5 py-1.5 rounded-xl bg-violet-500/15 border border-violet-500/40 text-violet-700 dark:text-violet-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span className="hidden md:inline">Color All</span>
+            </button>
+          )}
 
           <button
             type="button"
