@@ -145,6 +145,7 @@ function StudioAppShell() {
     () => initialCbnTestPage
   );
   const [libraryCategory, setLibraryCategory] = useState<ColoringCategory | 'All'>('All');
+  const [cbnCategory, setCbnCategory] = useState<string>('All');
   const [bookFlipState, setBookFlipState] = useState<{
     pagesToFlip: BookFlipPageItem[];
     targetPage: BookFlipPageItem;
@@ -155,6 +156,8 @@ function StudioAppShell() {
   const handleNavigate = useCallback((nextView: AppView) => {
     if (nextView === 'library') {
       setLibraryCategory('All');
+    } else if (nextView === 'numbers') {
+      setCbnCategory('All');
     }
     setView(nextView);
   }, []);
@@ -162,6 +165,19 @@ function StudioAppShell() {
   const handleOpenCategory = useCallback((category: ColoringCategory) => {
     setLibraryCategory(category);
     setView('library');
+  }, []);
+
+  const handleOpenCbnCategory = useCallback((category: string) => {
+    setCbnCategory(category);
+    setView('numbers');
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, []);
+
+  const handleOpenCbnPage = useCallback((page: ColorByNumberGalleryItem) => {
+    setActiveCbnPage(page);
+    setView('numbers-studio');
   }, []);
 
   // Load device IndexedDB projects immediately on mount
@@ -443,6 +459,8 @@ function StudioAppShell() {
             totalSavedCount={mergedProjects.length}
             onNavigate={handleNavigate}
             onOpenCategory={handleOpenCategory}
+            onOpenCbnCategory={handleOpenCbnCategory}
+            onOpenCbnPage={handleOpenCbnPage}
             onOpenProject={handleOpenSavedProject}
             onPreviewStockPage={setPreviewPage}
             onStartBlankCanvas={handleStartBlankCanvas}
@@ -468,10 +486,8 @@ function StudioAppShell() {
 
         {view === 'numbers' && (
           <ColorByNumberView
-            onStartColorByNumber={(page) => {
-              setActiveCbnPage(page);
-              setView('numbers-studio');
-            }}
+            initialCategory={cbnCategory}
+            onStartColorByNumber={handleOpenCbnPage}
           />
         )}
 
@@ -499,7 +515,7 @@ function StudioAppShell() {
           <span>Hearth &amp; Hue Coloring Studio · Jaycee &amp; Liz Collection</span>
           <span>
             Apple Pencil Pressure &amp; Tilt Supported · {STOCK_COLORING_PAGES.length} Hand-Inked
-            Pages
+            Pages · {COLOR_BY_NUMBER_PAGES.length} Color-by-Number Puzzles
           </span>
         </div>
       </footer>

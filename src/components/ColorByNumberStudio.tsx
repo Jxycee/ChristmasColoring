@@ -14,11 +14,14 @@ import {
   ArrowLeft,
   Check,
   CloudRain,
+  Crosshair,
   Download,
   Eye,
+  EyeOff,
   FastForward,
   Flame,
   HelpCircle,
+  Layers,
   Lightbulb,
   Maximize2,
   Moon,
@@ -34,6 +37,7 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import {
+  buildMasterpiecePuzzle,
   clearCbnProgress,
   loadBakedCbnPuzzle,
   loadCbnProgress,
@@ -41,6 +45,7 @@ import {
   saveCbnProgress,
   type BakedCbnPuzzle,
   type BakedCbnRegion,
+  type CbnDetailMode,
 } from '../lib/colorByNumber';
 import { applyResolvedThemeToDocument, saveThemePreference } from '../lib/theme';
 
@@ -100,6 +105,7 @@ interface CbnTestBridge {
     progressPct: number;
     activeColor: number;
     zoom: number;
+    detailMode: CbnDetailMode;
     maskAlphaFilled: number | null;
     maskAlphaUnfilled: number | null;
   };
@@ -111,24 +117,11 @@ declare global {
   }
 }
 
-const MAX_ZOOM = 3.5;
+const MAX_ZOOM = 8.0;
 const PENTATONIC_HZ = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.66, 1318.51];
 
 function clamp(v: number, lo: number, hi: number): number {
   return v < lo ? lo : v > hi ? hi : v;
-}
-
-function isColorLight(hex: string): boolean {
-  const clean = hex.replace('#', '');
-  const full =
-    clean.length === 3
-      ? clean[0] + clean[0] + clean[1] + clean[1] + clean[2] + clean[2]
-      : clean.padEnd(6, '0');
-  const n = parseInt(full.slice(0, 6), 16);
-  const r = (n >> 16) & 255;
-  const g = (n >> 8) & 255;
-  const b = n & 255;
-  return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.64;
 }
 
 // ─── SUBTLE WEB AUDIO MARIMBA CHIME ENGINE (ZERO EXTERNAL ASSETS) ───────────
@@ -168,8 +161,8 @@ function playMarimbaPop(streakIndex: number): void {
   harmGain.gain.setValueAtTime(0.08, now);
 
   gain.gain.setValueAtTime(0.001, now);
-  gain.gain.exponentialRampToValueAtTime(0.11, now + 0.012);
-  gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.15);
+  gain.gain.exponentialRampToValueAtTime(0.1, now + 0.012);
+  gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.14);
 
   osc.connect(gain);
   harmonic.connect(harmGain);
@@ -178,8 +171,8 @@ function playMarimbaPop(streakIndex: number): void {
 
   osc.start(now);
   harmonic.start(now);
-  osc.stop(now + 0.16);
-  harmonic.stop(now + 0.16);
+  osc.stop(now + 0.15);
+  harmonic.stop(now + 0.15);
 }
 
 function playSwatchCompleteChord(): void {
@@ -194,7 +187,7 @@ function playSwatchCompleteChord(): void {
     osc.type = 'sine';
     osc.frequency.setValueAtTime(freq, start);
     gain.gain.setValueAtTime(0.001, start);
-    gain.gain.exponentialRampToValueAtTime(0.085, start + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.08, start + 0.015);
     gain.gain.exponentialRampToValueAtTime(0.0008, start + 0.34);
     osc.connect(gain);
     gain.connect(ctx.destination);
@@ -212,7 +205,7 @@ function playSoftThud(): void {
   osc.type = 'sine';
   osc.frequency.setValueAtTime(190, now);
   osc.frequency.exponentialRampToValueAtTime(115, now + 0.08);
-  gain.gain.setValueAtTime(0.06, now);
+  gain.gain.setValueAtTime(0.055, now);
   gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
   osc.connect(gain);
   gain.connect(ctx.destination);
@@ -229,16 +222,39 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
 }) => {
   const handleExit = onExit ?? onBack ?? (() => {});
 
+  const basePuzzleRef = useRef<BakedCbnPuzzle | null>(null);
+  const masterpiecePuzzleRef = useRef<BakedCbnPuzzle | null>(null);
+
+  const [detailMode, setDetailMode] = useState<CbnDetailMode>(() => {
+    // Respect existing progress in either mode; default unstarted Masterpiece pages to Masterpiece+
+    const stdProgress = loadCbnProgress(page.id, 'standard');
+    const mpProgress = loadCbnProgress(page.id, 'masterpiece');
+    if (mpProgress.size > 0 && stdProgress.size === 0) return 'masterpiece';
+    if (stdProgress.size > 0) return 'standard';
+    if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('cbnTest')) {
+      return 'standard';
+    }
+    return page.difficulty === 'Masterpiece' ? 'masterpiece' : 'standard';
+  });
+  const detailModeRef = useRef<CbnDetailMode>(detailMode);
+  useEffect(() => {
+    detailModeRef.current = detailMode;
+  }, [detailMode]);
+
   const [puzzle, setPuzzle] = useState<BakedCbnPuzzle | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [switchingDetail, setSwitchingDetail] = useState(false);
 
-  const [filledIds, setFilledIds] = useState<Set<number>>(() => loadCbnProgress(page.id));
+  const [filledIds, setFilledIds] = useState<Set<number>>(() =>
+    loadCbnProgress(page.id, detailMode)
+  );
   const filledIdsRef = useRef<Set<number>>(filledIds);
   useEffect(() => {
     filledIdsRef.current = filledIds;
   }, [filledIds]);
 
+  const fillOrderRef = useRef<number[]>([]);
   const [undoHistory, setUndoHistory] = useState<number[][]>([]);
   const [selectedColorNum, setSelectedColorNum] = useState<number>(1);
   const selectedColorRef = useRef<number>(selectedColorNum);
@@ -248,6 +264,18 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
 
   const [toast, setToast] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [hideCompletedSwatches, setHideCompletedSwatches] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem('cbn_hide_done') === '1';
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('cbn_hide_done', hideCompletedSwatches ? '1' : '0');
+    } catch {}
+  }, [hideCompletedSwatches]);
 
   const { prefs: a11yPrefs } = useAccessibilityPrefs();
   const [showShortcuts, setShowShortcuts] = useState(false);
@@ -277,6 +305,7 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
   const replayRafRef = useRef<number | null>(null);
   const swipeTrailRef = useRef<SwipeTrail>(new SwipeTrail());
   const scratchBadge = getScratchBadgeProps();
+  const swatchButtonRefs = useRef<Map<number, HTMLButtonElement>>(new Map());
 
   // Tactile chime toggle
   const [soundEnabled, setSoundEnabled] = useState<boolean>(() => {
@@ -292,9 +321,7 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
     soundEnabledRef.current = soundEnabled;
     try {
       window.localStorage.setItem('cbn_sound_on', soundEnabled ? '1' : '0');
-    } catch {
-      // Ignore storage error
-    }
+    } catch {}
   }, [soundEnabled]);
 
   // Controlled or uncontrolled Dark Mode
@@ -314,7 +341,7 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
     applyResolvedThemeToDocument(next);
   }, [isDark, onToggleDarkMode]);
 
-  // Viewport transform (pan / zoom capped at 3.5x)
+  // Viewport transform (pan / zoom up to 8.0x with smooth camera glide)
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const zoomRef = useRef(zoom);
@@ -324,7 +351,10 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
     panRef.current = pan;
   }, [zoom, pan]);
 
-  // 4-Layer Canvas Stack
+  const cameraAnimRafRef = useRef<number | null>(null);
+  const lastTapRef = useRef<{ time: number; x: number; y: number } | null>(null);
+
+  // 4-Layer Canvas Stack (Layer 3 labelsCanvas is retina screen-space over viewport!)
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const paperRef = useRef<HTMLDivElement | null>(null);
   const pendingTestZoomRef = useRef<{ z: number; reg: BakedCbnRegion } | null>(null);
@@ -332,6 +362,7 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
   const maskCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const overlayCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const labelsCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [viewportTick, setViewportTick] = useState(0);
 
   const toastTimerRef = useRef<number | null>(null);
   const pulsesRef = useRef<PulseAnimation[]>([]);
@@ -339,7 +370,7 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
   const fxRafRef = useRef<number | null>(null);
   const streakRef = useRef<{ count: number; lastMs: number }>({ count: 0, lastMs: 0 });
 
-  // Pointer, pinch & Hold-and-Drag Swipe-to-Fill tracking
+  // Pointer, focal pinch & Hold-and-Drag Swipe-to-Fill tracking
   const activePointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
   const gestureRef = useRef<{
     mode: 'swipeFill' | 'panOrTap' | 'pinch';
@@ -350,6 +381,8 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
     moved: boolean;
     pinchStartDist: number;
     pinchStartZoom: number;
+    pinchFocalRelX: number;
+    pinchFocalRelY: number;
     lastCanvasPt: { x: number; y: number } | null;
     swipeBatchIds: number[];
   } | null>(null);
@@ -360,7 +393,7 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
     return host === 'localhost' || host === '127.0.0.1' || host === '::1';
   }, []);
 
-  const showToast = useCallback((msg: string, ms = 1800) => {
+  const showToast = useCallback((msg: string, ms = 1700) => {
     setToast(msg);
     if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
     toastTimerRef.current = window.setTimeout(() => setToast(null), ms);
@@ -370,7 +403,91 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
   const idMapUrl = page.idMapUrl || `/assets/cbn/${page.id}/idmap.png`;
   const metaUrl = page.metaUrl || `/assets/cbn/${page.id}/meta.json`;
 
-  // Full render helper for Layer 1 (Mask) & Layer 2 (Frontier Outlines + Active Hatch)
+  // Clamp pan gently so the artwork stays comfortably reachable at every zoom (1x..8x)
+  const clampPan = useCallback((rawX: number, rawY: number, z: number): { x: number; y: number } => {
+    if (z <= 1.01) return { x: 0, y: 0 };
+    const paperEl = paperRef.current;
+    const vw = paperEl ? paperEl.offsetWidth : 540;
+    const vh = paperEl ? paperEl.offsetHeight : 720;
+    const maxPanX = Math.max(40, (vw * (z - 1)) * 0.5 + vw * 0.18);
+    const maxPanY = Math.max(40, (vh * (z - 1)) * 0.5 + vh * 0.18);
+    return {
+      x: clamp(rawX, -maxPanX, maxPanX),
+      y: clamp(rawY, -maxPanY, maxPanY),
+    };
+  }, []);
+
+  const cancelCameraAnim = useCallback(() => {
+    if (cameraAnimRafRef.current !== null) {
+      cancelAnimationFrame(cameraAnimRafRef.current);
+      cameraAnimRafRef.current = null;
+    }
+  }, []);
+
+  // Smooth cubic-out camera glide for Hint, Fit, and Double-Tap
+  const animateCameraTo = useCallback(
+    (targetZ: number, targetPanX: number, targetPanY: number, durationMs = 300) => {
+      cancelCameraAnim();
+      const clampedZ = clamp(targetZ, 1, MAX_ZOOM);
+      const clampedP = clampPan(targetPanX, targetPanY, clampedZ);
+      if (a11yPrefs.calmMotion || durationMs <= 0) {
+        zoomRef.current = clampedZ;
+        panRef.current = clampedP;
+        setZoom(clampedZ);
+        setPan(clampedP);
+        return;
+      }
+
+      const startZ = zoomRef.current;
+      const startX = panRef.current.x;
+      const startY = panRef.current.y;
+      const startTime = performance.now();
+
+      const step = (now: number) => {
+        const t = Math.min(1, (now - startTime) / durationMs);
+        const ease = 1 - Math.pow(1 - t, 3);
+        const curZ = startZ + (clampedZ - startZ) * ease;
+        const curX = startX + (clampedP.x - startX) * ease;
+        const curY = startY + (clampedP.y - startY) * ease;
+        zoomRef.current = curZ;
+        panRef.current = { x: curX, y: curY };
+        setZoom(curZ);
+        setPan({ x: curX, y: curY });
+        if (t < 1) {
+          cameraAnimRafRef.current = requestAnimationFrame(step);
+        } else {
+          cameraAnimRafRef.current = null;
+        }
+      };
+      cameraAnimRafRef.current = requestAnimationFrame(step);
+    },
+    [a11yPrefs.calmMotion, cancelCameraAnim, clampPan]
+  );
+
+  // Keep retina labels canvas synced with viewport resize
+  useEffect(() => {
+    const vp = viewportRef.current;
+    if (!vp) return;
+    const ro = new ResizeObserver(() => {
+      setViewportTick((t) => t + 1);
+    });
+    ro.observe(vp);
+    return () => ro.disconnect();
+  }, []);
+
+  // Auto-scroll active swatch smoothly into view inside the palette dock
+  useEffect(() => {
+    const btn = swatchButtonRefs.current.get(selectedColorNum);
+    if (btn && typeof btn.scrollIntoView === 'function') {
+      btn.scrollIntoView({
+        behavior: a11yPrefs.calmMotion ? 'auto' : 'smooth',
+        inline: 'center',
+        block: 'nearest',
+      });
+    }
+  }, [selectedColorNum, a11yPrefs.calmMotion]);
+
+  // Full render helper for Layer 1 (Mask) & Layer 2 (Frontier Outlines + Checkerboard)
   const redrawFullMaskAndOverlay = useCallback(
     (targetPuzzle: BakedCbnPuzzle, targetFilled: ReadonlySet<number>, activeNum: number | null) => {
       const maskCtx = maskCanvasRef.current?.getContext('2d', { willReadFrequently: true });
@@ -381,33 +498,41 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
     []
   );
 
-  // Load pre-baked puzzle assets + honor ?cbnTest= URL params on dev host
+  // Load pre-baked puzzle assets + optional Masterpiece+ subdivision
   useEffect(() => {
-    let cancelled = false;
     const ac = new AbortController();
     setLoading(true);
     setLoadError(null);
     setPuzzle(null);
+    basePuzzleRef.current = null;
+    masterpiecePuzzleRef.current = null;
     setZoom(1);
     setPan({ x: 0, y: 0 });
     setUndoHistory([]);
-
-    const saved = loadCbnProgress(page.id);
-    setFilledIds(saved);
+    fillOrderRef.current = [];
 
     loadBakedCbnPuzzle(artUrl, idMapUrl, metaUrl, ac.signal)
-      .then((loaded) => {
+      .then((loadedBase) => {
         if (ac.signal.aborted) return;
+        basePuzzleRef.current = loadedBase;
 
+        const targetMode = detailModeRef.current;
+        const activePuzzle =
+          targetMode === 'masterpiece'
+            ? (masterpiecePuzzleRef.current = buildMasterpiecePuzzle(loadedBase))
+            : loadedBase;
+
+        const saved = loadCbnProgress(page.id, targetMode);
         let initialFilled = new Set<number>();
         for (const id of saved) {
-          if (loaded.regionById.has(id)) initialFilled.add(id);
+          if (activePuzzle.regionById.has(id)) initialFilled.add(id);
         }
+        fillOrderRef.current = Array.from(initialFilled);
 
         let initialColor =
-          loaded.palette.find((sw) =>
-            (loaded.regionsByColor.get(sw.num) || []).some((r) => !initialFilled.has(r.id))
-          )?.num ?? loaded.palette[0]?.num ?? 1;
+          activePuzzle.palette.find((sw) =>
+            (activePuzzle.regionsByColor.get(sw.num) || []).some((r) => !initialFilled.has(r.id))
+          )?.num ?? activePuzzle.palette[0]?.num ?? 1;
 
         let initialZoom = 1;
         let focusRegion: BakedCbnRegion | null = null;
@@ -424,13 +549,13 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
           const fillParam = params.get('fill');
           if (fillParam !== null) {
             const ratio = clamp(parseFloat(fillParam) || 0, 0, 1);
-            const sorted = [...loaded.regions].sort(
+            const sorted = [...activePuzzle.regions].sort(
               (a, b) => a.colorNum - b.colorNum || a.labelX - b.labelX
             );
             const count = Math.round(sorted.length * ratio);
             initialFilled = new Set(sorted.slice(0, count).map((r) => r.id));
-            const nextOpen = loaded.palette.find((sw) =>
-              (loaded.regionsByColor.get(sw.num) || []).some((r) => !initialFilled.has(r.id))
+            const nextOpen = activePuzzle.palette.find((sw) =>
+              (activePuzzle.regionsByColor.get(sw.num) || []).some((r) => !initialFilled.has(r.id))
             );
             if (nextOpen) initialColor = nextOpen.num;
           }
@@ -438,16 +563,18 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
           const colorParam = params.get('color');
           if (colorParam !== null) {
             const parsed = parseInt(colorParam, 10);
-            if (loaded.palette.some((p) => p.num === parsed)) initialColor = parsed;
+            if (activePuzzle.palette.some((p) => p.num === parsed)) initialColor = parsed;
           }
 
           const zoomParam = params.get('zoom');
           if (zoomParam !== null) {
             initialZoom = clamp(parseFloat(zoomParam) || 1, 1, MAX_ZOOM);
             focusRegion =
-              (loaded.regionsByColor.get(initialColor) || []).find((r) => !initialFilled.has(r.id)) ||
-              loaded.regions.find((r) => !initialFilled.has(r.id)) ||
-              loaded.regions[0] ||
+              (activePuzzle.regionsByColor.get(initialColor) || []).find(
+                (r) => !initialFilled.has(r.id)
+              ) ||
+              activePuzzle.regions.find((r) => !initialFilled.has(r.id)) ||
+              activePuzzle.regions[0] ||
               null;
           }
         }
@@ -456,7 +583,7 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
         selectedColorRef.current = initialColor;
         setFilledIds(initialFilled);
         setSelectedColorNum(initialColor);
-        setPuzzle(loaded);
+        setPuzzle(activePuzzle);
         setLoading(false);
 
         if (initialZoom > 1.02 && focusRegion) {
@@ -470,10 +597,58 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
       });
 
     return () => {
-      cancelled = true;
       ac.abort();
+      cancelCameraAnim();
     };
-  }, [artUrl, idMapUrl, metaUrl, page.id, isDevHost, controlledDarkMode]);
+  }, [artUrl, idMapUrl, metaUrl, page.id, isDevHost, controlledDarkMode, cancelCameraAnim]);
+
+  // Switch between Standard and Masterpiece+ Detail Mode cleanly without losing progress in either mode
+  const handleSwitchDetailMode = useCallback(
+    (nextMode: CbnDetailMode) => {
+      if (nextMode === detailModeRef.current || !basePuzzleRef.current) return;
+      setSwitchingDetail(true);
+      window.setTimeout(() => {
+        const base = basePuzzleRef.current;
+        if (!base) {
+          setSwitchingDetail(false);
+          return;
+        }
+        const nextPuzzle =
+          nextMode === 'masterpiece'
+            ? (masterpiecePuzzleRef.current ??= buildMasterpiecePuzzle(base))
+            : base;
+
+        const saved = loadCbnProgress(page.id, nextMode);
+        const validFilled = new Set<number>();
+        for (const id of saved) {
+          if (nextPuzzle.regionById.has(id)) validFilled.add(id);
+        }
+        const nextColor =
+          nextPuzzle.palette.find((sw) =>
+            (nextPuzzle.regionsByColor.get(sw.num) || []).some((r) => !validFilled.has(r.id))
+          )?.num ?? nextPuzzle.palette[0]?.num ?? 1;
+
+        detailModeRef.current = nextMode;
+        setDetailMode(nextMode);
+        filledIdsRef.current = validFilled;
+        fillOrderRef.current = Array.from(validFilled);
+        setFilledIds(validFilled);
+        setUndoHistory([]);
+        selectedColorRef.current = nextColor;
+        setSelectedColorNum(nextColor);
+        setPuzzle(nextPuzzle);
+        animateCameraTo(1, 0, 0, 220);
+        setSwitchingDetail(false);
+        showToast(
+          nextMode === 'masterpiece'
+            ? `Masterpiece+ · ${nextPuzzle.regions.length} intricate shapes`
+            : `Standard · ${nextPuzzle.regions.length} classic shapes`,
+          1800
+        );
+      }, 24);
+    },
+    [page.id, animateCameraTo, showToast]
+  );
 
   useEffect(() => {
     if (!puzzle || !pendingTestZoomRef.current || !paperRef.current) return;
@@ -483,14 +658,10 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
     const ph = paperRef.current.offsetHeight;
     const normX = reg.labelX / puzzle.width - 0.5;
     const normY = reg.labelY / puzzle.height - 0.5;
-    const maxPanX = Math.max(0, (pw * (z - 1)) / 2);
-    const maxPanY = Math.max(0, (ph * (z - 1)) / 2);
+    const clampedP = clampPan(-normX * pw * z, -normY * ph * z, z);
     setZoom(z);
-    setPan({
-      x: clamp(-normX * pw * z, -maxPanX, maxPanX),
-      y: clamp(-normY * ph * z, -maxPanY, maxPanY),
-    });
-  }, [puzzle]);
+    setPan(clampedP);
+  }, [puzzle, clampPan]);
 
   // Draw Layer 0 (Pristine full-resolution artwork using exact fit:'contain' + high smoothing)
   useEffect(() => {
@@ -520,27 +691,52 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
   // Sync Layer 1 & 2 on puzzle load or selectedColorNum change
   useEffect(() => {
     if (!puzzle) return;
-    const isComplete = puzzle.regions.length > 0 && filledIdsRef.current.size >= puzzle.regions.length;
+    const isComplete =
+      puzzle.regions.length > 0 && filledIdsRef.current.size >= puzzle.regions.length;
     redrawFullMaskAndOverlay(puzzle, filledIdsRef.current, isComplete ? null : selectedColorNum);
   }, [puzzle, selectedColorNum, redrawFullMaskAndOverlay]);
 
-  // Render Layer 3: Progressive Number Discovery + Reveal Blooms + Swatch Sparkle Bursts
+  // Render Layer 3 in Retina Screen Space: Crisp Zoom-Adaptive Numbers + Ink Blooms + Hint Beacon
   const drawLabelsAndFx = useCallback(() => {
-    if (!puzzle) return;
     const canvas = labelsCanvasRef.current;
-    if (!canvas) return;
+    const vp = viewportRef.current;
+    const paperEl = paperRef.current;
+    if (!puzzle || !canvas || !vp || !paperEl) return;
+
+    const vpRect = vp.getBoundingClientRect();
+    const paperRect = paperEl.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    const cw = Math.max(1, Math.round(vpRect.width * dpr));
+    const ch = Math.max(1, Math.round(vpRect.height * dpr));
+
+    if (canvas.width !== cw || canvas.height !== ch) {
+      canvas.width = cw;
+      canvas.height = ch;
+    }
+
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    ctx.clearRect(0, 0, puzzle.width, puzzle.height);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, vpRect.width, vpRect.height);
+
+    if (peekingArt) return;
+
+    const originX = paperRect.left - vpRect.left;
+    const originY = paperRect.top - vpRect.top;
+    const scaleX = paperRect.width / puzzle.width;
+    const scaleY = paperRect.height / puzzle.height;
+    const displayScale = (scaleX + scaleY) * 0.5;
 
     const currentFilled = filledIdsRef.current;
     const activeNum = selectedColorRef.current;
-    const curZoom = zoomRef.current;
     const isComplete = puzzle.regions.length > 0 && currentFilled.size >= puzzle.regions.length;
 
-    // Scale font cleanly for high-res 1792x2400 baked canvases
-    const resScale = Math.max(1, puzzle.width / 900);
+    // Clip crisp numbers & blooms neatly to the floating paper boundary
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(originX, originY, paperRect.width, paperRect.height, 12);
+    ctx.clip();
 
     if (!isComplete) {
       ctx.textAlign = 'center';
@@ -549,83 +745,140 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
       for (const reg of puzzle.regions) {
         if (currentFilled.has(reg.id)) continue;
 
+        const sx = originX + reg.labelX * scaleX;
+        const sy = originY + reg.labelY * scaleY;
+        if (sx < -32 || sx > vpRect.width + 32 || sy < -32 || sy > vpRect.height + 32) continue;
+
+        const screenR = reg.inscribedRadius * displayScale;
         const isActive = reg.colorNum === activeNum;
-        // Progressive Number Discovery:
-        // Always show all active-color shapes + plump shapes (inscribedRadius >= 11);
-        // reveal smaller intricate details cleanly when zoomed >= 1.35x
-        const isVisible = isActive || reg.inscribedRadius >= 11 || curZoom >= 1.35;
-        if (!isVisible) continue;
 
-        const fontSize = clamp(reg.inscribedRadius * 0.72, 10 * resScale, 26 * resScale);
-        ctx.font = `700 ${fontSize.toFixed(1)}px ui-sans-serif, -apple-system, BlinkMacSystemFont, sans-serif`;
-        const text = String(reg.colorNum);
-
-        if (isActive) {
-          const badgeR = Math.max(fontSize * 0.68, 9 * resScale);
-          ctx.fillStyle = 'rgba(30, 77, 59, 0.94)';
-          ctx.beginPath();
-          ctx.arc(reg.labelX, reg.labelY, badgeR, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = '#FFFFFF';
-          ctx.fillText(text, reg.labelX, reg.labelY + 0.5 * resScale);
+        if (!isActive) {
+          // Smooth progressive fade-in as you zoom closer (never cluttered at 1x)
+          if (screenR < 6.5) continue;
+          const alpha = clamp((screenR - 6.5) / 4.0, 0.25, 0.86);
+          const fontSize = clamp(screenR * 0.72, 9, 14);
+          ctx.font = `600 ${fontSize.toFixed(1)}px ui-sans-serif, -apple-system, BlinkMacSystemFont, sans-serif`;
+          const text = String(reg.colorNum);
+          ctx.globalAlpha = alpha;
+          ctx.lineWidth = 2.6;
+          ctx.lineJoin = 'round';
+          ctx.strokeStyle = 'rgba(250, 249, 247, 0.92)';
+          ctx.strokeText(text, sx, sy + 0.5);
+          ctx.fillStyle = '#4B453F';
+          ctx.fillText(text, sx, sy + 0.5);
+          ctx.globalAlpha = 1;
         } else {
-          ctx.lineWidth = 2.8 * resScale;
-          ctx.strokeStyle = 'rgba(250, 249, 247, 0.94)';
-          ctx.strokeText(text, reg.labelX, reg.labelY + 0.5 * resScale);
-          ctx.fillStyle = '#3B342E';
-          ctx.fillText(text, reg.labelX, reg.labelY + 0.5 * resScale);
+          // Active color: crystal clear at every zoom level!
+          if (screenR < 4.8) {
+            // Subtle crisp target dot for micro-regions at 1x zoom so players never hunt blindly
+            ctx.fillStyle = 'rgba(30, 77, 59, 0.92)';
+            ctx.beginPath();
+            ctx.arc(sx, sy, 3.2, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+            ctx.lineWidth = 1.2;
+            ctx.stroke();
+            continue;
+          }
+
+          const fontSize = clamp(screenR * 0.86, 10, 16);
+          ctx.font = `700 ${fontSize.toFixed(1)}px ui-sans-serif, -apple-system, BlinkMacSystemFont, sans-serif`;
+          const text = String(reg.colorNum);
+
+          if (screenR >= 11) {
+            // Crisp clean typographic numeral over checkerboard (signature colorbynumber.com look)
+            ctx.lineWidth = 3.2;
+            ctx.lineJoin = 'round';
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.94)';
+            ctx.strokeText(text, sx, sy + 0.5);
+            ctx.fillStyle = '#183C2E';
+            ctx.fillText(text, sx, sy + 0.5);
+          } else {
+            // Compact precision badge for snug active shapes
+            const badgeR = Math.max(fontSize * 0.64, 7.2);
+            ctx.fillStyle = 'rgba(30, 77, 59, 0.94)';
+            ctx.beginPath();
+            ctx.arc(sx, sy, badgeR, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillText(text, sx, sy + 0.5);
+          }
         }
       }
     }
 
-    // Active pulses & celebratory sparkle particles
+    // Active pulses (silky ink-bloom fills, wrong-color shake, golden hint beacon)
     const now = performance.now();
     const alivePulses: PulseAnimation[] = [];
     for (const p of pulsesRef.current) {
       const t = (now - p.startMs) / p.durationMs;
       if (t >= 1) continue;
       alivePulses.push(p);
+
+      const sx = originX + p.x * scaleX;
+      const sy = originY + p.y * scaleY;
       const ease = 1 - Math.pow(1 - t, 3);
+
       ctx.save();
       if (p.kind === 'reveal') {
-        const curR = Math.max(6 * resScale, p.maxRadius * ease);
-        ctx.strokeStyle = p.color;
-        ctx.globalAlpha = (1 - t) * 0.75;
-        ctx.lineWidth = Math.max(2 * resScale, 6 * resScale * (1 - t));
+        const curR = Math.max(8, p.maxRadius * displayScale * ease);
+        // Soft luminous ink-bloom sheen radiating from tap point
+        const grad = ctx.createRadialGradient(sx, sy, 0, sx, sy, curR);
+        grad.addColorStop(0, 'rgba(255,255,255,0)');
+        grad.addColorStop(0.68, `${p.color}38`);
+        grad.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.globalAlpha = (1 - t) * 0.9;
+        ctx.fillStyle = grad;
         ctx.beginPath();
-        ctx.arc(p.x, p.y, curR, 0, Math.PI * 2);
+        ctx.arc(sx, sy, curR, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = p.color;
+        ctx.globalAlpha = (1 - t) * 0.7;
+        ctx.lineWidth = Math.max(1.5, 3.2 * (1 - t));
+        ctx.beginPath();
+        ctx.arc(sx, sy, curR * 0.92, 0, Math.PI * 2);
         ctx.stroke();
       } else if (p.kind === 'wrong') {
-        // Subtle horizontal shake ring for wrong color
-        const shakeX = Math.sin(t * Math.PI * 5) * 8 * resScale * (1 - t);
+        const shakeX = Math.sin(t * Math.PI * 5) * 6 * (1 - t);
         ctx.strokeStyle = '#DC2626';
         ctx.globalAlpha = (1 - t) * 0.85;
-        ctx.lineWidth = 3.5 * resScale;
+        ctx.lineWidth = 2.5;
         ctx.beginPath();
-        ctx.arc(p.x + shakeX, p.y, 18 * resScale, 0, Math.PI * 2);
+        ctx.arc(sx + shakeX, sy, 14, 0, Math.PI * 2);
         ctx.stroke();
       } else {
-        // Golden Hint ring
-        ctx.strokeStyle = '#EAB308';
-        ctx.globalAlpha = Math.sin(t * Math.PI) * 0.95;
-        ctx.lineWidth = 5 * resScale;
+        // Dual-ring golden Hint beacon reticle
+        const pulseA = Math.sin(t * Math.PI);
+        const outerR = 18 + Math.sin(t * Math.PI * 3) * 8;
+        ctx.strokeStyle = '#F59E0B';
+        ctx.globalAlpha = pulseA * 0.95;
+        ctx.lineWidth = 3;
         ctx.beginPath();
-        ctx.arc(p.x, p.y, (22 + Math.sin(t * Math.PI * 3) * 10) * resScale, 0, Math.PI * 2);
+        ctx.arc(sx, sy, outerR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.globalAlpha = pulseA * 0.85;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(sx, sy, outerR + 4, 0, Math.PI * 2);
         ctx.stroke();
       }
       ctx.restore();
     }
     pulsesRef.current = alivePulses;
 
+    // Celebratory sparkles
     const aliveSparkles: SparkleParticle[] = [];
     if (!a11yPrefs.calmMotion) {
       for (const sp of sparklesRef.current) {
         const t = (now - sp.startMs) / sp.durationMs;
         if (t >= 1) continue;
         aliveSparkles.push(sp);
-        const px = sp.x + sp.vx * t;
-        const py = sp.y + sp.vy * t + 36 * resScale * t * t;
-        const sz = sp.size * (1 - t * 0.65);
+        const px = originX + (sp.x + sp.vx * t) * scaleX;
+        const py = originY + (sp.y + sp.vy * t + 36 * t * t) * scaleY;
+        const sz = Math.max(2, sp.size * displayScale * (1 - t * 0.65));
         ctx.save();
         ctx.globalAlpha = (1 - t) * 0.95;
         ctx.fillStyle = sp.color;
@@ -641,19 +894,26 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
     }
     sparklesRef.current = aliveSparkles;
 
+    // Swipe trail converted cleanly into paper space
+    ctx.save();
+    ctx.translate(originX, originY);
+    ctx.scale(scaleX, scaleY);
     const activeHex =
       puzzle.palette.find((sw) => sw.num === selectedColorRef.current)?.hex || '#1E4D3B';
     const trailActive = swipeTrailRef.current.render(ctx, activeHex, {
       calmMotion: a11yPrefs.calmMotion,
-      lineWidth: 10 * resScale,
+      lineWidth: 10 / Math.max(0.4, displayScale),
     });
+    ctx.restore();
+
+    ctx.restore();
 
     if (alivePulses.length > 0 || aliveSparkles.length > 0 || trailActive) {
       fxRafRef.current = requestAnimationFrame(drawLabelsAndFx);
     } else {
       fxRafRef.current = null;
     }
-  }, [puzzle]);
+  }, [puzzle, peekingArt, a11yPrefs.calmMotion]);
 
   useEffect(() => {
     drawLabelsAndFx();
@@ -663,7 +923,7 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
         fxRafRef.current = null;
       }
     };
-  }, [drawLabelsAndFx, filledIds, selectedColorNum, zoom]);
+  }, [drawLabelsAndFx, filledIds, selectedColorNum, zoom, pan, viewportTick, peekingArt]);
 
   const ensureFxLoop = useCallback(() => {
     if (fxRafRef.current === null) {
@@ -712,12 +972,34 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
 
   const totalRegions = puzzle?.regions.length ?? 0;
   const filledCount = filledIds.size;
-  const progressPct = totalRegions > 0 ? Math.min(100, Math.round((filledCount / totalRegions) * 100)) : 0;
+  const progressPct =
+    totalRegions > 0 ? Math.min(100, Math.round((filledCount / totalRegions) * 100)) : 0;
   const isComplete = totalRegions > 0 && filledCount >= totalRegions;
+
+  const activeSwatch = useMemo(
+    () => puzzle?.palette.find((s) => s.num === selectedColorNum) ?? null,
+    [puzzle, selectedColorNum]
+  );
+  const activeSwatchStat = paletteStats.get(selectedColorNum) || { filled: 0, total: 0, done: false };
+  const activeRemaining = Math.max(0, activeSwatchStat.total - activeSwatchStat.filled);
+
+  const visiblePalette = useMemo(() => {
+    if (!puzzle) return [];
+    if (!hideCompletedSwatches) return puzzle.palette;
+    const remaining = puzzle.palette.filter((sw) => !(paletteStats.get(sw.num)?.done ?? false));
+    return remaining.length > 0 ? remaining : puzzle.palette;
+  }, [puzzle, hideCompletedSwatches, paletteStats]);
+
+  const completedColorCount = useMemo(() => {
+    let c = 0;
+    for (const stat of paletteStats.values()) {
+      if (stat.done) c++;
+    }
+    return c;
+  }, [paletteStats]);
 
   /**
    * Reveals a single region immediately (used by both tap and Hold-and-Drag swipe-to-fill).
-   * When `deferCommit` is true (active swipe), skips localStorage write & Undo push until pointerup.
    */
   const revealRegionLive = useCallback(
     (reg: BakedCbnRegion, tapX: number, tapY: number, deferCommit = false): boolean => {
@@ -726,11 +1008,12 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
       const nextFilled = new Set(filledIdsRef.current);
       nextFilled.add(reg.id);
       filledIdsRef.current = nextFilled;
+      fillOrderRef.current.push(reg.id);
       setFilledIds(nextFilled);
 
       if (!deferCommit) {
         setUndoHistory((prev) => [...prev.slice(-49), [reg.id]]);
-        saveCbnProgress(page.id, nextFilled, puzzle.regions.length);
+        saveCbnProgress(page.id, nextFilled, puzzle.regions.length, detailModeRef.current);
       }
 
       // Bounded O(bbox) Layer 1 & Layer 2 update (<1ms on iPad!)
@@ -751,7 +1034,6 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
         }
       }
 
-      // Escalating marimba chime on consecutive fills
       const now = performance.now();
       if (now - streakRef.current.lastMs < 950) {
         streakRef.current.count += 1;
@@ -764,13 +1046,13 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
       }
 
       const swatchHex = puzzle.palette.find((p) => p.num === reg.colorNum)?.hex || '#1E4D3B';
-      const maxR = Math.min(220, Math.max(32, Math.hypot(reg.bbox[2], reg.bbox[3]) * 0.6));
+      const maxR = Math.min(240, Math.max(40, Math.hypot(reg.bbox[2], reg.bbox[3]) * 0.68));
       pulsesRef.current.push({
         x: tapX,
         y: tapY,
         maxRadius: maxR,
         startMs: now,
-        durationMs: 220,
+        durationMs: 260,
         color: swatchHex,
         kind: 'reveal',
       });
@@ -780,8 +1062,9 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
       if (nextComplete) {
         if (soundEnabledRef.current) playSwatchCompleteChord();
         spawnSwatchCelebration(puzzle.width * 0.5, puzzle.height * 0.45, swatchHex, resScale * 1.6);
-        showToast('Masterpiece complete!', 2800);
-        setTimeout(() => setShowCompletionModal(true), 420);
+        animateCameraTo(1, 0, 0, 380);
+        showToast('Masterpiece complete!', 2600);
+        setTimeout(() => setShowCompletionModal(true), 460);
         return true;
       }
 
@@ -791,23 +1074,28 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
         if (soundEnabledRef.current) playSwatchCompleteChord();
         spawnSwatchCelebration(reg.labelX, reg.labelY, swatchHex, resScale);
         if (autoAdvanceRef.current) {
-          const nextSw = puzzle.palette.find((sw) =>
+          const curIdx = puzzle.palette.findIndex((sw) => sw.num === reg.colorNum);
+          const ordered = [
+            ...puzzle.palette.slice(curIdx + 1),
+            ...puzzle.palette.slice(0, Math.max(0, curIdx)),
+          ];
+          const nextSw = ordered.find((sw) =>
             (puzzle.regionsByColor.get(sw.num) || []).some((r) => !nextFilled.has(r.id))
           );
           if (nextSw) {
             setTimeout(() => {
               selectedColorRef.current = nextSw.num;
               setSelectedColorNum(nextSw.num);
-              showToast(`Color #${reg.colorNum} complete · Next #${nextSw.num}`, 1600);
-            }, 350);
+              showToast(`Color #${reg.colorNum} complete · Next #${nextSw.num}`, 1500);
+            }, 320);
           }
         } else {
-          showToast(`Color #${reg.colorNum} complete!`, 1500);
+          showToast(`Color #${reg.colorNum} complete!`, 1400);
         }
       }
       return true;
     },
-    [puzzle, page.id, ensureFxLoop, spawnSwatchCelebration, showToast]
+    [puzzle, page.id, ensureFxLoop, spawnSwatchCelebration, showToast, animateCameraTo]
   );
 
   // Convert client pointer to puzzle canvas coordinates
@@ -824,7 +1112,6 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
     [puzzle]
   );
 
-  // Sample along swipe segment so fast drags never skip narrow matching shapes
   const paintAlongSwipeSegment = useCallback(
     (fromPt: { x: number; y: number }, toPt: { x: number; y: number }, batchIds: number[]) => {
       if (!puzzle) return;
@@ -850,24 +1137,32 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
     [puzzle, revealRegionLive]
   );
 
-  // Pointer handlers: Hold-and-Drag Swipe-to-Fill + 1-finger Pan + 2-finger Pinch Zoom
+  // Pointer handlers: Hold-and-Drag Swipe-to-Fill + Clamped 1-finger Pan + True Focal 2-finger Pinch Zoom + Double-Tap Smart Zoom
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    cancelCameraAnim();
     e.currentTarget.setPointerCapture?.(e.pointerId);
     activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
     if (activePointersRef.current.size === 2) {
-      // 2-finger pinch always takes priority
       const pts = Array.from(activePointersRef.current.values());
       const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      const midX = (pts[0].x + pts[1].x) * 0.5;
+      const midY = (pts[0].y + pts[1].y) * 0.5;
+      const vpRect = viewportRef.current?.getBoundingClientRect();
+      const vpCx = vpRect ? vpRect.left + vpRect.width * 0.5 : midX;
+      const vpCy = vpRect ? vpRect.top + vpRect.height * 0.5 : midY;
+
       gestureRef.current = {
         mode: 'pinch',
-        startX: (pts[0].x + pts[1].x) * 0.5,
-        startY: (pts[0].y + pts[1].y) * 0.5,
+        startX: midX,
+        startY: midY,
         startPanX: panRef.current.x,
         startPanY: panRef.current.y,
         moved: true,
-        pinchStartDist: Math.max(10, dist),
+        pinchStartDist: Math.max(12, dist),
         pinchStartZoom: zoomRef.current,
+        pinchFocalRelX: midX - vpCx,
+        pinchFocalRelY: midY - vpCy,
         lastCanvasPt: null,
         swipeBatchIds: [],
       };
@@ -901,6 +1196,8 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
         moved: false,
         pinchStartDist: 0,
         pinchStartZoom: zoomRef.current,
+        pinchFocalRelX: 0,
+        pinchFocalRelY: 0,
         lastCanvasPt: pt,
         swipeBatchIds: batchIds,
       };
@@ -919,11 +1216,17 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
       const midX = (pts[0].x + pts[1].x) * 0.5;
       const midY = (pts[0].y + pts[1].y) * 0.5;
       const nextZoom = clamp(g.pinchStartZoom * (dist / g.pinchStartDist), 1, MAX_ZOOM);
+      const ratio = nextZoom / g.pinchStartZoom;
+      // Focal-locked zoom math: keeps exact artwork pixel glued beneath finger midpoint!
+      const rawPanX =
+        g.pinchFocalRelX - (g.pinchFocalRelX - g.startPanX) * ratio + (midX - g.startX);
+      const rawPanY =
+        g.pinchFocalRelY - (g.pinchFocalRelY - g.startPanY) * ratio + (midY - g.startY);
+      const clamped = clampPan(rawPanX, rawPanY, nextZoom);
+      zoomRef.current = nextZoom;
+      panRef.current = clamped;
       setZoom(nextZoom);
-      setPan({
-        x: g.startPanX + (midX - g.startX),
-        y: g.startPanY + (midY - g.startY),
-      });
+      setPan(clamped);
       g.moved = true;
       return;
     }
@@ -943,10 +1246,12 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
     if (g.mode === 'panOrTap' && activePointersRef.current.size === 1) {
       const dx = e.clientX - g.startX;
       const dy = e.clientY - g.startY;
-      if (Math.hypot(dx, dy) > 8) {
+      if (Math.hypot(dx, dy) > 7) {
         g.moved = true;
         if (zoomRef.current > 1.02) {
-          setPan({ x: g.startPanX + dx, y: g.startPanY + dy });
+          const clamped = clampPan(g.startPanX + dx, g.startPanY + dy, zoomRef.current);
+          panRef.current = clamped;
+          setPan(clamped);
         }
       }
     }
@@ -958,39 +1263,62 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
     activePointersRef.current.delete(e.pointerId);
 
     if (g && g.mode === 'swipeFill' && g.swipeBatchIds.length > 0 && puzzle) {
-      // Commit entire swipe as one atomic Undo entry + single localStorage write
       const batch = [...g.swipeBatchIds];
       g.swipeBatchIds = [];
       setUndoHistory((prev) => [...prev.slice(-49), batch]);
-      saveCbnProgress(page.id, filledIdsRef.current, puzzle.regions.length);
+      saveCbnProgress(page.id, filledIdsRef.current, puzzle.regions.length, detailModeRef.current);
     } else if (
       e.type === 'pointerup' &&
       isLastPointer &&
       g &&
       g.mode === 'panOrTap' &&
       !g.moved &&
-      puzzle &&
-      !isComplete
+      puzzle
     ) {
-      // Single tap on a non-matching unfilled region -> subtle wrong-color shake + toast
+      const now = performance.now();
       const pt = clientToPuzzlePoint(e.clientX, e.clientY);
-      if (pt) {
-        const id = puzzle.regionIdMap[pt.y * puzzle.width + pt.x];
-        if (id > 0 && !filledIdsRef.current.has(id)) {
+      const id = pt ? puzzle.regionIdMap[pt.y * puzzle.width + pt.x] : 0;
+      const hitUnfilledWrong =
+        !isComplete &&
+        id > 0 &&
+        !filledIdsRef.current.has(id) &&
+        puzzle.regionById.get(id)?.colorNum !== selectedColorRef.current;
+
+      // Double-tap on filled/canvas space toggles smart zoom (1x <-> 2.8x focused on tap)
+      const prevTap = lastTapRef.current;
+      if (
+        !hitUnfilledWrong &&
+        prevTap &&
+        now - prevTap.time < 320 &&
+        Math.hypot(e.clientX - prevTap.x, e.clientY - prevTap.y) < 32
+      ) {
+        lastTapRef.current = null;
+        if (zoomRef.current > 1.25) {
+          animateCameraTo(1, 0, 0, 260);
+        } else {
+          const vpRect = viewportRef.current?.getBoundingClientRect();
+          const relX = vpRect ? e.clientX - (vpRect.left + vpRect.width * 0.5) : 0;
+          const relY = vpRect ? e.clientY - (vpRect.top + vpRect.height * 0.5) : 0;
+          const targetZ = 2.8;
+          animateCameraTo(targetZ, -relX * (targetZ - 1), -relY * (targetZ - 1), 280);
+        }
+      } else {
+        lastTapRef.current = { time: now, x: e.clientX, y: e.clientY };
+        if (hitUnfilledWrong && pt) {
           const reg = puzzle.regionById.get(id);
-          if (reg && reg.colorNum !== selectedColorRef.current) {
+          if (reg) {
             if (soundEnabledRef.current) playSoftThud();
             pulsesRef.current.push({
               x: pt.x,
               y: pt.y,
               maxRadius: 30,
-              startMs: performance.now(),
+              startMs: now,
               durationMs: 280,
               color: '#DC2626',
               kind: 'wrong',
             });
             ensureFxLoop();
-            showToast(`Tap color #${reg.colorNum} first`, 1200);
+            showToast(`Select color #${reg.colorNum} first`, 1200);
           }
         }
       }
@@ -1001,35 +1329,59 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
     }
   };
 
+  // Cursor-focal wheel zoom (trackpad & mouse wheel)
   const onWheel = (e: React.WheelEvent<HTMLDivElement>) => {
     e.preventDefault();
-    const factor = e.deltaY < 0 ? 1.15 : 0.87;
-    setZoom((z) => {
-      const next = clamp(z * factor, 1, MAX_ZOOM);
-      if (next <= 1.02) setPan({ x: 0, y: 0 });
-      return next;
-    });
+    cancelCameraAnim();
+    const factor = e.deltaY < 0 ? 1.18 : 1 / 1.18;
+    const prevZ = zoomRef.current;
+    const nextZ = clamp(prevZ * factor, 1, MAX_ZOOM);
+    if (nextZ <= 1.02) {
+      zoomRef.current = 1;
+      panRef.current = { x: 0, y: 0 };
+      setZoom(1);
+      setPan({ x: 0, y: 0 });
+      return;
+    }
+    const vpRect = viewportRef.current?.getBoundingClientRect();
+    const relX = vpRect ? e.clientX - (vpRect.left + vpRect.width * 0.5) : 0;
+    const relY = vpRect ? e.clientY - (vpRect.top + vpRect.height * 0.5) : 0;
+    const ratio = nextZ / prevZ;
+    const rawX = relX - (relX - panRef.current.x) * ratio;
+    const rawY = relY - (relY - panRef.current.y) * ratio;
+    const clamped = clampPan(rawX, rawY, nextZ);
+    zoomRef.current = nextZ;
+    panRef.current = clamped;
+    setZoom(nextZ);
+    setPan(clamped);
   };
 
-  // Actions: Undo, Hint, Reset, DEV Color All, Save PNG
+  // Actions: Undo, Smart Animated Hint, Reset, DEV Color All, Save PNG
   const handleUndo = useCallback(() => {
     if (!puzzle || undoHistory.length === 0) return;
     const lastBatch = undoHistory[undoHistory.length - 1];
     const nextFilled = new Set(filledIdsRef.current);
+    const batchSet = new Set(lastBatch);
     for (const id of lastBatch) nextFilled.delete(id);
+    fillOrderRef.current = fillOrderRef.current.filter((id) => !batchSet.has(id));
     filledIdsRef.current = nextFilled;
     setFilledIds(nextFilled);
     setUndoHistory((prev) => prev.slice(0, -1));
-    saveCbnProgress(page.id, nextFilled, puzzle.regions.length);
+    saveCbnProgress(page.id, nextFilled, puzzle.regions.length, detailModeRef.current);
     redrawFullMaskAndOverlay(puzzle, nextFilled, selectedColorRef.current);
     showToast(lastBatch.length > 1 ? `Undid ${lastBatch.length} fills` : 'Undid', 1100);
   }, [puzzle, undoHistory, page.id, redrawFullMaskAndOverlay, showToast]);
 
   const handleHint = useCallback(() => {
     if (!puzzle || isComplete) return;
-    const activeRegs = puzzle.regionsByColor.get(selectedColorRef.current) || [];
-    let target = activeRegs.find((r) => !filledIdsRef.current.has(r.id));
-    if (!target) {
+    const activeRegs = (puzzle.regionsByColor.get(selectedColorRef.current) || []).filter(
+      (r) => !filledIdsRef.current.has(r.id)
+    );
+    let target: BakedCbnRegion | undefined;
+    if (activeRegs.length > 0) {
+      // Prioritize smallest remaining region of the active color (most helpful for elusive details!)
+      target = [...activeRegs].sort((a, b) => a.inscribedRadius - b.inscribedRadius)[0];
+    } else {
       target = puzzle.regions.find((r) => !filledIdsRef.current.has(r.id));
       if (target) {
         selectedColorRef.current = target.colorNum;
@@ -1038,60 +1390,113 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
     }
     if (!target) return;
 
-    const targetZoom = clamp(Math.max(zoomRef.current, target.inscribedRadius < 14 ? 3.0 : 2.1), 1.6, MAX_ZOOM);
+    const idealZoom =
+      target.inscribedRadius < 10
+        ? 4.6
+        : target.inscribedRadius < 16
+        ? 3.4
+        : target.inscribedRadius < 26
+        ? 2.4
+        : 1.85;
+    const targetZoom = clamp(Math.max(zoomRef.current, idealZoom), 1.7, MAX_ZOOM);
     const paperEl = paperRef.current;
     if (paperEl) {
       const normX = target.labelX / puzzle.width - 0.5;
       const normY = target.labelY / puzzle.height - 0.5;
-      setZoom(targetZoom);
-      setPan({
-        x: -normX * paperEl.offsetWidth * targetZoom,
-        y: -normY * paperEl.offsetHeight * targetZoom,
-      });
+      animateCameraTo(
+        targetZoom,
+        -normX * paperEl.offsetWidth * targetZoom,
+        -normY * paperEl.offsetHeight * targetZoom,
+        360
+      );
     }
 
     pulsesRef.current.push({
       x: target.labelX,
       y: target.labelY,
-      maxRadius: 56,
+      maxRadius: 64,
       startMs: performance.now(),
-      durationMs: 1400,
-      color: '#EAB308',
+      durationMs: 1700,
+      color: '#F59E0B',
       kind: 'hint',
     });
     ensureFxLoop();
-    showToast(`Hint: Look for #${target.colorNum}`, 1600);
-  }, [puzzle, isComplete, ensureFxLoop, showToast]);
+    showToast(`Located #${target.colorNum}`, 1400);
+  }, [puzzle, isComplete, animateCameraTo, ensureFxLoop, showToast]);
+
+  // Keyboard shortcuts for effortless desktop/iPad-keyboard workflow
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        handleUndo();
+        return;
+      }
+      if (e.key.toLowerCase() === 'h' && !e.metaKey && !e.ctrlKey) {
+        e.preventDefault();
+        handleHint();
+        return;
+      }
+      if (e.key === '0' && !e.metaKey && !e.ctrlKey) {
+        animateCameraTo(1, 0, 0, 240);
+        return;
+      }
+      if (e.code === 'Space' && !e.repeat && puzzle && !isComplete) {
+        e.preventDefault();
+        setPeekingArt(true);
+        return;
+      }
+      if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && puzzle) {
+        e.preventDefault();
+        const pool = hideCompletedSwatches ? visiblePalette : puzzle.palette;
+        if (pool.length === 0) return;
+        const idx = pool.findIndex((s) => s.num === selectedColorRef.current);
+        const delta = e.key === 'ArrowRight' ? 1 : -1;
+        const next = pool[(idx + delta + pool.length) % pool.length];
+        if (next) setSelectedColorNum(next.num);
+      }
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code === 'Space') setPeekingArt(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+    };
+  }, [handleUndo, handleHint, animateCameraTo, puzzle, isComplete, hideCompletedSwatches, visiblePalette]);
 
   const handleReset = useCallback(() => {
     if (!puzzle) return;
     const empty = new Set<number>();
     filledIdsRef.current = empty;
+    fillOrderRef.current = [];
     setFilledIds(empty);
     setUndoHistory([]);
-    clearCbnProgress(page.id);
+    clearCbnProgress(page.id, detailModeRef.current);
     setConfirmReset(false);
-    setZoom(1);
-    setPan({ x: 0, y: 0 });
+    animateCameraTo(1, 0, 0, 240);
     const firstNum = puzzle.palette[0]?.num ?? 1;
     selectedColorRef.current = firstNum;
     setSelectedColorNum(firstNum);
     redrawFullMaskAndOverlay(puzzle, empty, firstNum);
     showToast('Page reset', 1400);
-  }, [puzzle, page.id, redrawFullMaskAndOverlay, showToast]);
+  }, [puzzle, page.id, animateCameraTo, redrawFullMaskAndOverlay, showToast]);
 
   const handleDevColorAll = useCallback(() => {
     if (!puzzle) return;
     const allIds = new Set(puzzle.regions.map((r) => r.id));
     filledIdsRef.current = allIds;
+    fillOrderRef.current = puzzle.regions.map((r) => r.id);
     setFilledIds(allIds);
-    saveCbnProgress(page.id, allIds, puzzle.regions.length);
+    saveCbnProgress(page.id, allIds, puzzle.regions.length, detailModeRef.current);
     redrawFullMaskAndOverlay(puzzle, allIds, null);
-    setZoom(1);
-    setPan({ x: 0, y: 0 });
+    animateCameraTo(1, 0, 0, 260);
     showToast('DEV: Revealed 100% pristine artwork', 2000);
     setTimeout(() => setShowCompletionModal(true), 350);
-  }, [puzzle, page.id, redrawFullMaskAndOverlay, showToast]);
+  }, [puzzle, page.id, redrawFullMaskAndOverlay, animateCameraTo, showToast]);
 
   const handleSavePng = useCallback(() => {
     if (!puzzle) return;
@@ -1105,15 +1510,101 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
     if (!isComplete) {
       if (maskCanvasRef.current) ctx.drawImage(maskCanvasRef.current, 0, 0);
       if (overlayCanvasRef.current) ctx.drawImage(overlayCanvasRef.current, 0, 0);
-      if (labelsCanvasRef.current) ctx.drawImage(labelsCanvasRef.current, 0, 0);
     }
 
     const link = document.createElement('a');
     link.download = `${page.id}-color-by-number.png`;
     link.href = out.toDataURL('image/png');
     link.click();
-    showToast('Saved PNG!', 1600);
+    showToast('Saved high-res PNG!', 1600);
   }, [puzzle, isComplete, page.id, showToast]);
+
+  // True region-by-region timelapse replay for the Completion Modal!
+  const startTrueRevealReplay = useCallback(() => {
+    if (!puzzle || !artCanvasRef.current) return;
+    if (replayRafRef.current !== null) cancelAnimationFrame(replayRafRef.current);
+    setReplayingReveal(true);
+
+    requestAnimationFrame(() => {
+      const rc = replayCanvasRef.current;
+      const srcArt = artCanvasRef.current;
+      if (!rc || !srcArt) return;
+      const rCtx = rc.getContext('2d', { willReadFrequently: true });
+      if (!rCtx) return;
+
+      const rw = rc.width;
+      const rh = rc.height;
+      // Pre-render downscaled art and downscaled idMap for silky 60fps region-by-region timelapse
+      const artTmp = document.createElement('canvas');
+      artTmp.width = rw;
+      artTmp.height = rh;
+      const artTmpCtx = artTmp.getContext('2d', { willReadFrequently: true });
+      if (!artTmpCtx) return;
+      artTmpCtx.drawImage(srcArt, 0, 0, rw, rh);
+      const artPixels = artTmpCtx.getImageData(0, 0, rw, rh).data;
+
+      // Map each downscaled pixel to its region reveal rank (0..N-1)
+      const orderList =
+        fillOrderRef.current.length >= puzzle.regions.length * 0.5
+          ? fillOrderRef.current
+          : [...puzzle.regions].sort((a, b) => a.colorNum - b.colorNum || a.labelY - b.labelY).map((r) => r.id);
+      const rankById = new Int32Array(
+        Math.max(puzzle.regions.length + 1, ...puzzle.regions.map((r) => r.id)) + 1
+      ).fill(-1);
+      orderList.forEach((id, idx) => {
+        if (id >= 0 && id < rankById.length && rankById[id] === -1) rankById[id] = idx;
+      });
+      let fallbackRank = orderList.length;
+      for (const r of puzzle.regions) {
+        if (r.id < rankById.length && rankById[r.id] === -1) rankById[r.id] = fallbackRank++;
+      }
+
+      const pixelRank = new Int32Array(rw * rh);
+      for (let y = 0; y < rh; y++) {
+        const sy = Math.min(puzzle.height - 1, Math.floor((y / rh) * puzzle.height));
+        const sRow = sy * puzzle.width;
+        const dRow = y * rw;
+        for (let x = 0; x < rw; x++) {
+          const sx = Math.min(puzzle.width - 1, Math.floor((x / rw) * puzzle.width));
+          const rid = puzzle.regionIdMap[sRow + sx];
+          pixelRank[dRow + x] = rid > 0 && rid < rankById.length ? rankById[rid] : -1;
+        }
+      }
+
+      const totalSteps = Math.max(1, fallbackRank);
+      const frameImg = rCtx.createImageData(rw, rh);
+      const outData = frameImg.data;
+      const start = performance.now();
+      const dur = 2600;
+
+      const step = (now: number) => {
+        const t = Math.min(1, (now - start) / dur);
+        const cutoff = Math.floor(t * totalSteps);
+        for (let i = 0, p = 0; i < rw * rh; i++, p += 4) {
+          const rk = pixelRank[i];
+          if (t >= 0.99 || (rk >= 0 && rk <= cutoff)) {
+            outData[p] = artPixels[p];
+            outData[p + 1] = artPixels[p + 1];
+            outData[p + 2] = artPixels[p + 2];
+            outData[p + 3] = 255;
+          } else {
+            outData[p] = 250;
+            outData[p + 1] = 249;
+            outData[p + 2] = 247;
+            outData[p + 3] = 255;
+          }
+        }
+        rCtx.putImageData(frameImg, 0, 0);
+
+        if (t < 1) {
+          replayRafRef.current = requestAnimationFrame(step);
+        } else {
+          setReplayingReveal(false);
+        }
+      };
+      replayRafRef.current = requestAnimationFrame(step);
+    });
+  }, [puzzle]);
 
   // Expose lightweight `window.__CBN_TEST__` bridge on dev hosts only
   useEffect(() => {
@@ -1138,7 +1629,11 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
         const nextColor = nextOpen ? nextOpen.num : selectedColorRef.current;
         selectedColorRef.current = nextColor;
         setSelectedColorNum(nextColor);
-        redrawFullMaskAndOverlay(puzzle, nextFilled, nextFilled.size >= puzzle.regions.length ? null : nextColor);
+        redrawFullMaskAndOverlay(
+          puzzle,
+          nextFilled,
+          nextFilled.size >= puzzle.regions.length ? null : nextColor
+        );
         return { filledCount: nextFilled.size, totalRegions: puzzle.regions.length };
       },
       fillColor: (colorNum: number) => {
@@ -1169,7 +1664,7 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
         }
         if (batch.length > 0) {
           setUndoHistory((prev) => [...prev.slice(-49), batch]);
-          saveCbnProgress(page.id, filledIdsRef.current, puzzle.regions.length);
+          saveCbnProgress(page.id, filledIdsRef.current, puzzle.regions.length, detailModeRef.current);
         }
         return { swiped: batch.length, filledCount: filledIdsRef.current.size };
       },
@@ -1181,10 +1676,11 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
           const targetY = cy ?? puzzle.height * 0.5;
           const normX = targetX / puzzle.width - 0.5;
           const normY = targetY / puzzle.height - 0.5;
-          nextPan = {
-            x: -normX * paperRef.current.offsetWidth * nextZ,
-            y: -normY * paperRef.current.offsetHeight * nextZ,
-          };
+          nextPan = clampPan(
+            -normX * paperRef.current.offsetWidth * nextZ,
+            -normY * paperRef.current.offsetHeight * nextZ,
+            nextZ
+          );
         }
         setZoom(nextZ);
         setPan(nextPan);
@@ -1223,6 +1719,7 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
           progressPct: total > 0 ? Math.round((count / total) * 100) : 0,
           activeColor: selectedColorRef.current,
           zoom: zoomRef.current,
+          detailMode: detailModeRef.current,
           maskAlphaFilled,
           maskAlphaUnfilled,
         };
@@ -1232,7 +1729,7 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
     return () => {
       delete window.__CBN_TEST__;
     };
-  }, [isDevHost, puzzle, page.id, redrawFullMaskAndOverlay, revealRegionLive]);
+  }, [isDevHost, puzzle, page.id, redrawFullMaskAndOverlay, revealRegionLive, clampPan]);
 
   const cbnOverflowItems: StudioOverflowItem[] = [
     ...(isDevHost && puzzle
@@ -1246,6 +1743,12 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
         ]
       : []),
     {
+      id: 'detail-toggle',
+      label: detailMode === 'masterpiece' ? 'Switch to Standard Detail' : 'Switch to Masterpiece+ Detail',
+      icon: <Layers className="w-4 h-4 text-[#1E4D3B] dark:text-[#74C6A3]" />,
+      onClick: () => handleSwitchDetailMode(detailMode === 'masterpiece' ? 'standard' : 'masterpiece'),
+    },
+    {
       id: 'chimes',
       label: soundEnabled ? 'Mute Chimes' : 'Enable Chimes',
       keepOpen: true,
@@ -1254,7 +1757,7 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
     },
     {
       id: 'soundscape',
-      label: `Sound: ${AMBIENT_SOUNDSCAPES.find((s) => s.id === ambientAudioMode)?.shortLabel || 'Off'}`,
+      label: `Ambience: ${AMBIENT_SOUNDSCAPES.find((s) => s.id === ambientAudioMode)?.shortLabel || 'Off'}`,
       active: ambientAudioMode !== 'off',
       keepOpen: true,
       icon:
@@ -1295,72 +1798,103 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
       : []),
   ];
 
+  // SVG progress ring geometry for sculpted circular paint-well swatches
+  const RING_R = 22;
+  const RING_CIRC = 2 * Math.PI * RING_R;
+
   return (
-    <div className="fixed inset-0 z-40 h-[100dvh] flex flex-col bg-[#F3EFE8] dark:bg-[#141312] text-[#1F1D1B] dark:text-[#F3F0EA] select-none overflow-hidden transition-colors">
-      {/* Top Studio Header (Safe-Area Aware) */}
-      <header className="pt-[env(safe-area-inset-top)] bg-[#FAF9F7]/95 dark:bg-[#181715]/95 border-b border-[#DFDBD2] dark:border-[#2C2926] shrink-0 z-20">
-        <div className="h-14 sm:h-16 px-2.5 sm:px-4 flex items-center justify-between gap-1.5 sm:gap-2">
-          {/* Left: Back + Title + Progress */}
-          <div className="flex items-center gap-2 min-w-0 flex-1">
+    <div className="fixed inset-0 z-40 h-[100dvh] flex flex-col bg-[#EEEAE2] dark:bg-[#0F0E0D] text-[#1F1D1B] dark:text-[#F3F0EA] select-none overflow-hidden transition-colors">
+      {/* Streamlined Calm Studio Header (Zero Button Bloat) */}
+      <header className="pt-[env(safe-area-inset-top)] bg-[#FAF9F7]/96 dark:bg-[#171614]/96 backdrop-blur-md border-b border-[#E3DFD6] dark:border-[#2A2724] shrink-0 z-20">
+        <div className="h-14 sm:h-[60px] px-2.5 sm:px-4 flex items-center justify-between gap-2">
+          {/* Left: Back + Title + Live Progress Bar */}
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
             <button
               type="button"
               onClick={handleExit}
               aria-label="Back to Color by Number gallery"
-              className="min-w-[44px] min-h-[44px] rounded-xl border border-[#DFDBD2] dark:border-[#322F2B] bg-white dark:bg-[#22201E] hover:bg-[#EFECE6] dark:hover:bg-[#2C2926] flex items-center justify-center cursor-pointer shrink-0"
+              className="min-w-[42px] min-h-[42px] rounded-xl border border-[#E2DDD4] dark:border-[#302D29] bg-white dark:bg-[#22201E] hover:bg-[#F2EFE9] dark:hover:bg-[#2B2825] flex items-center justify-center cursor-pointer shrink-0 transition-colors"
             >
-              <ArrowLeft className="w-5 h-5" />
+              <ArrowLeft className="w-4 h-4" />
             </button>
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1 max-w-[260px] sm:max-w-[320px]">
               <div className="flex items-center gap-1.5 min-w-0">
-                <h1 className="font-display text-sm sm:text-base font-semibold truncate">{page.title}</h1>
+                <h1 className="font-display text-sm sm:text-base font-semibold truncate">
+                  {page.title}
+                </h1>
                 {scratchBadge.visible && (
                   <span
                     title={scratchBadge.title}
-                    className="px-1.5 py-0.5 rounded-full text-[9px] font-bold tracking-wider bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/40 shrink-0"
+                    className="px-1.5 py-0.5 rounded text-[9px] font-bold tracking-wider bg-amber-500/20 text-amber-700 dark:text-amber-300 shrink-0"
                   >
                     {scratchBadge.label}
                   </span>
                 )}
               </div>
-              <div className="flex items-center gap-2 text-[11px] text-[#6B655D] dark:text-[#A39C92] tabular-nums">
-                <span>{progressPct}% complete</span>
-                {totalRegions > 0 && (
-                  <span className="hidden sm:inline">
-                    · {filledCount}/{totalRegions} regions
-                  </span>
-                )}
-                {a11yPrefs.cvdAids && puzzle && (() => {
-                  const sw = puzzle.palette.find((p) => p.num === selectedColorNum);
-                  return sw ? (
-                    <span className="hidden md:inline font-semibold text-[#1E4D3B] dark:text-[#74C6A3]">
-                      · #{sw.num} {sw.name || describeHexColor(sw.hex)}
+              <div className="flex items-center gap-2 mt-0.5">
+                <div className="w-20 sm:w-28 h-1.5 rounded-full bg-[#E3DFD6] dark:bg-[#2C2926] overflow-hidden shrink-0">
+                  <div
+                    className="h-full rounded-full bg-[#1E4D3B] dark:bg-[#74C6A3] transition-all duration-200"
+                    style={{ width: `${progressPct}%` }}
+                  />
+                </div>
+                <span className="text-[11px] font-medium text-[#6B655D] dark:text-[#A39C92] tabular-nums whitespace-nowrap">
+                  {progressPct}%
+                  {totalRegions > 0 && (
+                    <span className="hidden sm:inline">
+                      {' '}
+                      · {filledCount}/{totalRegions}
                     </span>
-                  ) : null;
-                })()}
+                  )}
+                </span>
               </div>
             </div>
           </div>
 
-          {/* Right: Controls (All >= 44px touch targets) */}
-          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
-            {isDevHost && puzzle && (
+          {/* Center: Standard vs Masterpiece+ Detail Mode Segmented Control */}
+          {puzzle && (
+            <div
+              role="group"
+              aria-label="Puzzle Detail Level"
+              className="hidden md:flex items-center p-1 rounded-xl bg-[#EFECE5] dark:bg-[#23211E] border border-[#E2DDD4] dark:border-[#302D29] shrink-0"
+            >
               <button
                 type="button"
-                onClick={handleDevColorAll}
-                className="hidden lg:inline-flex min-h-[44px] px-3 rounded-xl bg-amber-600/90 hover:bg-amber-600 text-white text-xs font-semibold items-center gap-1.5 cursor-pointer"
-                title="DEV: Instantly fill all regions to verify 100% pristine artwork reveal"
+                disabled={switchingDetail}
+                onClick={() => handleSwitchDetailMode('standard')}
+                className={`min-h-[34px] px-3 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
+                  detailMode === 'standard'
+                    ? 'bg-white dark:bg-[#161513] text-[#1F1D1B] dark:text-[#F3F0EA] shadow-xs'
+                    : 'text-[#6B655D] dark:text-[#A39C92] hover:text-[#1F1D1B] dark:hover:text-[#F3F0EA]'
+                }`}
               >
-                <Sparkles className="w-4 h-4" />
-                <span>Color All</span>
+                Standard
               </button>
-            )}
+              <button
+                type="button"
+                disabled={switchingDetail}
+                onClick={() => handleSwitchDetailMode('masterpiece')}
+                className={`min-h-[34px] px-3 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap inline-flex items-center gap-1.5 ${
+                  detailMode === 'masterpiece'
+                    ? 'bg-[#1E4D3B] text-white shadow-xs'
+                    : 'text-[#6B655D] dark:text-[#A39C92] hover:text-[#1F1D1B] dark:hover:text-[#F3F0EA]'
+                }`}
+              >
+                <Layers className="w-3.5 h-3.5" />
+                <span>Masterpiece+</span>
+              </button>
+            </div>
+          )}
 
+          {/* Right: Focused Tactile Studio Actions */}
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={handleUndo}
               disabled={undoHistory.length === 0}
               aria-label="Undo last fill"
-              className="min-w-[44px] min-h-[44px] rounded-xl border border-[#DFDBD2] dark:border-[#322F2B] bg-white dark:bg-[#22201E] disabled:opacity-40 flex items-center justify-center cursor-pointer"
+              title="Undo (Cmd/Ctrl+Z)"
+              className="min-w-[42px] min-h-[42px] rounded-xl border border-[#E2DDD4] dark:border-[#302D29] bg-white dark:bg-[#22201E] hover:bg-[#F2EFE9] dark:hover:bg-[#2B2825] disabled:opacity-35 flex items-center justify-center cursor-pointer transition-colors"
             >
               <Undo2 className="w-4 h-4" />
             </button>
@@ -1370,10 +1904,11 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
               onClick={handleHint}
               disabled={!puzzle || isComplete}
               aria-label="Find next region"
-              className="min-w-[44px] min-h-[44px] px-2.5 sm:px-3 rounded-xl border border-[#DFDBD2] dark:border-[#322F2B] bg-white dark:bg-[#22201E] hover:bg-[#EFECE6] dark:hover:bg-[#2C2926] disabled:opacity-40 text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              title="Hint — glide to next region (H)"
+              className="min-w-[42px] min-h-[42px] px-2.5 sm:px-3 rounded-xl border border-[#E2DDD4] dark:border-[#302D29] bg-white dark:bg-[#22201E] hover:bg-[#F2EFE9] dark:hover:bg-[#2B2825] disabled:opacity-35 text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
             >
               <Lightbulb className="w-4 h-4 text-amber-500" />
-              <span className="hidden md:inline">Hint</span>
+              <span className="hidden sm:inline">Hint</span>
             </button>
 
             {puzzle && !isComplete && (
@@ -1384,132 +1919,60 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
                 onPointerLeave={() => setPeekingArt(false)}
                 onPointerCancel={() => setPeekingArt(false)}
                 aria-label="Hold to peek at finished artwork"
-                title="Hold to peek at finished artwork"
-                className={`min-w-[44px] min-h-[44px] rounded-xl border flex items-center justify-center cursor-pointer transition-colors ${
+                title="Hold to peek at finished artwork (Space)"
+                className={`min-w-[42px] min-h-[42px] rounded-xl border flex items-center justify-center cursor-pointer transition-colors ${
                   peekingArt
                     ? 'border-[#1E4D3B] bg-[#1E4D3B] text-white'
-                    : 'border-[#DFDBD2] dark:border-[#322F2B] bg-white dark:bg-[#22201E] hover:bg-[#EFECE6] dark:hover:bg-[#2C2926]'
+                    : 'border-[#E2DDD4] dark:border-[#302D29] bg-white dark:bg-[#22201E] hover:bg-[#F2EFE9] dark:hover:bg-[#2B2825]'
                 }`}
               >
                 <Eye className="w-4 h-4" />
               </button>
             )}
 
-            <div className="hidden lg:flex items-center rounded-xl border border-[#DFDBD2] dark:border-[#322F2B] bg-white dark:bg-[#22201E] overflow-hidden">
+            <div className="hidden lg:flex items-center rounded-xl border border-[#E2DDD4] dark:border-[#302D29] bg-white dark:bg-[#22201E] overflow-hidden">
               <button
                 type="button"
-                onClick={() => setZoom((z) => clamp(z * 0.8, 1, MAX_ZOOM))}
+                onClick={() => animateCameraTo(zoomRef.current * 0.78, panRef.current.x * 0.78, panRef.current.y * 0.78, 180)}
                 aria-label="Zoom out"
-                className="min-w-[40px] min-h-[44px] flex items-center justify-center hover:bg-[#EFECE6] dark:hover:bg-[#2C2926] cursor-pointer"
+                className="min-w-[36px] min-h-[42px] flex items-center justify-center hover:bg-[#F2EFE9] dark:hover:bg-[#2B2825] cursor-pointer"
               >
                 <ZoomOut className="w-4 h-4" />
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  setZoom(1);
-                  setPan({ x: 0, y: 0 });
-                }}
+                onClick={() => animateCameraTo(1, 0, 0, 240)}
                 aria-label="Reset zoom"
-                className="min-h-[44px] px-2 text-xs font-medium tabular-nums hover:bg-[#EFECE6] dark:hover:bg-[#2C2926] cursor-pointer"
+                className="min-h-[42px] px-2 text-xs font-semibold tabular-nums hover:bg-[#F2EFE9] dark:hover:bg-[#2B2825] cursor-pointer"
               >
                 {Math.round(zoom * 100)}%
               </button>
               <button
                 type="button"
-                onClick={() => setZoom((z) => clamp(z * 1.25, 1, MAX_ZOOM))}
+                onClick={() => animateCameraTo(zoomRef.current * 1.32, panRef.current.x * 1.32, panRef.current.y * 1.32, 180)}
                 aria-label="Zoom in"
-                className="min-w-[40px] min-h-[44px] flex items-center justify-center hover:bg-[#EFECE6] dark:hover:bg-[#2C2926] cursor-pointer"
+                className="min-w-[36px] min-h-[42px] flex items-center justify-center hover:bg-[#F2EFE9] dark:hover:bg-[#2B2825] cursor-pointer"
               >
                 <ZoomIn className="w-4 h-4" />
               </button>
             </div>
 
-            <button
-              type="button"
-              onClick={() => setSoundEnabled((s) => !s)}
-              aria-label={soundEnabled ? 'Mute chimes' : 'Enable chimes'}
-              title={soundEnabled ? 'Sound chimes on' : 'Sound chimes muted'}
-              className="hidden lg:flex min-w-[44px] min-h-[44px] rounded-xl border border-[#DFDBD2] dark:border-[#322F2B] bg-white dark:bg-[#22201E] hover:bg-[#EFECE6] dark:hover:bg-[#2C2926] items-center justify-center cursor-pointer"
-            >
-              {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4 opacity-50" />}
-            </button>
-
-            <button
-              type="button"
-              onClick={cycleAmbientAudio}
-              aria-label={`Cozy ambient soundscape: ${AMBIENT_SOUNDSCAPES.find((s) => s.id === ambientAudioMode)?.label || 'Off'}`}
-              title={`Ambient Soundscape: ${AMBIENT_SOUNDSCAPES.find((s) => s.id === ambientAudioMode)?.label || 'Off'} (tap to cycle)`}
-              className={`hidden lg:inline-flex min-h-[44px] px-2.5 rounded-xl border text-xs font-medium items-center gap-1.5 cursor-pointer transition-colors ${
-                ambientAudioMode !== 'off'
-                  ? 'border-[#1E4D3B] dark:border-[#74C6A3] bg-[#1E4D3B]/10 dark:bg-[#74C6A3]/15 text-[#1E4D3B] dark:text-[#74C6A3]'
-                  : 'border-[#DFDBD2] dark:border-[#322F2B] bg-white dark:bg-[#22201E] hover:bg-[#EFECE6] dark:hover:bg-[#2C2926]'
-              }`}
-            >
-              {ambientAudioMode === 'fireplace' ? (
-                <Flame className="w-4 h-4 text-amber-500" />
-              ) : ambientAudioMode === 'rain' ? (
-                <CloudRain className="w-4 h-4 text-sky-500" />
-              ) : ambientAudioMode === 'wind' ? (
-                <Wind className="w-4 h-4 text-teal-500" />
-              ) : (
-                <VolumeX className="w-4 h-4 opacity-55" />
-              )}
-              <span className="hidden xl:inline">
-                {AMBIENT_SOUNDSCAPES.find((s) => s.id === ambientAudioMode)?.shortLabel}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setShowShortcuts(true)}
-              title="Keyboard Shortcuts & Accessibility (?)"
-              aria-label="Keyboard shortcuts and accessibility preferences"
-              className="hidden lg:flex min-w-[44px] min-h-[44px] rounded-xl border border-[#DFDBD2] dark:border-[#322F2B] bg-white dark:bg-[#22201E] hover:bg-[#EFECE6] dark:hover:bg-[#2C2926] items-center justify-center cursor-pointer"
-            >
-              <HelpCircle className="w-4 h-4" />
-            </button>
-
-            <button
-              type="button"
-              onClick={toggleTheme}
-              aria-label="Toggle dark mode"
-              className="hidden lg:flex min-w-[44px] min-h-[44px] rounded-xl border border-[#DFDBD2] dark:border-[#322F2B] bg-white dark:bg-[#22201E] hover:bg-[#EFECE6] dark:hover:bg-[#2C2926] items-center justify-center cursor-pointer"
-            >
-              {isDark ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setConfirmReset(true)}
-              disabled={filledCount === 0}
-              aria-label="Reset page"
-              className="hidden lg:flex min-w-[44px] min-h-[44px] rounded-xl border border-[#DFDBD2] dark:border-[#322F2B] bg-white dark:bg-[#22201E] hover:bg-[#EFECE6] dark:hover:bg-[#2C2926] disabled:opacity-40 items-center justify-center cursor-pointer"
-            >
-              <RotateCcw className="w-4 h-4" />
-            </button>
-
-            <StudioOverflowMenu
-              items={cbnOverflowItems}
-              isDarkMode={isDark}
-              align="right"
-              className="lg:hidden"
-            />
+            <StudioOverflowMenu items={cbnOverflowItems} isDarkMode={isDark} align="right" />
 
             <button
               type="button"
               onClick={handleSavePng}
               disabled={!puzzle}
-              className="min-h-[44px] px-3.5 rounded-xl bg-[#1E4D3B] hover:bg-[#173D2E] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+              className="min-h-[42px] px-3.5 rounded-xl bg-[#1E4D3B] hover:bg-[#173D2E] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40 transition-colors whitespace-nowrap"
             >
               <Download className="w-4 h-4" />
-              <span className="hidden sm:inline">Save PNG</span>
+              <span className="hidden sm:inline">Save</span>
             </button>
           </div>
         </div>
       </header>
 
-      {/* Main Interactive Canvas Viewport */}
+      {/* Main Interactive Canvas Viewport (With Floating White-Glow Canvas Facade in Dark Mode) */}
       <main
         ref={viewportRef}
         onPointerDown={onPointerDown}
@@ -1517,18 +1980,20 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
         onPointerUp={onPointerUpOrCancel}
         onPointerCancel={onPointerUpOrCancel}
         onWheel={onWheel}
-        className="relative flex-1 flex items-center justify-center overflow-hidden touch-none p-3 sm:p-5"
+        className="relative flex-1 flex items-center justify-center overflow-hidden touch-none p-3 sm:p-5 dark:bg-[radial-gradient(circle_at_center,#1B1917_0%,#0C0B0A_78%)]"
       >
-        {loading && (
-          <div className="flex flex-col items-center gap-3 text-sm text-[#6B655D] dark:text-[#A39C92]">
-            <div className="w-8 h-8 rounded-full border-2 border-[#1E4D3B] border-t-transparent animate-spin" />
-            <span>Preparing studio regions…</span>
+        {(loading || switchingDetail) && (
+          <div className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-3 text-sm text-[#6B655D] dark:text-[#A39C92] bg-[#EEEAE2]/75 dark:bg-[#0F0E0D]/75 backdrop-blur-xs">
+            <div className="w-8 h-8 rounded-full border-2 border-[#1E4D3B] dark:border-[#74C6A3] border-t-transparent animate-spin" />
+            <span>
+              {switchingDetail ? 'Refining Masterpiece+ facets…' : 'Preparing studio regions…'}
+            </span>
           </div>
         )}
 
         {loadError && (
           <div className="max-w-md rounded-2xl border border-red-300/60 dark:border-red-500/40 bg-white dark:bg-[#1E1C1A] p-5 text-center space-y-2 shadow-lg">
-            <p className="font-semibold text-sm">Could not open baked puzzle</p>
+            <p className="font-semibold text-sm">Could not open puzzle</p>
             <p className="text-xs text-[#6B655D] dark:text-[#A39C92]">{loadError}</p>
           </div>
         )}
@@ -1541,16 +2006,16 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
               transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`,
               transformOrigin: 'center center',
             }}
-            className="relative w-[min(calc(100%-16px),calc((100dvh-210px)*0.75),680px)] max-h-[calc(100%-16px)] h-auto shrink-0 rounded-xl overflow-hidden border border-[#DCD6CB] dark:border-white/60 bg-[#FAF9F7] shadow-[0_14px_40px_rgba(31,29,27,0.14)] dark:shadow-[0_0_0_1px_rgba(255,255,255,0.68),0_0_24px_rgba(255,255,255,0.32),0_0_64px_rgba(255,253,248,0.18),0_28px_64px_rgba(0,0,0,0.82)] transition-[box-shadow,border-color] duration-300"
+            className="relative w-[min(calc(100%-16px),calc((100dvh-236px)*0.75),700px)] max-h-[calc(100%-16px)] h-auto shrink-0 rounded-xl overflow-hidden border border-[#DCD6CB] dark:border-white/65 bg-[#FAF9F7] shadow-[0_14px_42px_rgba(31,29,27,0.14)] dark:shadow-[0_0_0_1px_rgba(255,255,255,0.72),0_0_26px_rgba(255,255,255,0.34),0_0_68px_rgba(255,253,248,0.18),0_28px_64px_rgba(0,0,0,0.85)] transition-[box-shadow,border-color] duration-300"
           >
-            {/* Layer 0: Pristine full-resolution artwork (fit:'contain', high quality) */}
+            {/* Layer 0: Pristine full-resolution artwork */}
             <canvas
               ref={artCanvasRef}
               width={puzzle.width}
               height={puzzle.height}
               className="relative w-full h-full block pointer-events-none"
             />
-            {/* Layer 1: Opaque warm-paper reveal mask */}
+            {/* Layer 1: Warm cotton paper mask + signature active checkerboard */}
             <canvas
               ref={maskCanvasRef}
               width={puzzle.width}
@@ -1559,7 +2024,7 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
                 peekingArt ? 'opacity-0' : 'opacity-100'
               }`}
             />
-            {/* Layer 2: Dynamic frontier outlines + active-swatch hatch */}
+            {/* Layer 2: Crisp anti-aliased frontier outlines */}
             <canvas
               ref={overlayCanvasRef}
               width={puzzle.width}
@@ -1568,104 +2033,199 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
                 peekingArt ? 'opacity-0' : 'opacity-100'
               }`}
             />
-            {/* Layer 3: Progressive numbers, reveal blooms & celebratory sparkles */}
-            <canvas
-              ref={labelsCanvasRef}
-              width={puzzle.width}
-              height={puzzle.height}
-              className={`absolute inset-0 w-full h-full block pointer-events-none transition-opacity duration-150 ${
-                peekingArt ? 'opacity-0' : 'opacity-100'
-              }`}
-            />
           </div>
         )}
 
-        {/* Quick Fit Button when Zoomed */}
-        {zoom > 1.08 && (
+        {/* Layer 3: Retina Viewport-Space Crisp Vector Numbers, Ink Blooms & Hint Reticle */}
+        <canvas
+          ref={labelsCanvasRef}
+          className="absolute inset-0 w-full h-full pointer-events-none z-10"
+        />
+
+        {/* Quick Fit Control when Zoomed */}
+        {zoom > 1.1 && (
           <button
             type="button"
             onPointerDown={(e) => e.stopPropagation()}
-            onClick={() => {
-              setZoom(1);
-              setPan({ x: 0, y: 0 });
-            }}
-            className="absolute top-3 right-3 z-20 min-h-[44px] px-3.5 rounded-full bg-[#FAF9F7]/95 dark:bg-[#22201E]/95 border border-[#DFDBD2] dark:border-[#34302C] shadow-md text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+            onClick={() => animateCameraTo(1, 0, 0, 260)}
+            className="absolute top-3 right-3 z-20 min-h-[40px] px-3.5 rounded-xl bg-[#FAF9F7]/95 dark:bg-[#22201E]/95 border border-[#DFDBD2] dark:border-[#34302C] shadow-md text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer tabular-nums"
           >
             <Maximize2 className="w-3.5 h-3.5" />
-            Fit
+            <span>Fit ({Math.round(zoom * 100)}%)</span>
           </button>
         )}
 
-        {/* Floating Toast Feedback */}
+        {/* Floating Subtle Feedback Banner */}
         {toast && (
-          <div className="absolute top-4 left-1/2 -translate-x-1/2 z-30 px-4 py-2 rounded-full bg-[#1F1D1B]/92 dark:bg-[#F3F0EA]/95 text-white dark:text-[#181715] text-xs font-semibold shadow-lg pointer-events-none">
+          <div className="absolute top-4 left-1/2 -translate-x-1/2 z-30 px-4 py-2 rounded-xl bg-[#1F1D1B]/92 dark:bg-[#F3F0EA]/95 text-white dark:text-[#181715] text-xs font-semibold shadow-lg pointer-events-none whitespace-nowrap">
             {toast}
           </div>
         )}
       </main>
 
-      {/* Bottom Curated Palette Swatch Bar (Safe-Area Aware) */}
+      {/* Sculpted Ceramic Paint-Well Palette Dock (Signature colorbynumber.com Polish) */}
       {puzzle && (
-        <footer className="pb-[max(0.65rem,env(safe-area-inset-bottom))] pt-2.5 px-3 bg-[#FAF9F7]/96 dark:bg-[#181715]/96 border-t border-[#DFDBD2] dark:border-[#2C2926] shrink-0 z-20">
-          <div className="flex items-center gap-2.5 overflow-x-auto studio-scroll py-1 px-1">
-            <button
-              type="button"
-              onClick={() => setAutoAdvance((v) => !v)}
-              aria-label="Auto-advance to next incomplete color"
-              aria-pressed={autoAdvance}
-              title="Auto-Advance to next color when a swatch finishes"
-              className={`shrink-0 min-h-[44px] px-2.5 rounded-2xl border text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors ${
-                autoAdvance
-                  ? 'border-[#1E4D3B] dark:border-[#74C6A3] bg-[#1E4D3B]/12 dark:bg-[#74C6A3]/18 text-[#1E4D3B] dark:text-[#74C6A3]'
-                  : 'border-[#DFDBD2] dark:border-[#322F2B] bg-white dark:bg-[#22201E] text-[#6B655D] dark:text-[#A39C92]'
-              }`}
-            >
-              <FastForward className="w-3.5 h-3.5" />
-              <span>Auto</span>
-            </button>
-            {puzzle.palette.map((sw) => {
+        <footer className="pb-[max(0.65rem,env(safe-area-inset-bottom))] pt-2 px-3 sm:px-4 bg-[#FAF9F7]/96 dark:bg-[#171614]/96 backdrop-blur-md border-t border-[#E3DFD6] dark:border-[#2A2724] shrink-0 z-20">
+          {/* Compact Active Color Context Bar */}
+          <div className="max-w-5xl mx-auto flex items-center justify-between gap-2 pb-2 text-xs">
+            <div className="flex items-center gap-2 min-w-0">
+              {activeSwatch && !isComplete ? (
+                <>
+                  <span
+                    className="w-3.5 h-3.5 rounded-full border border-black/15 dark:border-white/20 shrink-0"
+                    style={{ backgroundColor: activeSwatch.hex }}
+                  />
+                  <span className="font-semibold text-[#1F1D1B] dark:text-[#F3F0EA] truncate">
+                    #{activeSwatch.num} {activeSwatch.name || describeHexColor(activeSwatch.hex)}
+                  </span>
+                  <span aria-hidden="true" className="text-[#A39C92]">
+                    ·
+                  </span>
+                  <span className="text-[#6B655D] dark:text-[#A39C92] tabular-nums whitespace-nowrap">
+                    {activeSwatchStat.done
+                      ? 'Completed'
+                      : `${activeRemaining} ${activeRemaining === 1 ? 'shape' : 'shapes'} left`}
+                  </span>
+                </>
+              ) : (
+                <span className="font-semibold text-[#1E4D3B] dark:text-[#74C6A3]">
+                  All {puzzle.palette.length} colors complete
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              {!isComplete && !activeSwatchStat.done && (
+                <button
+                  type="button"
+                  onClick={handleHint}
+                  className="min-h-[32px] px-2.5 rounded-lg border border-[#E2DDD4] dark:border-[#302D29] bg-white dark:bg-[#22201E] hover:border-[#1E4D3B] dark:hover:border-[#74C6A3] text-[11px] font-semibold text-[#1F1D1B] dark:text-[#F3F0EA] inline-flex items-center gap-1 cursor-pointer transition-colors"
+                >
+                  <Crosshair className="w-3 h-3 text-[#1E4D3B] dark:text-[#74C6A3]" />
+                  <span>Find</span>
+                </button>
+              )}
+
+              {completedColorCount > 0 && completedColorCount < puzzle.palette.length && (
+                <button
+                  type="button"
+                  onClick={() => setHideCompletedSwatches((v) => !v)}
+                  aria-pressed={hideCompletedSwatches}
+                  className={`min-h-[32px] px-2.5 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                    hideCompletedSwatches
+                      ? 'border-[#1E4D3B] dark:border-[#74C6A3] bg-[#1E4D3B]/10 dark:bg-[#74C6A3]/15 text-[#1E4D3B] dark:text-[#74C6A3]'
+                      : 'border-[#E2DDD4] dark:border-[#302D29] bg-white dark:bg-[#22201E] text-[#6B655D] dark:text-[#A39C92]'
+                  }`}
+                >
+                  <EyeOff className="w-3 h-3" />
+                  <span className="hidden sm:inline">Hide Done ({completedColorCount})</span>
+                  <span className="sm:hidden">{completedColorCount}</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setAutoAdvance((v) => !v)}
+                aria-pressed={autoAdvance}
+                title="Auto-advance to the next incomplete color"
+                className={`min-h-[32px] px-2.5 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                  autoAdvance
+                    ? 'border-[#1E4D3B] dark:border-[#74C6A3] bg-[#1E4D3B]/10 dark:bg-[#74C6A3]/15 text-[#1E4D3B] dark:text-[#74C6A3]'
+                    : 'border-[#E2DDD4] dark:border-[#302D29] bg-white dark:bg-[#22201E] text-[#6B655D] dark:text-[#A39C92]'
+                }`}
+              >
+                <FastForward className="w-3 h-3" />
+                <span>Auto</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Sculpted Circular Swatch Strip with Live SVG Radial Progress Rings */}
+          <div className="max-w-5xl mx-auto flex items-center gap-2 overflow-x-auto studio-scroll py-1.5 px-1">
+            {visiblePalette.map((sw) => {
               const stat = paletteStats.get(sw.num) || { filled: 0, total: 0, done: false };
               const isSelected = selectedColorNum === sw.num && !isComplete;
-              const lightBg = isColorLight(sw.hex);
-              const pct = stat.total > 0 ? Math.round((stat.filled / stat.total) * 100) : 0;
+              const ratio = stat.total > 0 ? clamp(stat.filled / stat.total, 0, 1) : 0;
+              const dashOffset = RING_CIRC * (1 - ratio);
 
               return (
                 <button
                   key={sw.num}
+                  ref={(el) => {
+                    if (el) swatchButtonRefs.current.set(sw.num, el);
+                    else swatchButtonRefs.current.delete(sw.num);
+                  }}
                   type="button"
                   onClick={() => setSelectedColorNum(sw.num)}
-                  title={`${sw.name} (${stat.filled}/${stat.total})`}
-                  className={`relative shrink-0 min-w-[48px] min-h-[48px] rounded-2xl flex flex-col items-center justify-center transition-transform cursor-pointer ${
-                    isSelected
-                      ? 'scale-105 ring-2 ring-[#1E4D3B] dark:ring-[#74C6A3] ring-offset-2 ring-offset-[#FAF9F7] dark:ring-offset-[#181715]'
-                      : 'opacity-90 hover:opacity-100'
-                  } ${stat.done ? 'opacity-55' : ''}`}
-                  style={{ backgroundColor: sw.hex }}
+                  title={`#${sw.num} ${sw.name} (${stat.filled}/${stat.total})`}
+                  className={`relative shrink-0 w-[52px] h-[52px] rounded-full flex items-center justify-center transition-transform duration-150 cursor-pointer ${
+                    isSelected ? '-translate-y-1 scale-105' : 'hover:scale-105'
+                  } ${stat.done ? 'opacity-50' : ''}`}
                 >
-                  <span
-                    className="text-sm font-bold leading-none inline-flex items-center gap-0.5"
-                    style={{ color: getAccessibleTextColor(sw.hex) }}
+                  {/* Animated SVG Completion Progress Ring */}
+                  <svg
+                    viewBox="0 0 52 52"
+                    className="absolute inset-0 w-full h-full -rotate-90 pointer-events-none"
+                    aria-hidden="true"
                   >
-                    {stat.done ? (
-                      <Check className="w-4 h-4 stroke-[2.75]" />
-                    ) : (
-                      <>
-                        {a11yPrefs.cvdAids && (
-                          <span className="text-[10px] opacity-90">{getCvdSymbol(sw.num)}</span>
-                        )}
-                        {sw.num}
-                      </>
-                    )}
-                  </span>
-                  {!stat.done && stat.total > 0 && (
+                    <circle
+                      cx="26"
+                      cy="26"
+                      r={RING_R}
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth={isSelected ? '3' : '2.2'}
+                      className={
+                        isSelected
+                          ? 'text-[#1E4D3B]/20 dark:text-[#74C6A3]/25'
+                          : 'text-[#DFDBD2] dark:text-[#332F2B]'
+                      }
+                    />
+                    <circle
+                      cx="26"
+                      cy="26"
+                      r={RING_R}
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth={isSelected ? '3.2' : '2.4'}
+                      strokeLinecap="round"
+                      strokeDasharray={RING_CIRC}
+                      strokeDashoffset={dashOffset}
+                      className={
+                        stat.done
+                          ? 'text-[#1E4D3B] dark:text-[#74C6A3]'
+                          : isSelected
+                          ? 'text-[#1E4D3B] dark:text-[#74C6A3]'
+                          : 'text-[#6B655D] dark:text-[#A39C92]'
+                      }
+                    />
+                  </svg>
+
+                  {/* Sculpted Ceramic Pigment Well */}
+                  <span
+                    className={`w-[38px] h-[38px] rounded-full flex items-center justify-center border transition-shadow ${
+                      isSelected
+                        ? 'border-white dark:border-[#171614] shadow-[0_3px_10px_rgba(0,0,0,0.22)]'
+                        : 'border-black/10 dark:border-white/15'
+                    }`}
+                    style={{ backgroundColor: sw.hex }}
+                  >
                     <span
-                      className={`mt-0.5 text-[9px] font-semibold tabular-nums ${
-                        lightBg ? 'text-[#1F1D1B]/75' : 'text-white/85'
-                      }`}
+                      className="text-[13px] font-bold leading-none inline-flex items-center gap-0.5 tabular-nums"
+                      style={{ color: getAccessibleTextColor(sw.hex) }}
                     >
-                      {pct}%
+                      {stat.done ? (
+                        <Check className="w-4 h-4 stroke-[2.75]" />
+                      ) : (
+                        <>
+                          {a11yPrefs.cvdAids && (
+                            <span className="text-[9px] opacity-90">{getCvdSymbol(sw.num)}</span>
+                          )}
+                          {sw.num}
+                        </>
+                      )}
                     </span>
-                  )}
+                  </span>
                 </button>
               );
             })}
@@ -1681,24 +2241,24 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm rounded-3xl bg-[#FAF9F7] dark:bg-[#1E1C1A] border border-[#DFDBD2] dark:border-[#322F2B] p-5 shadow-2xl space-y-4"
+            className="w-full max-w-sm rounded-2xl bg-[#FAF9F7] dark:bg-[#1E1C1A] border border-[#DFDBD2] dark:border-[#322F2B] p-5 shadow-2xl space-y-4"
           >
             <h2 className="font-display text-lg font-semibold">Reset this page?</h2>
             <p className="text-sm text-[#6B655D] dark:text-[#A39C92]">
-              This clears your filled regions on <strong>{page.title}</strong> so you can color it fresh.
+              This clears your filled regions on <strong>{page.title}</strong> ({detailMode === 'masterpiece' ? 'Masterpiece+' : 'Standard'} mode).
             </p>
             <div className="flex items-center justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setConfirmReset(false)}
-                className="min-h-[44px] px-4 rounded-xl border border-[#DFDBD2] dark:border-[#322F2B] text-sm font-medium cursor-pointer"
+                className="min-h-[42px] px-4 rounded-xl border border-[#DFDBD2] dark:border-[#322F2B] text-sm font-medium cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={handleReset}
-                className="min-h-[44px] px-4 rounded-xl bg-red-600 hover:bg-red-700 text-white text-sm font-semibold cursor-pointer"
+                className="min-h-[42px] px-4 rounded-xl bg-red-600 hover:bg-red-700 text-white text-sm font-semibold cursor-pointer"
               >
                 Reset Page
               </button>
@@ -1706,6 +2266,7 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
           </div>
         </div>
       )}
+
       <ShortcutsModal
         isOpen={showShortcuts}
         onClose={() => setShowShortcuts(false)}
@@ -1713,7 +2274,7 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
         mode="cbn"
       />
 
-      {/* 100% Completion Keepsake Modal */}
+      {/* 100% Completion Keepsake Modal with Real Fill-Order Timelapse Replay */}
       {showCompletionModal && puzzle && (
         <div
           className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
@@ -1725,14 +2286,13 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-3xl bg-[#FAF9F7] dark:bg-[#1E1C1A] border border-[#DFDBD2] dark:border-[#322F2B] p-5 shadow-2xl space-y-4 text-center"
+            className="w-full max-w-md rounded-2xl bg-[#FAF9F7] dark:bg-[#1E1C1A] border border-[#DFDBD2] dark:border-[#322F2B] p-6 shadow-2xl space-y-4 text-center"
           >
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#1E4D3B]/12 dark:bg-[#74C6A3]/15 text-[#1E4D3B] dark:text-[#74C6A3] text-xs font-semibold">
-              <Sparkles className="w-3.5 h-3.5" />
-              Masterpiece Complete
-            </div>
-            <h2 className="font-display text-xl font-semibold">{page.title}</h2>
-            <div className="mx-auto w-56 aspect-[3/4] rounded-2xl overflow-hidden border border-[#DFDBD2] dark:border-[#322F2B] shadow-md bg-white">
+            <p className="text-xs font-semibold tracking-wide text-[#1E4D3B] dark:text-[#74C6A3]">
+              Masterpiece Complete · {puzzle.regions.length} Shapes Revealed
+            </p>
+            <h2 className="font-display text-2xl font-semibold">{page.title}</h2>
+            <div className="mx-auto w-60 aspect-[3/4] rounded-xl overflow-hidden border border-[#DFDBD2] dark:border-white/40 shadow-md dark:shadow-[0_0_24px_rgba(255,255,255,0.18)] bg-white">
               {replayingReveal ? (
                 <canvas
                   ref={replayCanvasRef}
@@ -1744,65 +2304,28 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
                 <img
                   src={page.artImageUrl}
                   alt={page.title}
+                  referrerPolicy="no-referrer"
                   className="w-full h-full object-cover"
                 />
               )}
             </div>
-            <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+            <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
               <button
                 type="button"
                 onClick={handleSavePng}
                 className="min-h-[44px] px-4 rounded-xl bg-[#1E4D3B] hover:bg-[#173D2E] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Download className="w-4 h-4" />
-                Save PNG
+                <span>Save PNG</span>
               </button>
               {!a11yPrefs.calmMotion && (
                 <button
                   type="button"
-                  onClick={() => {
-                    if (replayRafRef.current !== null) cancelAnimationFrame(replayRafRef.current);
-                    setReplayingReveal(true);
-                    requestAnimationFrame(() => {
-                      const rc = replayCanvasRef.current;
-                      const srcArt = artCanvasRef.current;
-                      if (!rc || !srcArt) return;
-                      const rCtx = rc.getContext('2d');
-                      if (!rCtx) return;
-                      const start = performance.now();
-                      const dur = 2400;
-                      const step = (now: number) => {
-                        const t = Math.min(1, (now - start) / dur);
-                        rCtx.clearRect(0, 0, rc.width, rc.height);
-                        rCtx.fillStyle = '#FAF9F7';
-                        rCtx.fillRect(0, 0, rc.width, rc.height);
-                        const hSlice = Math.round(rc.height * t);
-                        if (hSlice > 0) {
-                          rCtx.drawImage(
-                            srcArt,
-                            0,
-                            0,
-                            srcArt.width,
-                            Math.round(srcArt.height * t),
-                            0,
-                            0,
-                            rc.width,
-                            hSlice
-                          );
-                        }
-                        if (t < 1) {
-                          replayRafRef.current = requestAnimationFrame(step);
-                        } else {
-                          setReplayingReveal(false);
-                        }
-                      };
-                      replayRafRef.current = requestAnimationFrame(step);
-                    });
-                  }}
+                  onClick={startTrueRevealReplay}
                   className="min-h-[44px] px-4 rounded-xl border border-[#DFDBD2] dark:border-[#322F2B] bg-white dark:bg-[#252320] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Play className="w-4 h-4" />
-                  Replay Reveal
+                  <span>Replay Timelapse</span>
                 </button>
               )}
               <button
