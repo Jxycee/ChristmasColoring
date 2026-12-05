@@ -1,5 +1,5 @@
 /**
- * Pre-Baked Mask-Reveal Color-by-Number Engine + Art-Aware Masterpiece Subdivision
+ * Pre-Baked Mask-Reveal Color-by-Number Engine + Happy-Color-Grade Renderer
  *
  * Asset contract per curated page under `public/assets/cbn/<pageId>/`:
  *  - `art.jpg`   (precolored artwork)
@@ -59,30 +59,30 @@ export interface CbnSavedMeta {
   updatedAt: number;
 }
 
-// Warm cotton paper RGB (#FAF9F7)
-const PAPER_R = 250;
-const PAPER_G = 249;
-const PAPER_B = 247;
+// Crisp luminous alabaster paper RGB (#FDFCFA) — airy Happy Color canvas feel
+const PAPER_R = 253;
+const PAPER_G = 252;
+const PAPER_B = 250;
 
-// Crisp warm-charcoal frontier outline (#2A2521)
-const OUTLINE_R = 42;
-const OUTLINE_G = 37;
-const OUTLINE_B = 33;
-const OUTLINE_A = 212;
+// Refined hairline stone-gray outline (#8E8880) — clean, light, never muddy
+const OUTLINE_R = 142;
+const OUTLINE_G = 136;
+const OUTLINE_B = 128;
+const OUTLINE_A = 178;
 
-// Active-swatch frontier emphasis (subtle forest-slate contour)
-const ACTIVE_OUTLINE_R = 26;
-const ACTIVE_OUTLINE_G = 68;
-const ACTIVE_OUTLINE_B = 52;
-const ACTIVE_OUTLINE_A = 238;
+// Crisp slate contour around active-swatch unfilled shapes (#3A4F5C)
+const ACTIVE_OUTLINE_R = 58;
+const ACTIVE_OUTLINE_G = 79;
+const ACTIVE_OUTLINE_B = 92;
+const ACTIVE_OUTLINE_A = 228;
 
-// Unmistakable fine checkerboard highlight for active color (colorbynumber.com signature cue)
-const CHECKER_DARK_R = 198;
-const CHECKER_DARK_G = 204;
-const CHECKER_DARK_B = 201;
-const CHECKER_LIGHT_R = 228;
-const CHECKER_LIGHT_G = 232;
-const CHECKER_LIGHT_B = 230;
+// Signature Happy Color soft slate diagonal hatch for active color targets
+const HATCH_STRIPE_R = 191;
+const HATCH_STRIPE_G = 202;
+const HATCH_STRIPE_B = 213;
+const HATCH_BASE_R = 223;
+const HATCH_BASE_G = 230;
+const HATCH_BASE_B = 238;
 
 function loadImage(url: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -178,17 +178,15 @@ export async function loadBakedCbnPuzzle(
 }
 
 /**
- * Art-Aware Masterpiece+ Subdivision:
- * Splits overly large regions along genuine luminance, color, and natural contour gradients
- * sampled directly from `artImage` so Masterpiece works offer 650–950+ rewarding, intricate
- * painterly facets (matching high-detail colorbynumber.com masterpieces) while preserving
- * 100% pristine untouched `artImage` reveal on completion.
+ * Edge-Respecting Smooth Masterpiece+ Subdivision:
+ * Splits ONLY genuinely large regions (>= 14,000 px) along real luminance & color contours
+ * sampled from `artImage`, using Scale2x/EPX smooth upscaling so every new boundary is
+ * organically curved and plump (never blocky 2x2 stairs or micro-confetti).
  */
 export function buildMasterpiecePuzzle(base: BakedCbnPuzzle): BakedCbnPuzzle {
   const { width, height, artImage, palette } = base;
   const totalPixels = width * height;
 
-  // Rasterize artImage once at 1/2 scale for ultra-fast (<180ms) color-aware clustering
   const sw = Math.max(1, width >> 1);
   const sh = Math.max(1, height >> 1);
   const artScratch = document.createElement('canvas');
@@ -197,7 +195,7 @@ export function buildMasterpiecePuzzle(base: BakedCbnPuzzle): BakedCbnPuzzle {
   const artCtx = artScratch.getContext('2d', { willReadFrequently: true });
   if (!artCtx) return base;
 
-  artCtx.fillStyle = '#FAF9F7';
+  artCtx.fillStyle = '#FDFCFA';
   artCtx.fillRect(0, 0, sw, sh);
   const imgW = artImage.naturalWidth || sw;
   const imgH = artImage.naturalHeight || sh;
@@ -219,20 +217,19 @@ export function buildMasterpiecePuzzle(base: BakedCbnPuzzle): BakedCbnPuzzle {
     if (r.id > nextRegionId) nextRegionId = r.id;
   }
 
-  // Target splitting regions above 4600px (full-res) so huge skies/backgrounds/leaves become rich tonal facets
-  const MIN_SPLIT_AREA = 4600;
-  const MIN_SUB_AREA_FULL = 950;
-  const MAX_TOTAL_REGIONS = 980;
+  // Only split genuinely broad regions so fine illustrated details stay completely intact
+  const MIN_SPLIT_AREA = 14000;
+  const MIN_SUB_AREA_FULL = 2400;
+  const MAX_TOTAL_REGIONS = Math.min(920, Math.max(680, Math.round(base.regions.length * 1.65)));
   let runningCount = base.regions.length;
 
-  // Sort candidates largest-first so the most sprawling regions always gain intricacy first
   const splitPriority = new Set<number>();
   const sortedByArea = [...base.regions]
-    .filter((r) => r.areaPx >= MIN_SPLIT_AREA && r.inscribedRadius >= 18)
+    .filter((r) => r.areaPx >= MIN_SPLIT_AREA && r.inscribedRadius >= 22)
     .sort((a, b) => b.areaPx - a.areaPx);
   for (const cand of sortedByArea) {
     if (runningCount >= MAX_TOTAL_REGIONS) break;
-    const estAdded = Math.min(5, Math.max(1, Math.floor(Math.sqrt(cand.areaPx / 6200))));
+    const estAdded = Math.min(4, Math.max(1, Math.floor(Math.sqrt(cand.areaPx / 14000))));
     splitPriority.add(cand.id);
     runningCount += estAdded;
   }
@@ -250,12 +247,11 @@ export function buildMasterpiecePuzzle(base: BakedCbnPuzzle): BakedCbnPuzzle {
     const sy1 = Math.min(sh - 1, (by + bh) >> 1);
     const lbw = sx1 - sx0 + 1;
     const lbh = sy1 - sy0 + 1;
-    if (lbw < 8 || lbh < 8) {
+    if (lbw < 12 || lbh < 12) {
       newRegions.push(reg);
       continue;
     }
 
-    // Collect pixels inside this region at 1/2 scale
     const localMask = new Uint8Array(lbw * lbh);
     const pixIdx: number[] = [];
     for (let ly = 0; ly < lbh; ly++) {
@@ -271,15 +267,15 @@ export function buildMasterpiecePuzzle(base: BakedCbnPuzzle): BakedCbnPuzzle {
       }
     }
 
-    const k = Math.min(6, Math.max(2, Math.round(Math.sqrt(reg.areaPx / 7200)) + 1));
-    if (pixIdx.length < k * 140) {
+    const k = Math.min(5, Math.max(2, Math.round(Math.sqrt(reg.areaPx / 16000)) + 1));
+    if (pixIdx.length < k * 280) {
       newRegions.push(reg);
       continue;
     }
 
-    // Seed k clusters spread across pixels (deterministic farthest-point in spatial+color space)
-    const diag = Math.max(16, Math.hypot(lbw, lbh));
-    const spatialWeight = 165 / diag; // balances organic color edges with compact shape size
+    // Balance color tonal bands with smooth spatial compactness
+    const diag = Math.max(20, Math.hypot(lbw, lbh));
+    const spatialWeight = 135 / diag;
     const getFeat = (li: number): [number, number, number, number, number] => {
       const lx = li % lbw;
       const ly = (li - lx) / lbw;
@@ -308,7 +304,7 @@ export function buildMasterpiecePuzzle(base: BakedCbnPuzzle): BakedCbnPuzzle {
           const db = f[2] - c[2];
           const dx = f[3] - c[3];
           const dy = f[4] - c[4];
-          const d = dr * dr + dg * dg + db * db + (dx * dx + dy * dy) * 1.35;
+          const d = (dr * dr + dg * dg + db * db) * 1.45 + (dx * dx + dy * dy);
           if (d < minD) minD = d;
         }
         if (minD > bestD) {
@@ -319,9 +315,8 @@ export function buildMasterpiecePuzzle(base: BakedCbnPuzzle): BakedCbnPuzzle {
       seeds.push(getFeat(bestLi));
     }
 
-    // 5 fast k-means iterations
     const subLabel = new Uint8Array(lbw * lbh);
-    for (let iter = 0; iter < 5; iter++) {
+    for (let iter = 0; iter < 6; iter++) {
       const sums = Array.from({ length: k }, () => [0, 0, 0, 0, 0, 0]);
       for (let p = 0; p < pixIdx.length; p++) {
         const li = pixIdx[p];
@@ -335,7 +330,7 @@ export function buildMasterpiecePuzzle(base: BakedCbnPuzzle): BakedCbnPuzzle {
           const db = f[2] - s[2];
           const dx = f[3] - s[3];
           const dy = f[4] - s[4];
-          const d = dr * dr + dg * dg + db * db + (dx * dx + dy * dy) * 1.35;
+          const d = (dr * dr + dg * dg + db * db) * 1.45 + (dx * dx + dy * dy);
           if (d < bestD) {
             bestD = d;
             bestC = c;
@@ -364,8 +359,8 @@ export function buildMasterpiecePuzzle(base: BakedCbnPuzzle): BakedCbnPuzzle {
       }
     }
 
-    // 2 passes of 3x3 majority smoothing inside localMask for crisp painterly curves
-    for (let pass = 0; pass < 2; pass++) {
+    // 4 passes of 3x3 majority smoothing inside localMask for silky curved contours
+    for (let pass = 0; pass < 4; pass++) {
       const next = new Uint8Array(subLabel);
       for (let ly = 1; ly < lbh - 1; ly++) {
         const row = ly * lbw;
@@ -394,7 +389,6 @@ export function buildMasterpiecePuzzle(base: BakedCbnPuzzle): BakedCbnPuzzle {
       subLabel.set(next);
     }
 
-    // Connected components inside this region
     const compId = new Int32Array(lbw * lbh);
     const q = new Int32Array(pixIdx.length);
     const subComps: Array<{ id: number; pixels: number[]; area: number }> = [];
@@ -431,7 +425,6 @@ export function buildMasterpiecePuzzle(base: BakedCbnPuzzle): BakedCbnPuzzle {
       subComps.push({ id: cid, pixels: Array.from(q.subarray(0, qt)), area: qt });
     }
 
-    // Keep plump sub-components; merge tiny splinters back into adjacent kept component
     const minSubS = Math.round(MIN_SUB_AREA_FULL / 4);
     const keptCids = new Set<number>();
     for (const scItem of subComps) {
@@ -446,7 +439,7 @@ export function buildMasterpiecePuzzle(base: BakedCbnPuzzle): BakedCbnPuzzle {
       if (keptCids.has(scItem.id)) continue;
       for (const li of scItem.pixels) compId[li] = 0;
     }
-    for (let pass = 0; pass < 16; pass++) {
+    for (let pass = 0; pass < 24; pass++) {
       let changed = 0;
       for (let p = 0; p < pixIdx.length; p++) {
         const li = pixIdx[p];
@@ -466,14 +459,12 @@ export function buildMasterpiecePuzzle(base: BakedCbnPuzzle): BakedCbnPuzzle {
       if (changed === 0) break;
     }
 
-    // Assign final IDs (reuse reg.id for first sub-component, allocate new IDs for the rest)
     const keptList = Array.from(keptCids);
     const cidToFinalId = new Map<number, number>();
     keptList.forEach((cid, idx) => {
       cidToFinalId.set(cid, idx === 0 ? reg.id : ++nextRegionId);
     });
 
-    // Write full-res newIdMap inside reg.bbox ONLY where base.regionIdMap === reg.id
     const subStats = new Map<
       number,
       {
@@ -504,18 +495,32 @@ export function buildMasterpiecePuzzle(base: BakedCbnPuzzle): BakedCbnPuzzle {
       });
     }
 
+    // Write full-res newIdMap with EPX/Scale2x corner smoothing (eliminates 2x2 staircases!)
     const fxEnd = Math.min(width - 1, bx + bw);
     const fyEnd = Math.min(height - 1, by + bh);
     for (let fy = by; fy <= fyEnd; fy++) {
       const fRow = fy * width;
       const ly = Math.min(lbh - 1, Math.max(0, (fy >> 1) - sy0));
-      const lRow = ly * lbw;
+      const subY = fy & 1;
       for (let fx = bx; fx <= fxEnd; fx++) {
         const fIdx = fRow + fx;
         if (base.regionIdMap[fIdx] !== reg.id) continue;
         const lx = Math.min(lbw - 1, Math.max(0, (fx >> 1) - sx0));
-        const cid = compId[lRow + lx];
-        const finalId = cidToFinalId.get(cid) ?? reg.id;
+        const subX = fx & 1;
+        const li = ly * lbw + lx;
+        const P = compId[li];
+        const A = ly > 0 && compId[li - lbw] > 0 ? compId[li - lbw] : P;
+        const B = lx + 1 < lbw && compId[li + 1] > 0 ? compId[li + 1] : P;
+        const C = lx > 0 && compId[li - 1] > 0 ? compId[li - 1] : P;
+        const D = ly + 1 < lbh && compId[li + lbw] > 0 ? compId[li + lbw] : P;
+
+        let chosen = P;
+        if (subX === 0 && subY === 0 && C === A && C !== D && A !== B) chosen = A;
+        else if (subX === 1 && subY === 0 && A === B && A !== C && B !== D) chosen = B;
+        else if (subX === 0 && subY === 1 && D === C && D !== B && C !== A) chosen = C;
+        else if (subX === 1 && subY === 1 && B === D && B !== A && D !== C) chosen = D;
+
+        const finalId = cidToFinalId.get(chosen) ?? reg.id;
         newIdMap[fIdx] = finalId;
         const st = subStats.get(finalId)!;
         st.areaPx++;
@@ -533,7 +538,7 @@ export function buildMasterpiecePuzzle(base: BakedCbnPuzzle): BakedCbnPuzzle {
       }
     }
 
-    // Distance transform at 1/2 scale inside bbox to find exact interior polylabel point for each sub-region
+    // Distance transform at 1/2 scale inside bbox for exact interior polylabel placement
     const localDist = new Float32Array(lbw * lbh);
     const INF = 1e6;
     for (let ly = 0; ly < lbh; ly++) {
@@ -613,9 +618,8 @@ export function buildMasterpiecePuzzle(base: BakedCbnPuzzle): BakedCbnPuzzle {
       const bp = bestPoint.get(finalId);
       const labelX = bp ? bp.fx : Math.round((st.minX + st.maxX) * 0.5);
       const labelY = bp ? bp.fy : Math.round((st.minY + st.maxY) * 0.5);
-      const inscribedRadius = Math.max(5, Math.round((bp ? bp.d * 2 : 8) * 10) / 10);
+      const inscribedRadius = Math.max(6, Math.round((bp ? bp.d * 2 : 9) * 10) / 10);
 
-      // Pick best matching palette swatch for this tonal sub-facet (keeps original color if close)
       let colorNum = reg.colorNum;
       if (st.cnt > 0 && paletteRgb.length > 0) {
         const mr = st.sumR / st.cnt;
@@ -628,8 +632,7 @@ export function buildMasterpiecePuzzle(base: BakedCbnPuzzle): BakedCbnPuzzle {
           const dg = mg - p.rgb[1];
           const db = mb - p.rgb[2];
           const dist = dr * dr * 0.3 + dg * dg * 0.59 + db * db * 0.11;
-          // Slight bias toward parent region's color so subtle lighting stays harmonious
-          const weighted = p.num === reg.colorNum ? dist * 0.86 : dist;
+          const weighted = p.num === reg.colorNum ? dist * 0.85 : dist;
           if (weighted < bestDist) {
             bestDist = weighted;
             bestNum = p.num;
@@ -650,7 +653,6 @@ export function buildMasterpiecePuzzle(base: BakedCbnPuzzle): BakedCbnPuzzle {
     }
   }
 
-  // Ensure every pixel in newIdMap maps to a region in newRegions
   const regionById = new Map<number, BakedCbnRegion>();
   const regionsByColor = new Map<number, BakedCbnRegion[]>();
   for (const r of newRegions) {
@@ -663,9 +665,7 @@ export function buildMasterpiecePuzzle(base: BakedCbnPuzzle): BakedCbnPuzzle {
     bucket.push(r);
   }
 
-  // Keep only palette entries that have at least one region
   const activePalette = palette.filter((sw) => (regionsByColor.get(sw.num)?.length ?? 0) > 0);
-  // Sanity-check totalPixels match
   if (newIdMap.length !== totalPixels) return base;
 
   return {
@@ -730,12 +730,23 @@ function isPixelRevealed(
   return hasNonZeroNeighbor;
 }
 
+export interface ActiveWaveState {
+  regionId: number;
+  originX: number;
+  originY: number;
+  currentRadius: number;
+  featherPx: number;
+}
+
 /**
- * Renders both the `#FAF9F7` paper mask (Layer 1) and frontier-only outlines + unmistakable
- * checkerboard active-swatch blueprint highlight (Layer 2) inside `[rx, ry, rw, rh]`.
+ * Renders both the luminous alabaster paper mask + Happy Color 45° diagonal slate hatch (Layer 1)
+ * and crisp architectural hairline frontier outlines (Layer 2) inside `[rx, ry, rw, rh]`.
  *
- * When 100% complete (`filled.size >= puzzle.regions.length`), clears both layers completely
- * so 100% pristine untouched `artImage` shows through with zero boundary artifacts.
+ * Optionally accepts `wave` to render a silky region-clipped radial reveal animation spreading
+ * outward from the exact tap point inside a newly tapped region!
+ *
+ * When 100% complete (`filled.size >= puzzle.regions.length` and no wave active), clears both
+ * layers completely so 100% pristine untouched `artImage` shows through with zero artifacts.
  */
 export function renderMaskAndOverlayRect(
   puzzle: BakedCbnPuzzle,
@@ -743,12 +754,13 @@ export function renderMaskAndOverlayRect(
   overlayCtx: CanvasRenderingContext2D,
   filled: ReadonlySet<number>,
   selectedColorNum: number | null,
-  rect?: [number, number, number, number]
+  rect?: [number, number, number, number],
+  wave?: ActiveWaveState | null
 ): void {
   const { width, height, regionIdMap, regionById, regions } = puzzle;
 
   // 100% completion guarantee: pristine original artwork, zero leftover ink or mask pixels
-  if (regions.length > 0 && filled.size >= regions.length) {
+  if (!wave && regions.length > 0 && filled.size >= regions.length) {
     maskCtx.clearRect(0, 0, width, height);
     overlayCtx.clearRect(0, 0, width, height);
     return;
@@ -767,14 +779,20 @@ export function renderMaskAndOverlayRect(
   const mData = maskImg.data;
   const oData = ovImg.data;
 
-  // Checker tile size tuned for 1792x2400 HiDPI (6px squares look razor-crisp at 1x through 8x!)
-  const checkerShift = width >= 1400 ? 3 : 2; // 8px squares on 1792px canvas -> ~3px on screen at 1x
+  // Fine 12px-pitch 45° diagonal pinstripe on 1792x2400 -> effortless Happy Color highlight!
+  const hatchPitch = width >= 1400 ? 12 : 8;
+  const hatchStripeW = width >= 1400 ? 3 : 2;
+
+  const waveId = wave ? wave.regionId : -1;
+  const waveOx = wave ? wave.originX : 0;
+  const waveOy = wave ? wave.originY : 0;
+  const waveR = wave ? wave.currentRadius : 0;
+  const waveFeather = wave ? Math.max(8, wave.featherPx) : 16;
 
   for (let ly = 0; ly < rh; ly++) {
     const y = y0 + ly;
     const rowOff = y * width;
     const outRowOff = ly * rw;
-    const cy = y >> checkerShift;
 
     for (let lx = 0; lx < rw; lx++) {
       const x = x0 + lx;
@@ -782,71 +800,70 @@ export function renderMaskAndOverlayRect(
       const id = regionIdMap[idx];
       const pOff = (outRowOff + lx) << 2;
 
-      const revealed = isPixelRevealed(regionIdMap, width, height, x, y, filled);
-      const reg = id > 0 ? regionById.get(id) : undefined;
-      const isSelectedUnfilled = !revealed && reg !== undefined && selectedColorNum !== null && reg.colorNum === selectedColorNum;
+      let revealed = isPixelRevealed(regionIdMap, width, height, x, y, filled);
+      let maskAlpha = 255;
 
-      // Layer 1: Warm cotton paper mask (#FAF9F7), or crisp signature checkerboard for active swatch!
-      if (!revealed) {
+      // Region-clipped silky radial reveal wave for the freshly tapped shape!
+      if (waveId > 0 && id === waveId) {
+        const dist = Math.hypot(x - waveOx, y - waveOy);
+        if (dist <= waveR - waveFeather) {
+          revealed = true;
+          maskAlpha = 0;
+        } else if (dist < waveR) {
+          revealed = false;
+          const t = (dist - (waveR - waveFeather)) / waveFeather;
+          maskAlpha = Math.round(t * t * 255);
+        } else {
+          revealed = false;
+          maskAlpha = 255;
+        }
+      }
+
+      const reg = id > 0 ? regionById.get(id) : undefined;
+      const isSelectedUnfilled =
+        !revealed && reg !== undefined && selectedColorNum !== null && reg.colorNum === selectedColorNum;
+
+      // Layer 1: Luminous alabaster paper (#FDFCFA), or crisp Happy Color diagonal slate hatch!
+      if (!revealed && maskAlpha > 0) {
         if (isSelectedUnfilled) {
-          const odd = (((x >> checkerShift) ^ cy) & 1) === 1;
-          mData[pOff] = odd ? CHECKER_DARK_R : CHECKER_LIGHT_R;
-          mData[pOff + 1] = odd ? CHECKER_DARK_G : CHECKER_LIGHT_G;
-          mData[pOff + 2] = odd ? CHECKER_DARK_B : CHECKER_LIGHT_B;
-          mData[pOff + 3] = 255;
+          const isStripe = (x + y) % hatchPitch < hatchStripeW;
+          mData[pOff] = isStripe ? HATCH_STRIPE_R : HATCH_BASE_R;
+          mData[pOff + 1] = isStripe ? HATCH_STRIPE_G : HATCH_BASE_G;
+          mData[pOff + 2] = isStripe ? HATCH_STRIPE_B : HATCH_BASE_B;
+          mData[pOff + 3] = maskAlpha;
         } else {
           mData[pOff] = PAPER_R;
           mData[pOff + 1] = PAPER_G;
           mData[pOff + 2] = PAPER_B;
-          mData[pOff + 3] = 255;
+          mData[pOff + 3] = maskAlpha;
         }
       }
 
-      // Layer 2: Anti-aliased frontier-only outlines (drawn only when at least one side is unfilled)
+      // Layer 2: Crisp 1px architectural hairline frontier outlines (only where at least one side is unfilled)
       let outlineAlpha = 0;
       if (id === 0 && !revealed) {
         outlineAlpha = OUTLINE_A;
       } else {
-        const diffLeft =
-          x > 0 &&
-          regionIdMap[idx - 1] !== id &&
-          (!revealed || !(regionIdMap[idx - 1] > 0 && filled.has(regionIdMap[idx - 1])));
-        const diffRight =
-          x + 1 < width &&
-          regionIdMap[idx + 1] !== id &&
-          (!revealed || !(regionIdMap[idx + 1] > 0 && filled.has(regionIdMap[idx + 1])));
-        const diffUp =
-          y > 0 &&
-          regionIdMap[idx - width] !== id &&
-          (!revealed || !(regionIdMap[idx - width] > 0 && filled.has(regionIdMap[idx - width])));
-        const diffDown =
-          y + 1 < height &&
-          regionIdMap[idx + width] !== id &&
-          (!revealed || !(regionIdMap[idx + width] > 0 && filled.has(regionIdMap[idx + width])));
+        const isNeighborUnfilled = (nid: number) =>
+          nid !== id && (!revealed || !(nid > 0 && filled.has(nid)));
 
-        if (diffLeft || diffRight || diffUp || diffDown) {
+        // Subtle single-side check keeps lines ultra-fine (1px crisp instead of heavy 2px!)
+        const diffRight = x + 1 < width && isNeighborUnfilled(regionIdMap[idx + 1]);
+        const diffDown = y + 1 < height && isNeighborUnfilled(regionIdMap[idx + width]);
+        const diffLeft =
+          isSelectedUnfilled && x > 0 && isNeighborUnfilled(regionIdMap[idx - 1]);
+        const diffUp =
+          isSelectedUnfilled && y > 0 && isNeighborUnfilled(regionIdMap[idx - width]);
+
+        if (diffRight || diffDown || diffLeft || diffUp) {
           outlineAlpha = isSelectedUnfilled ? ACTIVE_OUTLINE_A : OUTLINE_A;
         } else {
-          // Soft anti-aliased feather on inner diagonal corners for silky curves at up to 800% zoom
+          // Ultra-delicate diagonal feather for silky vector curves at up to 800% zoom
           const diagDiff =
-            (x > 0 &&
-              y > 0 &&
-              regionIdMap[idx - width - 1] !== id &&
-              (!revealed || !(regionIdMap[idx - width - 1] > 0 && filled.has(regionIdMap[idx - width - 1])))) ||
-            (x + 1 < width &&
-              y > 0 &&
-              regionIdMap[idx - width + 1] !== id &&
-              (!revealed || !(regionIdMap[idx - width + 1] > 0 && filled.has(regionIdMap[idx - width + 1])))) ||
-            (x > 0 &&
-              y + 1 < height &&
-              regionIdMap[idx + width - 1] !== id &&
-              (!revealed || !(regionIdMap[idx + width - 1] > 0 && filled.has(regionIdMap[idx + width - 1])))) ||
-            (x + 1 < width &&
-              y + 1 < height &&
-              regionIdMap[idx + width + 1] !== id &&
-              (!revealed || !(regionIdMap[idx + width + 1] > 0 && filled.has(regionIdMap[idx + width + 1]))));
+            (x + 1 < width && y + 1 < height && isNeighborUnfilled(regionIdMap[idx + width + 1])) ||
+            (x > 0 && y + 1 < height && isNeighborUnfilled(regionIdMap[idx + width - 1]));
           if (diagDiff) {
-            outlineAlpha = isSelectedUnfilled ? 135 : 108;
+            outlineAlpha = isSelectedUnfilled ? 92 : 62;
           }
         }
       }
@@ -891,17 +908,39 @@ export function loadCbnProgress(pageId: string, detailMode: CbnDetailMode = 'sta
   return new Set();
 }
 
+export function loadCbnFillOrder(pageId: string, detailMode: CbnDetailMode = 'standard'): number[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = safeReadLocalStorage(`cbn_order_${pageId}${keySuffix(detailMode)}`);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        return parsed.filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+      }
+    }
+  } catch {
+    // Ignore malformed storage
+  }
+  return Array.from(loadCbnProgress(pageId, detailMode));
+}
+
 export function saveCbnProgress(
   pageId: string,
   filled: ReadonlySet<number>,
   totalCount: number,
-  detailMode: CbnDetailMode = 'standard'
+  detailMode: CbnDetailMode = 'standard',
+  fillOrder?: number[]
 ): void {
   if (typeof window === 'undefined') return;
   try {
     const suffix = keySuffix(detailMode);
     const arr = Array.from(filled);
     safeWriteLocalStorage(`cbn_filled_${pageId}${suffix}`, JSON.stringify(arr));
+    if (fillOrder && fillOrder.length > 0) {
+      safeWriteLocalStorage(`cbn_order_${pageId}${suffix}`, JSON.stringify(fillOrder));
+    } else if (arr.length === 0) {
+      safeRemoveLocalStorage(`cbn_order_${pageId}${suffix}`);
+    }
     const percent = totalCount > 0 ? Math.min(100, Math.round((arr.length / totalCount) * 100)) : 0;
     const meta: CbnSavedMeta = {
       filledCount: arr.length,
@@ -910,7 +949,6 @@ export function saveCbnProgress(
       updatedAt: Date.now(),
     };
     safeWriteLocalStorage(`cbn_meta_${pageId}${suffix}`, JSON.stringify(meta));
-    // Also mirror highest progress to base meta so gallery always reflects active work
     if (detailMode === 'masterpiece') {
       const baseMeta = readCbnSavedMeta(pageId, 'standard');
       if (!baseMeta || percent >= baseMeta.percent) {
@@ -950,6 +988,7 @@ export function clearCbnProgress(pageId: string, detailMode: CbnDetailMode = 'st
   try {
     const suffix = keySuffix(detailMode);
     safeRemoveLocalStorage(`cbn_filled_${pageId}${suffix}`);
+    safeRemoveLocalStorage(`cbn_order_${pageId}${suffix}`);
     safeRemoveLocalStorage(`cbn_meta_${pageId}${suffix}`);
     if (detailMode === 'masterpiece') {
       const baseFilled = loadCbnProgress(pageId, 'standard');

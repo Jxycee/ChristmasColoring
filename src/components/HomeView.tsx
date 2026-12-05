@@ -4,8 +4,10 @@ import {
   ArrowRight,
   BookOpen,
   Clock,
+  EyeOff,
   FolderHeart,
   Grid2x2,
+  Grid3x3,
   ImagePlus,
   Palette,
 } from 'lucide-react';
@@ -24,6 +26,7 @@ import {
   COLOR_BY_NUMBER_PAGES,
   type ColorByNumberPageDef,
 } from '../data/colorByNumberPages';
+import { MYSTERY_MOSAIC_ITEMS } from '../lib/mysteryMosaic';
 import type { ColorByNumberGalleryItem } from './ColorByNumberView';
 
 const ATELIER_HERO_IMAGE = '/src/assets/images/hero_atelier_spread_1796418614599.jpg';
@@ -36,6 +39,7 @@ interface HomeViewProps {
   onOpenCategory: (category: ColoringCategory) => void;
   onOpenCbnCategory?: (category: string) => void;
   onOpenCbnPage?: (page: ColorByNumberGalleryItem) => void;
+  onOpenMosaicCategory?: (category: string) => void;
   onOpenProject: (project: SavedProject) => void;
   onPreviewStockPage: (page: StockColoringPage) => void;
   onStartBlankCanvas: () => void;
@@ -63,11 +67,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onOpenCategory,
   onOpenCbnCategory,
   onOpenCbnPage,
+  onOpenMosaicCategory,
   onOpenProject,
   onPreviewStockPage,
   onStartBlankCanvas,
 }) => {
-  const [worldsTab, setWorldsTab] = useState<'freehand' | 'numbers'>('freehand');
+  const [worldsTab, setWorldsTab] = useState<'freehand' | 'numbers' | 'mysteries'>('freehand');
   const [heroImgFailed, setHeroImgFailed] = useState(false);
 
   const collectionPreviews = useMemo(() => {
@@ -178,22 +183,30 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 Standard and Masterpiece+ detail.
               </p>
 
-              <div className="flex flex-wrap items-center gap-3.5">
+              <div className="flex flex-wrap items-center gap-3">
                 <button
                   type="button"
                   onClick={() => onNavigate('library')}
-                  className="min-h-[48px] px-6 py-3 rounded-xl bg-[#1E4D3B] hover:bg-[#173D2E] text-white text-sm font-semibold active:scale-[0.99] transition-all inline-flex items-center gap-2.5 cursor-pointer whitespace-nowrap shadow-[0_6px_20px_rgba(30,77,59,0.22)]"
+                  className="min-h-[48px] px-5 sm:px-6 py-3 rounded-xl bg-[#1E4D3B] hover:bg-[#173D2E] text-white text-sm font-semibold active:scale-[0.99] transition-all inline-flex items-center gap-2 cursor-pointer whitespace-nowrap shadow-[0_6px_20px_rgba(30,77,59,0.22)]"
                 >
                   <BookOpen className="w-4 h-4" />
-                  <span>Browse Coloring Library</span>
+                  <span>Coloring Library</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => onNavigate('numbers')}
-                  className="min-h-[48px] px-5 py-3 rounded-xl border border-[#D8D3C9] dark:border-[#34302B] bg-white dark:bg-[#1D1C1A] hover:border-[#1E4D3B]/60 dark:hover:border-[#74C6A3]/60 text-[#1F1D1B] dark:text-[#F3F0EA] text-sm font-semibold transition-colors inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
+                  className="min-h-[48px] px-4 sm:px-5 py-3 rounded-xl border border-[#D8D3C9] dark:border-[#34302B] bg-white dark:bg-[#1D1C1A] hover:border-[#1E4D3B]/60 dark:hover:border-[#74C6A3]/60 text-[#1F1D1B] dark:text-[#F3F0EA] text-sm font-semibold transition-colors inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
                 >
                   <Grid2x2 className="w-4 h-4 text-[#1E4D3B] dark:text-[#74C6A3]" />
-                  <span>Play Color by Number</span>
+                  <span>Color by Number</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('mysteries')}
+                  className="min-h-[48px] px-4 sm:px-5 py-3 rounded-xl border border-[#2C2A32] bg-[#141418] hover:bg-[#1D1D24] text-[#F4F1EA] text-sm font-semibold transition-colors inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
+                >
+                  <Grid3x3 className="w-4 h-4 text-[#74C6A3]" />
+                  <span>Mystery Mosaics</span>
                 </button>
               </div>
             </div>
@@ -218,18 +231,18 @@ export const HomeView: React.FC<HomeViewProps> = ({
               </div>
               <div>
                 <p className="font-display text-2xl font-semibold text-[#1F1D1B] dark:text-[#F3F0EA] tabular-nums">
-                  76+
+                  {MYSTERY_MOSAIC_ITEMS.length}
                 </p>
                 <p className="text-xs text-[#6B655D] dark:text-[#9E978C] mt-0.5">
-                  Artisan brushes
+                  Mystery mosaics
                 </p>
               </div>
               <div>
                 <p className="font-display text-2xl font-semibold text-[#1F1D1B] dark:text-[#F3F0EA] tabular-nums">
-                  {totalSavedCount}
+                  {totalSavedCount > 0 ? totalSavedCount : '76+'}
                 </p>
                 <p className="text-xs text-[#6B655D] dark:text-[#9E978C] mt-0.5">
-                  Saved in book
+                  {totalSavedCount > 0 ? 'Saved in book' : 'Artisan brushes'}
                 </p>
               </div>
             </div>
@@ -412,11 +425,71 @@ export const HomeView: React.FC<HomeViewProps> = ({
               </div>
             </div>
 
-            {/* 03. Photo-to-Line-Art & Custom Sheets */}
+            {/* 03. Mystery Pixel Mosaics (Full-Width Zero-Spoiler Obsidian Feature Strip) */}
+            <div className="lg:col-span-12 rounded-2xl border border-[#2C2A32] bg-[#131317] text-[#F4F1EA] p-6 sm:p-7 flex flex-col lg:flex-row lg:items-center justify-between gap-6 relative overflow-hidden">
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 opacity-20 pointer-events-none"
+                style={{
+                  backgroundImage: 'radial-gradient(rgba(255,255,255,0.2) 1px, transparent 1px)',
+                  backgroundSize: '18px 18px',
+                }}
+              />
+              <div className="relative z-10 max-w-xl">
+                <p className="text-xs font-medium text-[#74C6A3] inline-flex items-center gap-1.5 mb-1.5">
+                  <EyeOff className="w-3.5 h-3.5" />
+                  <span>03. Mystery Mosaics · Zero Spoilers</span>
+                </p>
+                <h3 className="font-display text-xl sm:text-2xl font-semibold text-white">
+                  100 Hidden Pixel Mysteries — Squares, Dots &amp; Diamonds
+                </h3>
+                <p className="text-sm text-[#B7B2A8] mt-2 leading-relaxed">
+                  Inspired by black-background mosaic coloring books. Only the category shows before
+                  you start—paint tile by tile or sweep clusters with the wand until the hidden
+                  picture and its title emerge, then replay your slow timelapse.
+                </p>
+              </div>
+
+              <div className="relative z-10 flex flex-wrap sm:flex-nowrap items-center gap-3 shrink-0">
+                {[
+                  { num: '#01', label: 'Squares', accent: '#74C6A3' },
+                  { num: '#02', label: 'Dots', accent: '#E8B86D' },
+                  { num: '#03', label: 'Diamonds', accent: '#8AB4F8' },
+                ].map((tile) => (
+                  <button
+                    key={tile.num}
+                    type="button"
+                    onClick={() => onNavigate('mysteries')}
+                    className="w-[74px] h-[94px] rounded-xl border border-white/15 bg-white/[0.04] hover:border-[#74C6A3] transition-colors flex flex-col items-center justify-center gap-1 cursor-pointer"
+                  >
+                    <span
+                      className="font-display text-xl font-semibold leading-none"
+                      style={{ color: tile.accent }}
+                    >
+                      ?
+                    </span>
+                    <span className="text-[11px] font-semibold text-white tabular-nums">
+                      {tile.num}
+                    </span>
+                    <span className="text-[10px] text-white/60">{tile.label}</span>
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => onNavigate('mysteries')}
+                  className="min-h-[46px] px-5 rounded-xl bg-[#1E4D3B] hover:bg-[#256049] text-white text-xs font-semibold inline-flex items-center gap-2 cursor-pointer whitespace-nowrap transition-colors ml-1"
+                >
+                  <span>Start a Mystery</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+
+            {/* 04. Photo-to-Line-Art & Custom Sheets */}
             <div className="lg:col-span-5 bg-white dark:bg-[#1B1A18] rounded-2xl border border-[#E6E2DA] dark:border-[#2E2B27] p-6 sm:p-7 flex flex-col justify-between gap-5">
               <div>
                 <p className="text-xs font-medium text-[#1E4D3B] dark:text-[#74C6A3] mb-1.5">
-                  03. Custom Sheets
+                  04. Custom Sheets
                 </p>
                 <h3 className="font-display text-xl font-semibold text-[#1F1D1B] dark:text-[#F3F0EA]">
                   Turn Any Photo or Drawing Into Line Art
@@ -447,7 +520,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               <div className="flex items-start justify-between gap-4">
                 <div>
                   <p className="text-xs font-medium text-[#1E4D3B] dark:text-[#74C6A3] mb-1.5">
-                    04. Your Coloring Book
+                    05. Your Coloring Book
                   </p>
                   <h3 className="font-display text-xl font-semibold text-[#1F1D1B] dark:text-[#F3F0EA]">
                     {topThreeRecents.length > 0 ? 'Pick Up Where You Left Off' : 'Start Your First Page'}
@@ -552,33 +625,46 @@ export const HomeView: React.FC<HomeViewProps> = ({
               <p className="text-sm text-[#6B655D] dark:text-[#A39C92] mt-1">
                 {worldsTab === 'freehand'
                   ? `Jump straight into any of our ${COLORING_CATEGORIES.length} hand-inked collections`
-                  : `Browse ${cbnCategoryPreviews.length} illustrated Color-by-Number worlds`}
+                  : worldsTab === 'numbers'
+                  ? `Browse ${cbnCategoryPreviews.length} illustrated Color-by-Number worlds`
+                  : `Choose a hidden theme — zero previews until you uncover every tile`}
               </p>
             </div>
 
             {/* Interactive Segmented Control */}
-            <div className="inline-flex items-center p-1 rounded-xl bg-[#EFECE5] dark:bg-[#1F1E1C] border border-[#E2DDD4] dark:border-[#2F2C28] self-start sm:self-auto">
+            <div className="inline-flex flex-wrap items-center p-1 rounded-xl bg-[#EFECE5] dark:bg-[#1F1E1C] border border-[#E2DDD4] dark:border-[#2F2C28] self-start sm:self-auto">
               <button
                 type="button"
                 onClick={() => setWorldsTab('freehand')}
-                className={`min-h-[38px] px-4 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                className={`min-h-[38px] px-3.5 sm:px-4 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                   worldsTab === 'freehand'
                     ? 'bg-white dark:bg-[#141312] text-[#1F1D1B] dark:text-[#F3F0EA] shadow-xs'
                     : 'text-[#6B655D] dark:text-[#A39C92] hover:text-[#1F1D1B] dark:hover:text-[#F3F0EA]'
                 }`}
               >
-                Freehand Sheets ({STOCK_COLORING_PAGES.length})
+                Freehand ({STOCK_COLORING_PAGES.length})
               </button>
               <button
                 type="button"
                 onClick={() => setWorldsTab('numbers')}
-                className={`min-h-[38px] px-4 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                className={`min-h-[38px] px-3.5 sm:px-4 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                   worldsTab === 'numbers'
                     ? 'bg-white dark:bg-[#141312] text-[#1F1D1B] dark:text-[#F3F0EA] shadow-xs'
                     : 'text-[#6B655D] dark:text-[#A39C92] hover:text-[#1F1D1B] dark:hover:text-[#F3F0EA]'
                 }`}
               >
                 Color by Number ({COLOR_BY_NUMBER_PAGES.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setWorldsTab('mysteries')}
+                className={`min-h-[38px] px-3.5 sm:px-4 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                  worldsTab === 'mysteries'
+                    ? 'bg-[#141418] text-white shadow-xs'
+                    : 'text-[#6B655D] dark:text-[#A39C92] hover:text-[#1F1D1B] dark:hover:text-[#F3F0EA]'
+                }`}
+              >
+                Mysteries ({MYSTERY_MOSAIC_ITEMS.length})
               </button>
             </div>
           </div>
@@ -616,7 +702,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 </button>
               ))}
             </div>
-          ) : (
+          ) : worldsTab === 'numbers' ? (
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
               {cbnCategoryPreviews.map(({ category, count, cover }) => (
                 <button
@@ -645,6 +731,37 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     </h3>
                     <p className="text-xs text-[#6B655D] dark:text-[#A39C92] mt-1 tabular-nums">
                       {count} {count === 1 ? 'puzzle' : 'puzzles'}
+                    </p>
+                  </div>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+              {cbnCategoryPreviews.map(({ category, count }, idx) => (
+                <button
+                  key={category}
+                  type="button"
+                  onClick={() => {
+                    if (onOpenMosaicCategory) onOpenMosaicCategory(category);
+                    else onNavigate('mysteries');
+                  }}
+                  className="group text-left bg-white dark:bg-[#1B1A18] rounded-2xl border border-[#E6E2DA] dark:border-[#2E2B27] overflow-hidden hover:border-[#1E4D3B]/60 dark:hover:border-[#74C6A3]/60 transition-colors cursor-pointer flex items-center gap-3.5 p-3"
+                >
+                  <div className="w-16 h-20 rounded-xl bg-[#121216] shrink-0 overflow-hidden border border-[#2C2A32] flex flex-col items-center justify-center relative">
+                    <span className="font-display text-xl font-semibold text-[#74C6A3] leading-none">
+                      ?
+                    </span>
+                    <span className="text-[9px] uppercase tracking-wider text-white/55 mt-1">
+                      {idx % 3 === 0 ? 'Squares' : idx % 3 === 1 ? 'Dots' : 'Diamonds'}
+                    </span>
+                  </div>
+                  <div className="min-w-0 flex-1 pr-1">
+                    <h3 className="text-sm font-semibold text-[#1F1D1B] dark:text-[#F3F0EA] truncate group-hover:text-[#1E4D3B] dark:group-hover:text-[#74C6A3] transition-colors">
+                      {category}
+                    </h3>
+                    <p className="text-xs text-[#6B655D] dark:text-[#A39C92] mt-1 tabular-nums">
+                      {count} hidden {count === 1 ? 'mystery' : 'mysteries'}
                     </p>
                   </div>
                 </button>

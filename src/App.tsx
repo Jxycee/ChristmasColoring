@@ -38,12 +38,19 @@ const ColorByNumberView = lazy(() =>
 const ColorByNumberStudio = lazy(() =>
   import('./components/ColorByNumberStudio').then((m) => ({ default: m.ColorByNumberStudio }))
 );
+const MysteryMosaicView = lazy(() =>
+  import('./components/MysteryMosaicView').then((m) => ({ default: m.MysteryMosaicView }))
+);
+const MysteryMosaicStudio = lazy(() =>
+  import('./components/MysteryMosaicStudio').then((m) => ({ default: m.MysteryMosaicStudio }))
+);
 const BrushQaRunner = lazy(() =>
   import('./components/BrushQaRunner').then((m) => ({ default: m.BrushQaRunner }))
 );
 import { type ColorByNumberGalleryItem } from './components/ColorByNumberView';
 import { PagePreviewModal } from './components/PagePreviewModal';
 import { COLOR_BY_NUMBER_PAGES, type ColorByNumberPageDef } from './data/colorByNumberPages';
+import { MYSTERY_MOSAIC_ITEMS, type MysteryMosaicItem } from './lib/mysteryMosaic';
 import { BookFlipTransition, type BookFlipPageItem } from './components/BookFlipTransition';
 import { getStockPagePreviewUrl } from './data/stockPages';
 import {
@@ -144,8 +151,10 @@ function StudioAppShell() {
   const [activeCbnPage, setActiveCbnPage] = useState<ColorByNumberGalleryItem | null>(
     () => initialCbnTestPage
   );
+  const [activeMosaic, setActiveMosaic] = useState<MysteryMosaicItem | null>(null);
   const [libraryCategory, setLibraryCategory] = useState<ColoringCategory | 'All'>('All');
   const [cbnCategory, setCbnCategory] = useState<string>('All');
+  const [mosaicCategory, setMosaicCategory] = useState<string>('All');
   const [bookFlipState, setBookFlipState] = useState<{
     pagesToFlip: BookFlipPageItem[];
     targetPage: BookFlipPageItem;
@@ -158,6 +167,8 @@ function StudioAppShell() {
       setLibraryCategory('All');
     } else if (nextView === 'numbers') {
       setCbnCategory('All');
+    } else if (nextView === 'mysteries') {
+      setMosaicCategory('All');
     }
     setView(nextView);
   }, []);
@@ -175,9 +186,22 @@ function StudioAppShell() {
     }
   }, []);
 
+  const handleOpenMosaicCategory = useCallback((category: string) => {
+    setMosaicCategory(category);
+    setView('mysteries');
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, []);
+
   const handleOpenCbnPage = useCallback((page: ColorByNumberGalleryItem) => {
     setActiveCbnPage(page);
     setView('numbers-studio');
+  }, []);
+
+  const handleOpenMosaic = useCallback((item: MysteryMosaicItem) => {
+    setActiveMosaic(item);
+    setView('mystery-studio');
   }, []);
 
   // Load device IndexedDB projects immediately on mount
@@ -398,6 +422,26 @@ function StudioAppShell() {
     );
   }
 
+  // Fullscreen Zero-Spoiler Mystery Pixel Mosaic Studio
+  if (view === 'mystery-studio' && activeMosaic) {
+    return (
+      <Suspense
+        fallback={
+          <div className="h-[100dvh] w-full flex items-center justify-center bg-[#0C0C0F] text-sm text-[#A8A39A]">
+            Preparing Mystery Mosaic Grid…
+          </div>
+        }
+      >
+        <MysteryMosaicStudio
+          item={activeMosaic}
+          isDarkMode={isDarkMode}
+          onToggleDarkMode={handleToggleDarkMode}
+          onExit={() => setView('mysteries')}
+        />
+      </Suspense>
+    );
+  }
+
   // Fullscreen distraction-free Coloring Studio
   if (view === 'studio' && activeSession) {
     return (
@@ -461,6 +505,7 @@ function StudioAppShell() {
             onOpenCategory={handleOpenCategory}
             onOpenCbnCategory={handleOpenCbnCategory}
             onOpenCbnPage={handleOpenCbnPage}
+            onOpenMosaicCategory={handleOpenMosaicCategory}
             onOpenProject={handleOpenSavedProject}
             onPreviewStockPage={setPreviewPage}
             onStartBlankCanvas={handleStartBlankCanvas}
@@ -491,6 +536,13 @@ function StudioAppShell() {
           />
         )}
 
+        {view === 'mysteries' && (
+          <MysteryMosaicView
+            initialCategory={mosaicCategory}
+            onOpenMosaic={handleOpenMosaic}
+          />
+        )}
+
         {view === 'gallery' && (
           <GalleryView
             user={user}
@@ -515,7 +567,8 @@ function StudioAppShell() {
           <span>Hearth &amp; Hue Coloring Studio · Jaycee &amp; Liz Collection</span>
           <span>
             Apple Pencil Pressure &amp; Tilt Supported · {STOCK_COLORING_PAGES.length} Hand-Inked
-            Pages · {COLOR_BY_NUMBER_PAGES.length} Color-by-Number Puzzles
+            Pages · {COLOR_BY_NUMBER_PAGES.length} Color-by-Number · {MYSTERY_MOSAIC_ITEMS.length}{' '}
+            Mystery Mosaics
           </span>
         </div>
       </footer>

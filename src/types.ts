@@ -1,4 +1,13 @@
-export type AppView = 'home' | 'library' | 'numbers' | 'numbers-studio' | 'gallery' | 'custom' | 'studio';
+export type AppView =
+  | 'home'
+  | 'library'
+  | 'numbers'
+  | 'numbers-studio'
+  | 'mysteries'
+  | 'mystery-studio'
+  | 'gallery'
+  | 'custom'
+  | 'studio';
 
 export type ColoringCategory =
   | 'Cute Couples'

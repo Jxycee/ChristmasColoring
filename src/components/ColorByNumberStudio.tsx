@@ -19,13 +19,13 @@ import {
   Eye,
   EyeOff,
   FastForward,
+  Film,
   Flame,
   HelpCircle,
   Layers,
   Lightbulb,
   Maximize2,
   Moon,
-  Play,
   RotateCcw,
   Sparkles,
   Sun,
@@ -40,6 +40,7 @@ import {
   buildMasterpiecePuzzle,
   clearCbnProgress,
   loadBakedCbnPuzzle,
+  loadCbnFillOrder,
   loadCbnProgress,
   renderMaskAndOverlayRect,
   saveCbnProgress,
@@ -47,6 +48,7 @@ import {
   type BakedCbnRegion,
   type CbnDetailMode,
 } from '../lib/colorByNumber';
+import { CbnTimelapseModal, type TimelapseSource } from './CbnTimelapseModal';
 import { applyResolvedThemeToDocument, saveThemePreference } from '../lib/theme';
 
 export interface ColorByNumberPageItem {
@@ -226,15 +228,11 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
   const masterpiecePuzzleRef = useRef<BakedCbnPuzzle | null>(null);
 
   const [detailMode, setDetailMode] = useState<CbnDetailMode>(() => {
-    // Respect existing progress in either mode; default unstarted Masterpiece pages to Masterpiece+
+    // Respect existing progress in either mode; default cleanly to freshly baked Standard regions
     const stdProgress = loadCbnProgress(page.id, 'standard');
     const mpProgress = loadCbnProgress(page.id, 'masterpiece');
     if (mpProgress.size > 0 && stdProgress.size === 0) return 'masterpiece';
-    if (stdProgress.size > 0) return 'standard';
-    if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('cbnTest')) {
-      return 'standard';
-    }
-    return page.difficulty === 'Masterpiece' ? 'masterpiece' : 'standard';
+    return 'standard';
   });
   const detailModeRef = useRef<CbnDetailMode>(detailMode);
   useEffect(() => {
@@ -299,10 +297,9 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
   }, [autoAdvance]);
 
   const [showCompletionModal, setShowCompletionModal] = useState(false);
+  const [showTimelapseModal, setShowTimelapseModal] = useState(false);
+  const [timelapseOrderSnapshot, setTimelapseOrderSnapshot] = useState<number[]>([]);
   const [peekingArt, setPeekingArt] = useState(false);
-  const [replayingReveal, setReplayingReveal] = useState(false);
-  const replayCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const replayRafRef = useRef<number | null>(null);
   const swipeTrailRef = useRef<SwipeTrail>(new SwipeTrail());
   const scratchBadge = getScratchBadgeProps();
   const swatchButtonRefs = useRef<Map<number, HTMLButtonElement>>(new Map());
@@ -368,6 +365,17 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
   const pulsesRef = useRef<PulseAnimation[]>([]);
   const sparklesRef = useRef<SparkleParticle[]>([]);
   const fxRafRef = useRef<number | null>(null);
+  const activeWavesRef = useRef<
+    Array<{
+      reg: BakedCbnRegion;
+      originX: number;
+      originY: number;
+      maxRadius: number;
+      startMs: number;
+      durationMs: number;
+    }>
+  >([]);
+  const waveRafRef = useRef<number | null>(null);
   const streakRef = useRef<{ count: number; lastMs: number }>({ count: 0, lastMs: 0 });
 
   // Pointer, focal pinch & Hold-and-Drag Swipe-to-Fill tracking
@@ -487,13 +495,73 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
     }
   }, [selectedColorNum, a11yPrefs.calmMotion]);
 
-  // Full render helper for Layer 1 (Mask) & Layer 2 (Frontier Outlines + Checkerboard)
+  // Cancel any in-flight region-clipped radial reveal waves
+  const cancelActiveWaves = useCallback(() => {
+    if (waveRafRef.current !== null) {
+      cancelAnimationFrame(waveRafRef.current);
+      waveRafRef.current = null;
+    }
+    activeWavesRef.current = [];
+  }, []);
+
+  // Full render helper for Layer 1 (Mask) & Layer 2 (Frontier Outlines + Happy Color Diagonal Hatch)
   const redrawFullMaskAndOverlay = useCallback(
     (targetPuzzle: BakedCbnPuzzle, targetFilled: ReadonlySet<number>, activeNum: number | null) => {
+      cancelActiveWaves();
       const maskCtx = maskCanvasRef.current?.getContext('2d', { willReadFrequently: true });
       const ovCtx = overlayCanvasRef.current?.getContext('2d', { willReadFrequently: true });
       if (!maskCtx || !ovCtx) return;
       renderMaskAndOverlayRect(targetPuzzle, maskCtx, ovCtx, targetFilled, activeNum);
+    },
+    [cancelActiveWaves]
+  );
+
+  // Silky 60fps Happy Color region-clipped radial fill wave runner
+  const stepRegionWaves = useCallback(
+    (targetPuzzle: BakedCbnPuzzle) => {
+      const maskCtx = maskCanvasRef.current?.getContext('2d', { willReadFrequently: true });
+      const ovCtx = overlayCanvasRef.current?.getContext('2d', { willReadFrequently: true });
+      if (!maskCtx || !ovCtx || activeWavesRef.current.length === 0) {
+        waveRafRef.current = null;
+        return;
+      }
+
+      const now = performance.now();
+      const nextWaves: typeof activeWavesRef.current = [];
+      const curFilled = filledIdsRef.current;
+      const isNowComplete = curFilled.size >= targetPuzzle.regions.length;
+      const activeNum = isNowComplete ? null : selectedColorRef.current;
+
+      for (const w of activeWavesRef.current) {
+        const t = Math.min(1, (now - w.startMs) / w.durationMs);
+        const [bx, by, bw, bh] = w.reg.bbox;
+        const rect: [number, number, number, number] = [bx - 2, by - 2, bw + 4, bh + 4];
+        if (t >= 1) {
+          if (isNowComplete) {
+            renderMaskAndOverlayRect(targetPuzzle, maskCtx, ovCtx, curFilled, null);
+          } else {
+            renderMaskAndOverlayRect(targetPuzzle, maskCtx, ovCtx, curFilled, activeNum, rect);
+          }
+        } else {
+          // Ease-out cubic fluid paint expansion strictly clipped to this region
+          const ease = 1 - Math.pow(1 - t, 3);
+          renderMaskAndOverlayRect(targetPuzzle, maskCtx, ovCtx, curFilled, activeNum, rect, {
+            regionId: w.reg.id,
+            originX: w.originX,
+            originY: w.originY,
+            currentRadius: w.maxRadius * ease + 18,
+            featherPx: 22,
+          });
+          nextWaves.push(w);
+        }
+      }
+
+      activeWavesRef.current = nextWaves;
+      if (nextWaves.length > 0) {
+        waveRafRef.current = requestAnimationFrame(() => stepRegionWaves(targetPuzzle));
+      } else {
+        waveRafRef.current = null;
+      }
     },
     []
   );
@@ -523,11 +591,17 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
             : loadedBase;
 
         const saved = loadCbnProgress(page.id, targetMode);
+        const savedOrder = loadCbnFillOrder(page.id, targetMode);
         let initialFilled = new Set<number>();
         for (const id of saved) {
           if (activePuzzle.regionById.has(id)) initialFilled.add(id);
         }
-        fillOrderRef.current = Array.from(initialFilled);
+        const orderedClean = savedOrder.filter((id) => initialFilled.has(id));
+        const orderedSet = new Set(orderedClean);
+        for (const id of initialFilled) {
+          if (!orderedSet.has(id)) orderedClean.push(id);
+        }
+        fillOrderRef.current = orderedClean;
 
         let initialColor =
           activePuzzle.palette.find((sw) =>
@@ -599,8 +673,9 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
     return () => {
       ac.abort();
       cancelCameraAnim();
+      cancelActiveWaves();
     };
-  }, [artUrl, idMapUrl, metaUrl, page.id, isDevHost, controlledDarkMode, cancelCameraAnim]);
+  }, [artUrl, idMapUrl, metaUrl, page.id, isDevHost, controlledDarkMode, cancelCameraAnim, cancelActiveWaves]);
 
   // Switch between Standard and Masterpiece+ Detail Mode cleanly without losing progress in either mode
   const handleSwitchDetailMode = useCallback(
@@ -619,9 +694,15 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
             : base;
 
         const saved = loadCbnProgress(page.id, nextMode);
+        const savedOrder = loadCbnFillOrder(page.id, nextMode);
         const validFilled = new Set<number>();
         for (const id of saved) {
           if (nextPuzzle.regionById.has(id)) validFilled.add(id);
+        }
+        const orderedClean = savedOrder.filter((id) => validFilled.has(id));
+        const orderedSet = new Set(orderedClean);
+        for (const id of validFilled) {
+          if (!orderedSet.has(id)) orderedClean.push(id);
         }
         const nextColor =
           nextPuzzle.palette.find((sw) =>
@@ -631,7 +712,7 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
         detailModeRef.current = nextMode;
         setDetailMode(nextMode);
         filledIdsRef.current = validFilled;
-        fillOrderRef.current = Array.from(validFilled);
+        fillOrderRef.current = orderedClean;
         setFilledIds(validFilled);
         setUndoHistory([]);
         selectedColorRef.current = nextColor;
@@ -753,61 +834,45 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
         const isActive = reg.colorNum === activeNum;
 
         if (!isActive) {
-          // Smooth progressive fade-in as you zoom closer (never cluttered at 1x)
-          if (screenR < 6.5) continue;
-          const alpha = clamp((screenR - 6.5) / 4.0, 0.25, 0.86);
-          const fontSize = clamp(screenR * 0.72, 9, 14);
-          ctx.font = `600 ${fontSize.toFixed(1)}px ui-sans-serif, -apple-system, BlinkMacSystemFont, sans-serif`;
+          // Clean breathing Happy Color numerals: fade in gently as shapes grow comfortable
+          if (screenR < 7.0) continue;
+          const alpha = clamp((screenR - 7.0) / 4.5, 0.28, 0.8);
+          const fontSize = clamp(screenR * 0.64, 8.5, 13.5);
+          ctx.font = `500 ${fontSize.toFixed(1)}px ui-sans-serif, -apple-system, BlinkMacSystemFont, sans-serif`;
           const text = String(reg.colorNum);
           ctx.globalAlpha = alpha;
-          ctx.lineWidth = 2.6;
+          ctx.lineWidth = 2.4;
           ctx.lineJoin = 'round';
-          ctx.strokeStyle = 'rgba(250, 249, 247, 0.92)';
+          ctx.strokeStyle = 'rgba(253, 252, 250, 0.92)';
           ctx.strokeText(text, sx, sy + 0.5);
-          ctx.fillStyle = '#4B453F';
+          ctx.fillStyle = '#78726B';
           ctx.fillText(text, sx, sy + 0.5);
           ctx.globalAlpha = 1;
         } else {
-          // Active color: crystal clear at every zoom level!
-          if (screenR < 4.8) {
-            // Subtle crisp target dot for micro-regions at 1x zoom so players never hunt blindly
-            ctx.fillStyle = 'rgba(30, 77, 59, 0.92)';
+          // Active color: crisp legible slate-ink numerals over Happy Color diagonal hatch (no bulky dots!)
+          if (screenR < 4.4) {
+            // Subtle translucent slate pinpoint ONLY for ultra-small unzoomed shapes so linework stays pristine
+            ctx.fillStyle = 'rgba(58, 79, 92, 0.72)';
             ctx.beginPath();
-            ctx.arc(sx, sy, 3.2, 0, Math.PI * 2);
+            ctx.arc(sx, sy, 2.4, 0, Math.PI * 2);
             ctx.fill();
-            ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
-            ctx.lineWidth = 1.2;
-            ctx.stroke();
             continue;
           }
 
-          const fontSize = clamp(screenR * 0.86, 10, 16);
+          const fontSize = clamp(screenR * 0.78, 9.5, 15.5);
           ctx.font = `700 ${fontSize.toFixed(1)}px ui-sans-serif, -apple-system, BlinkMacSystemFont, sans-serif`;
           const text = String(reg.colorNum);
-
-          if (screenR >= 11) {
-            // Crisp clean typographic numeral over checkerboard (signature colorbynumber.com look)
-            ctx.lineWidth = 3.2;
-            ctx.lineJoin = 'round';
-            ctx.strokeStyle = 'rgba(255, 255, 255, 0.94)';
-            ctx.strokeText(text, sx, sy + 0.5);
-            ctx.fillStyle = '#183C2E';
-            ctx.fillText(text, sx, sy + 0.5);
-          } else {
-            // Compact precision badge for snug active shapes
-            const badgeR = Math.max(fontSize * 0.64, 7.2);
-            ctx.fillStyle = 'rgba(30, 77, 59, 0.94)';
-            ctx.beginPath();
-            ctx.arc(sx, sy, badgeR, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.fillStyle = '#FFFFFF';
-            ctx.fillText(text, sx, sy + 0.5);
-          }
+          ctx.lineWidth = 3.0;
+          ctx.lineJoin = 'round';
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+          ctx.strokeText(text, sx, sy + 0.5);
+          ctx.fillStyle = '#1E293B';
+          ctx.fillText(text, sx, sy + 0.5);
         }
       }
     }
 
-    // Active pulses (silky ink-bloom fills, wrong-color shake, golden hint beacon)
+    // Active pulses (soft highlight gleam, calm wrong-tap ring, golden hint beacon)
     const now = performance.now();
     const alivePulses: PulseAnimation[] = [];
     for (const p of pulsesRef.current) {
@@ -821,31 +886,22 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
 
       ctx.save();
       if (p.kind === 'reveal') {
-        const curR = Math.max(8, p.maxRadius * displayScale * ease);
-        // Soft luminous ink-bloom sheen radiating from tap point
-        const grad = ctx.createRadialGradient(sx, sy, 0, sx, sy, curR);
-        grad.addColorStop(0, 'rgba(255,255,255,0)');
-        grad.addColorStop(0.68, `${p.color}38`);
-        grad.addColorStop(1, 'rgba(255,255,255,0)');
-        ctx.globalAlpha = (1 - t) * 0.9;
-        ctx.fillStyle = grad;
+        // Ultra-subtle tactile tap gleam (main fill animation is the region-clipped radial wave!)
+        const curR = Math.max(8, Math.min(34, p.maxRadius * displayScale * 0.38) * ease);
+        ctx.strokeStyle = p.color;
+        ctx.globalAlpha = (1 - t) * 0.45;
+        ctx.lineWidth = Math.max(1.2, 2.2 * (1 - t));
         ctx.beginPath();
         ctx.arc(sx, sy, curR, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.strokeStyle = p.color;
-        ctx.globalAlpha = (1 - t) * 0.7;
-        ctx.lineWidth = Math.max(1.5, 3.2 * (1 - t));
-        ctx.beginPath();
-        ctx.arc(sx, sy, curR * 0.92, 0, Math.PI * 2);
         ctx.stroke();
       } else if (p.kind === 'wrong') {
-        const shakeX = Math.sin(t * Math.PI * 5) * 6 * (1 - t);
-        ctx.strokeStyle = '#DC2626';
-        ctx.globalAlpha = (1 - t) * 0.85;
-        ctx.lineWidth = 2.5;
+        // Calm non-punishing neutral slate ring (Happy Color zen feel)
+        const curR = 10 + ease * 10;
+        ctx.strokeStyle = '#64748B';
+        ctx.globalAlpha = (1 - t) * 0.65;
+        ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.arc(sx + shakeX, sy, 14, 0, Math.PI * 2);
+        ctx.arc(sx, sy, curR, 0, Math.PI * 2);
         ctx.stroke();
       } else {
         // Dual-ring golden Hint beacon reticle
@@ -1013,18 +1069,49 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
 
       if (!deferCommit) {
         setUndoHistory((prev) => [...prev.slice(-49), [reg.id]]);
-        saveCbnProgress(page.id, nextFilled, puzzle.regions.length, detailModeRef.current);
+        saveCbnProgress(
+          page.id,
+          nextFilled,
+          puzzle.regions.length,
+          detailModeRef.current,
+          fillOrderRef.current
+        );
       }
 
-      // Bounded O(bbox) Layer 1 & Layer 2 update (<1ms on iPad!)
+      // Bounded O(bbox) Layer 1 & Layer 2 update — with silky Happy Color region-clipped radial wave!
       const maskCtx = maskCanvasRef.current?.getContext('2d', { willReadFrequently: true });
       const ovCtx = overlayCanvasRef.current?.getContext('2d', { willReadFrequently: true });
       const nextComplete = nextFilled.size >= puzzle.regions.length;
+      const [bx, by, bw, bh] = reg.bbox;
+      const useWave =
+        !a11yPrefs.calmMotion &&
+        !nextComplete &&
+        bw * bh <= 320000 &&
+        activeWavesRef.current.length < 4;
+
       if (maskCtx && ovCtx) {
-        if (nextComplete) {
+        if (useWave) {
+          const maxCornerDist = Math.max(
+            Math.hypot(tapX - bx, tapY - by),
+            Math.hypot(tapX - (bx + bw), tapY - by),
+            Math.hypot(tapX - bx, tapY - (by + bh)),
+            Math.hypot(tapX - (bx + bw), tapY - (by + bh))
+          );
+          activeWavesRef.current.push({
+            reg,
+            originX: tapX,
+            originY: tapY,
+            maxRadius: Math.max(28, maxCornerDist + 24),
+            startMs: performance.now(),
+            durationMs: 210,
+          });
+          if (waveRafRef.current === null) {
+            waveRafRef.current = requestAnimationFrame(() => stepRegionWaves(puzzle));
+          }
+        } else if (nextComplete) {
+          cancelActiveWaves();
           renderMaskAndOverlayRect(puzzle, maskCtx, ovCtx, nextFilled, null);
         } else {
-          const [bx, by, bw, bh] = reg.bbox;
           renderMaskAndOverlayRect(puzzle, maskCtx, ovCtx, nextFilled, selectedColorRef.current, [
             bx - 2,
             by - 2,
@@ -1095,7 +1182,17 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
       }
       return true;
     },
-    [puzzle, page.id, ensureFxLoop, spawnSwatchCelebration, showToast, animateCameraTo]
+    [
+      puzzle,
+      page.id,
+      a11yPrefs.calmMotion,
+      stepRegionWaves,
+      cancelActiveWaves,
+      ensureFxLoop,
+      spawnSwatchCelebration,
+      showToast,
+      animateCameraTo,
+    ]
   );
 
   // Convert client pointer to puzzle canvas coordinates
@@ -1266,7 +1363,13 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
       const batch = [...g.swipeBatchIds];
       g.swipeBatchIds = [];
       setUndoHistory((prev) => [...prev.slice(-49), batch]);
-      saveCbnProgress(page.id, filledIdsRef.current, puzzle.regions.length, detailModeRef.current);
+      saveCbnProgress(
+        page.id,
+        filledIdsRef.current,
+        puzzle.regions.length,
+        detailModeRef.current,
+        fillOrderRef.current
+      );
     } else if (
       e.type === 'pointerup' &&
       isLastPointer &&
@@ -1311,14 +1414,14 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
             pulsesRef.current.push({
               x: pt.x,
               y: pt.y,
-              maxRadius: 30,
+              maxRadius: 24,
               startMs: now,
-              durationMs: 280,
-              color: '#DC2626',
+              durationMs: 240,
+              color: '#64748B',
               kind: 'wrong',
             });
             ensureFxLoop();
-            showToast(`Select color #${reg.colorNum} first`, 1200);
+            showToast(`Color #${reg.colorNum}`, 1050);
           }
         }
       }
@@ -1367,7 +1470,13 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
     filledIdsRef.current = nextFilled;
     setFilledIds(nextFilled);
     setUndoHistory((prev) => prev.slice(0, -1));
-    saveCbnProgress(page.id, nextFilled, puzzle.regions.length, detailModeRef.current);
+    saveCbnProgress(
+      page.id,
+      nextFilled,
+      puzzle.regions.length,
+      detailModeRef.current,
+      fillOrderRef.current
+    );
     redrawFullMaskAndOverlay(puzzle, nextFilled, selectedColorRef.current);
     showToast(lastBatch.length > 1 ? `Undid ${lastBatch.length} fills` : 'Undid', 1100);
   }, [puzzle, undoHistory, page.id, redrawFullMaskAndOverlay, showToast]);
@@ -1491,7 +1600,13 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
     filledIdsRef.current = allIds;
     fillOrderRef.current = puzzle.regions.map((r) => r.id);
     setFilledIds(allIds);
-    saveCbnProgress(page.id, allIds, puzzle.regions.length, detailModeRef.current);
+    saveCbnProgress(
+      page.id,
+      allIds,
+      puzzle.regions.length,
+      detailModeRef.current,
+      fillOrderRef.current
+    );
     redrawFullMaskAndOverlay(puzzle, allIds, null);
     animateCameraTo(1, 0, 0, 260);
     showToast('DEV: Revealed 100% pristine artwork', 2000);
@@ -1519,92 +1634,35 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
     showToast('Saved high-res PNG!', 1600);
   }, [puzzle, isComplete, page.id, showToast]);
 
-  // True region-by-region timelapse replay for the Completion Modal!
-  const startTrueRevealReplay = useCallback(() => {
+  // Open full-stage Happy-Color slow timelapse player with real chronological stroke order
+  const openTimelapsePlayer = useCallback(() => {
     if (!puzzle || !artCanvasRef.current) return;
-    if (replayRafRef.current !== null) cancelAnimationFrame(replayRafRef.current);
-    setReplayingReveal(true);
+    if (filledIdsRef.current.size < 3) {
+      showToast('Color at least 3 shapes to watch a timelapse', 1700);
+      return;
+    }
+    const order =
+      fillOrderRef.current.length > 0
+        ? [...fillOrderRef.current]
+        : Array.from(filledIdsRef.current);
+    setTimelapseOrderSnapshot(order);
+    setShowCompletionModal(false);
+    setShowTimelapseModal(true);
+  }, [puzzle, showToast]);
 
-    requestAnimationFrame(() => {
-      const rc = replayCanvasRef.current;
-      const srcArt = artCanvasRef.current;
-      if (!rc || !srcArt) return;
-      const rCtx = rc.getContext('2d', { willReadFrequently: true });
-      if (!rCtx) return;
-
-      const rw = rc.width;
-      const rh = rc.height;
-      // Pre-render downscaled art and downscaled idMap for silky 60fps region-by-region timelapse
-      const artTmp = document.createElement('canvas');
-      artTmp.width = rw;
-      artTmp.height = rh;
-      const artTmpCtx = artTmp.getContext('2d', { willReadFrequently: true });
-      if (!artTmpCtx) return;
-      artTmpCtx.drawImage(srcArt, 0, 0, rw, rh);
-      const artPixels = artTmpCtx.getImageData(0, 0, rw, rh).data;
-
-      // Map each downscaled pixel to its region reveal rank (0..N-1)
-      const orderList =
-        fillOrderRef.current.length >= puzzle.regions.length * 0.5
-          ? fillOrderRef.current
-          : [...puzzle.regions].sort((a, b) => a.colorNum - b.colorNum || a.labelY - b.labelY).map((r) => r.id);
-      const rankById = new Int32Array(
-        Math.max(puzzle.regions.length + 1, ...puzzle.regions.map((r) => r.id)) + 1
-      ).fill(-1);
-      orderList.forEach((id, idx) => {
-        if (id >= 0 && id < rankById.length && rankById[id] === -1) rankById[id] = idx;
-      });
-      let fallbackRank = orderList.length;
-      for (const r of puzzle.regions) {
-        if (r.id < rankById.length && rankById[r.id] === -1) rankById[r.id] = fallbackRank++;
-      }
-
-      const pixelRank = new Int32Array(rw * rh);
-      for (let y = 0; y < rh; y++) {
-        const sy = Math.min(puzzle.height - 1, Math.floor((y / rh) * puzzle.height));
-        const sRow = sy * puzzle.width;
-        const dRow = y * rw;
-        for (let x = 0; x < rw; x++) {
-          const sx = Math.min(puzzle.width - 1, Math.floor((x / rw) * puzzle.width));
-          const rid = puzzle.regionIdMap[sRow + sx];
-          pixelRank[dRow + x] = rid > 0 && rid < rankById.length ? rankById[rid] : -1;
-        }
-      }
-
-      const totalSteps = Math.max(1, fallbackRank);
-      const frameImg = rCtx.createImageData(rw, rh);
-      const outData = frameImg.data;
-      const start = performance.now();
-      const dur = 2600;
-
-      const step = (now: number) => {
-        const t = Math.min(1, (now - start) / dur);
-        const cutoff = Math.floor(t * totalSteps);
-        for (let i = 0, p = 0; i < rw * rh; i++, p += 4) {
-          const rk = pixelRank[i];
-          if (t >= 0.99 || (rk >= 0 && rk <= cutoff)) {
-            outData[p] = artPixels[p];
-            outData[p + 1] = artPixels[p + 1];
-            outData[p + 2] = artPixels[p + 2];
-            outData[p + 3] = 255;
-          } else {
-            outData[p] = 250;
-            outData[p + 1] = 249;
-            outData[p + 2] = 247;
-            outData[p + 3] = 255;
-          }
-        }
-        rCtx.putImageData(frameImg, 0, 0);
-
-        if (t < 1) {
-          replayRafRef.current = requestAnimationFrame(step);
-        } else {
-          setReplayingReveal(false);
-        }
-      };
-      replayRafRef.current = requestAnimationFrame(step);
-    });
-  }, [puzzle]);
+  const timelapseSource = useMemo<TimelapseSource | null>(() => {
+    if (!showTimelapseModal || !puzzle || !artCanvasRef.current) return null;
+    return {
+      kind: 'cbn',
+      puzzle,
+      artCanvas: artCanvasRef.current,
+      fillOrder: timelapseOrderSnapshot,
+      title: page.title,
+      subtitle: `${timelapseOrderSnapshot.length} of ${puzzle.regions.length} shapes · ${
+        detailMode === 'masterpiece' ? 'Masterpiece+' : 'Standard'
+      }`,
+    };
+  }, [showTimelapseModal, puzzle, timelapseOrderSnapshot, page.title, detailMode]);
 
   // Expose lightweight `window.__CBN_TEST__` bridge on dev hosts only
   useEffect(() => {
@@ -1664,7 +1722,13 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
         }
         if (batch.length > 0) {
           setUndoHistory((prev) => [...prev.slice(-49), batch]);
-          saveCbnProgress(page.id, filledIdsRef.current, puzzle.regions.length, detailModeRef.current);
+          saveCbnProgress(
+            page.id,
+            filledIdsRef.current,
+            puzzle.regions.length,
+            detailModeRef.current,
+            fillOrderRef.current
+          );
         }
         return { swiped: batch.length, filledCount: filledIdsRef.current.size };
       },
@@ -1739,6 +1803,16 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
             label: 'DEV: Color All',
             icon: <Sparkles className="w-4 h-4 text-amber-500" />,
             onClick: handleDevColorAll,
+          },
+        ]
+      : []),
+    ...(puzzle && filledCount >= 3
+      ? [
+          {
+            id: 'timelapse',
+            label: 'Watch Timelapse',
+            icon: <Film className="w-4 h-4 text-[#1E4D3B] dark:text-[#74C6A3]" />,
+            onClick: openTimelapsePlayer,
           },
         ]
       : []),
@@ -1927,6 +2001,24 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
                 }`}
               >
                 <Eye className="w-4 h-4" />
+              </button>
+            )}
+
+            {puzzle && (
+              <button
+                type="button"
+                onClick={openTimelapsePlayer}
+                disabled={filledCount < 3}
+                aria-label="Watch coloring timelapse"
+                title={
+                  filledCount < 3
+                    ? 'Color at least 3 shapes to watch timelapse'
+                    : 'Watch slow coloring timelapse & export video'
+                }
+                className="hidden sm:inline-flex min-w-[42px] min-h-[42px] px-2.5 rounded-xl border border-[#E2DDD4] dark:border-[#302D29] bg-white dark:bg-[#22201E] hover:bg-[#F2EFE9] dark:hover:bg-[#2B2825] disabled:opacity-35 text-xs font-semibold items-center justify-center gap-1.5 cursor-pointer transition-colors"
+              >
+                <Film className="w-4 h-4 text-[#1E4D3B] dark:text-[#74C6A3]" />
+                <span className="hidden xl:inline">Timelapse</span>
               </button>
             )}
 
@@ -2156,8 +2248,18 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
                     else swatchButtonRefs.current.delete(sw.num);
                   }}
                   type="button"
-                  onClick={() => setSelectedColorNum(sw.num)}
-                  title={`#${sw.num} ${sw.name} (${stat.filled}/${stat.total})`}
+                  onClick={() => {
+                    if (isSelected && !stat.done) {
+                      handleHint();
+                    } else {
+                      setSelectedColorNum(sw.num);
+                    }
+                  }}
+                  title={
+                    isSelected && !stat.done
+                      ? `Tap again to locate next #${sw.num} shape`
+                      : `#${sw.num} ${sw.name} (${stat.filled}/${stat.total})`
+                  }
                   className={`relative shrink-0 w-[52px] h-[52px] rounded-full flex items-center justify-center transition-transform duration-150 cursor-pointer ${
                     isSelected ? '-translate-y-1 scale-105' : 'hover:scale-105'
                   } ${stat.done ? 'opacity-50' : ''}`}
@@ -2274,15 +2376,11 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
         mode="cbn"
       />
 
-      {/* 100% Completion Keepsake Modal with Real Fill-Order Timelapse Replay */}
+      {/* 100% Completion Keepsake Modal with Full-Stage Cinematic Timelapse */}
       {showCompletionModal && puzzle && (
         <div
           className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
-          onClick={() => {
-            if (replayRafRef.current !== null) cancelAnimationFrame(replayRafRef.current);
-            setReplayingReveal(false);
-            setShowCompletionModal(false);
-          }}
+          onClick={() => setShowCompletionModal(false)}
         >
           <div
             onClick={(e) => e.stopPropagation()}
@@ -2293,41 +2391,30 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
             </p>
             <h2 className="font-display text-2xl font-semibold">{page.title}</h2>
             <div className="mx-auto w-60 aspect-[3/4] rounded-xl overflow-hidden border border-[#DFDBD2] dark:border-white/40 shadow-md dark:shadow-[0_0_24px_rgba(255,255,255,0.18)] bg-white">
-              {replayingReveal ? (
-                <canvas
-                  ref={replayCanvasRef}
-                  width={360}
-                  height={480}
-                  className="w-full h-full block"
-                />
-              ) : (
-                <img
-                  src={page.artImageUrl}
-                  alt={page.title}
-                  referrerPolicy="no-referrer"
-                  className="w-full h-full object-cover"
-                />
-              )}
+              <img
+                src={page.artImageUrl}
+                alt={page.title}
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-cover"
+              />
             </div>
             <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
               <button
                 type="button"
-                onClick={handleSavePng}
+                onClick={openTimelapsePlayer}
                 className="min-h-[44px] px-4 rounded-xl bg-[#1E4D3B] hover:bg-[#173D2E] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Film className="w-4 h-4" />
+                <span>Watch Timelapse</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleSavePng}
+                className="min-h-[44px] px-4 rounded-xl border border-[#DFDBD2] dark:border-[#322F2B] bg-white dark:bg-[#252320] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Download className="w-4 h-4" />
                 <span>Save PNG</span>
               </button>
-              {!a11yPrefs.calmMotion && (
-                <button
-                  type="button"
-                  onClick={startTrueRevealReplay}
-                  className="min-h-[44px] px-4 rounded-xl border border-[#DFDBD2] dark:border-[#322F2B] bg-white dark:bg-[#252320] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Play className="w-4 h-4" />
-                  <span>Replay Timelapse</span>
-                </button>
-              )}
               <button
                 type="button"
                 onClick={handleExit}
@@ -2339,6 +2426,13 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
           </div>
         </div>
       )}
+
+      {/* Full-Stage Slow Happy-Color Timelapse Modal */}
+      <CbnTimelapseModal
+        isOpen={showTimelapseModal}
+        source={timelapseSource}
+        onClose={() => setShowTimelapseModal(false)}
+      />
     </div>
   );
 };

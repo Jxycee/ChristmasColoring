@@ -18,6 +18,7 @@ const NAV_ITEMS: { id: AppView; label: string }[] = [
   { id: 'home', label: 'Home' },
   { id: 'library', label: 'Library' },
   { id: 'numbers', label: 'Color by Number' },
+  { id: 'mysteries', label: 'Mystery Mosaics' },
   { id: 'gallery', label: 'Saved Projects' },
   { id: 'custom', label: 'Custom Art' },
 ];
