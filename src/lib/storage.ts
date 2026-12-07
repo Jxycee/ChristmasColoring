@@ -784,3 +784,116 @@ export async function deleteProjectHybrid(
     }
   }
 }
+
+export interface CloudSyncSummary {
+  uploaded: number;
+  failed: number;
+  totalLocal: number;
+}
+
+/**
+ * Automatically pushes every unsynced (or locally newer) IndexedDB drawing up to Firestore
+ * when the user signs in, imports a vault backup, or taps "Sync to Cloud".
+ */
+export async function syncAllLocalProjectsToCloud(
+  user: User,
+  existingCloudProjects: SavedProject[] = []
+): Promise<CloudSyncSummary> {
+  if (!user || !user.emailVerified || isScratchSession()) {
+    return { uploaded: 0, failed: 0, totalLocal: 0 };
+  }
+
+  const localRows = await loadLocalProjects();
+  const cloudById = new Map<string, SavedProject>();
+  for (const cp of existingCloudProjects) {
+    cloudById.set(cp.id, cp);
+  }
+
+  let uploaded = 0;
+  let failed = 0;
+
+  for (const proj of localRows) {
+    const cloudCopy = cloudById.get(proj.id);
+    const alreadyUpToDate =
+      Boolean(cloudCopy) &&
+      proj.syncedToCloud &&
+      cloudCopy!.updatedAtMs >= proj.updatedAtMs - 1500;
+    if (alreadyUpToDate) continue;
+
+    // Never overwrite a newer cloud copy that has paint data with an older empty local stub
+    const localHasPaint = proj.paintLayerDataUrl.trim().length > 100;
+    const cloudHasPaint = Boolean(cloudCopy && cloudCopy.paintLayerDataUrl.trim().length > 100);
+    if (cloudCopy && cloudHasPaint && !localHasPaint) continue;
+    if (cloudCopy && cloudCopy.updatedAtMs > proj.updatedAtMs + 1500) continue;
+
+    try {
+      const saved = await saveProjectHybrid(
+        {
+          id: proj.id,
+          title: proj.title,
+          category: proj.category,
+          sourceType: proj.sourceType,
+          stockPageId: proj.stockPageId,
+          lineStyle: proj.lineStyle,
+          thumbnailDataUrl: proj.thumbnailDataUrl,
+          paintLayerDataUrl: proj.paintLayerDataUrl,
+          customLineArtDataUrl: proj.customLineArtDataUrl,
+          fxLayerJson: proj.fxLayerJson,
+        },
+        user,
+        {
+          syncCloud: true,
+          createdAtMs: proj.createdAtMs,
+        }
+      );
+      if (saved.syncedToCloud) {
+        uploaded++;
+      } else {
+        failed++;
+      }
+    } catch (err) {
+      failed++;
+      console.warn(`Cloud sync skipped for "${proj.title}":`, err);
+    }
+  }
+
+  return { uploaded, failed, totalLocal: localRows.length };
+}
+
+/**
+ * Mirrors cloud-synced drawings into local IndexedDB whenever missing or newer,
+ * ensuring the iPad Home Screen app always has full offline access to all cloud artwork.
+ */
+export async function cacheCloudProjectsLocally(
+  cloudProjects: SavedProject[]
+): Promise<boolean> {
+  if (isScratchSession() || cloudProjects.length === 0) return false;
+  const localRows = await loadLocalProjects();
+  const localById = new Map<string, SavedProject>();
+  for (const p of localRows) localById.set(p.id, p);
+
+  let changed = false;
+  for (const cp of cloudProjects) {
+    const local = localById.get(cp.id);
+    const localHasPaint = Boolean(local && local.paintLayerDataUrl.trim().length > 100);
+    const cloudHasPaint = cp.paintLayerDataUrl.trim().length > 100;
+    const shouldWrite =
+      !local ||
+      (cp.updatedAtMs > local.updatedAtMs + 1500 && (cloudHasPaint || !localHasPaint)) ||
+      (!local.syncedToCloud && cp.updatedAtMs >= local.updatedAtMs - 1500 && cloudHasPaint);
+
+    if (shouldWrite) {
+      await saveLocalProject({
+        ...cp,
+        // Keep full-res local paint layer if timestamps match and local already had it
+        paintLayerDataUrl:
+          local && localHasPaint && local.updatedAtMs >= cp.updatedAtMs - 1500
+            ? local.paintLayerDataUrl
+            : cp.paintLayerDataUrl,
+        syncedToCloud: true,
+      });
+      changed = true;
+    }
+  }
+  return changed;
+}

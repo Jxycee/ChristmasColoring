@@ -632,17 +632,17 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
     return out.toDataURL('image/jpeg', 0.8);
   }, []);
 
-  const flushPendingCloudSync = useCallback(() => {
+  const flushPendingCloudSync = useCallback((): Promise<void> => {
     if (cloudSyncTimerRef.current !== null) {
       window.clearTimeout(cloudSyncTimerRef.current);
       cloudSyncTimerRef.current = null;
     }
     const latestPayload = pendingCloudPayloadRef.current;
     const activeUser = userRef.current;
-    if (!latestPayload || !activeUser || !activeUser.emailVerified) return;
+    if (!latestPayload || !activeUser || !activeUser.emailVerified) return Promise.resolve();
     pendingCloudPayloadRef.current = null;
 
-    localSaveChainRef.current = localSaveChainRef.current
+    const task = localSaveChainRef.current
       .catch(() => {})
       .then(async () => {
         const synced = await saveProjectHybrid(latestPayload, activeUser, {
@@ -654,6 +654,8 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
       .catch((err) => {
         console.warn('Cloud autosave sync skipped:', err);
       });
+    localSaveChainRef.current = task;
+    return task;
   }, []);
 
   const persistCurrentState = useCallback(
@@ -2214,15 +2216,15 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
       window.clearTimeout(titleAutosaveTimerRef.current);
       titleAutosaveTimerRef.current = null;
       if (hasUserEditedRef.current) {
-        await persistCurrentState({ syncCloudNow: false, showToast: false });
+        await persistCurrentState({ syncCloudNow: true, showToast: false });
       }
     }
     try {
       await localSaveChainRef.current;
+      await flushPendingCloudSync();
     } catch {
       // Ignore error on exit flush
     }
-    flushPendingCloudSync();
     onExit();
   };
 

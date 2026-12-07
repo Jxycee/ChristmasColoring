@@ -1,13 +1,17 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { auth, signInWithGoogle, signOutUser } from './lib/firebase';
 import {
+  cacheCloudProjectsLocally,
   deleteProjectHybrid,
   loadLocalProjects,
   renameProjectHybrid,
   subscribeUserCloudProjects,
+  syncAllLocalProjectsToCloud,
   syncUserProfileToCloud,
 } from './lib/storage';
+import { usePWAUpdate } from './hooks/usePWA';
+import { OfflineIndicator, PWAUpdateBanner } from './components/PWAInstallButton';
 import type {
   AppView,
   ColoringCategory,
@@ -101,6 +105,11 @@ function StudioAppShell() {
   const [user, setUser] = useState<User | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [authMessage, setAuthMessage] = useState('');
+  const [syncNotice, setSyncNotice] = useState('');
+  const [syncingCloud, setSyncingCloud] = useState(false);
+  const { updateReady, applyUpdate } = usePWAUpdate();
+  const cloudProjectsRef = useRef<SavedProject[]>([]);
+  const syncInFlightRef = useRef(false);
 
   const [themePreference, setThemePreference] = useState<ThemePreference>(() =>
     loadThemePreference()
@@ -214,9 +223,42 @@ function StudioAppShell() {
     void refreshLocalProjects();
   }, [refreshLocalProjects]);
 
-  // Listen to Firebase Auth state & subscribe to user's Firestore projects only when signed in
+  const runCloudUploadSync = useCallback(
+    async (targetUser: User, existingCloud: SavedProject[] = [], showFeedback = false) => {
+      if (!targetUser.emailVerified || syncInFlightRef.current) return;
+      syncInFlightRef.current = true;
+      setSyncingCloud(true);
+      try {
+        const res = await syncAllLocalProjectsToCloud(targetUser, existingCloud);
+        await refreshLocalProjects();
+        if (res.uploaded > 0) {
+          setSyncNotice(
+            `Synced ${res.uploaded} drawing${res.uploaded === 1 ? '' : 's'} to Google Cloud.`
+          );
+        } else if (showFeedback) {
+          setSyncNotice(
+            res.failed > 0
+              ? `Cloud sync hit an issue on ${res.failed} drawing${res.failed === 1 ? '' : 's'}. Local copies remain safe.`
+              : 'All drawings are synced to Google Cloud.'
+          );
+        }
+      } catch (err) {
+        console.warn('Automatic cloud sync skipped:', err);
+        if (showFeedback) {
+          setSyncNotice('Could not complete cloud sync right now. Local copies are safe.');
+        }
+      } finally {
+        syncInFlightRef.current = false;
+        setSyncingCloud(false);
+      }
+    },
+    [refreshLocalProjects]
+  );
+
+  // Listen to Firebase Auth state & run two-way sync (download cloud -> cache locally, AND upload local -> cloud!)
   useEffect(() => {
     let unsubCloud: (() => void) | null = null;
+    let initialUploadTriggeredForUid: string | null = null;
 
     const unsubAuth = onAuthStateChanged(auth, (currentUser) => {
       setUser(currentUser);
@@ -232,10 +274,22 @@ function StudioAppShell() {
           console.warn('Profile sync skipped:', err);
         });
         unsubCloud = subscribeUserCloudProjects(currentUser.uid, (projects) => {
+          cloudProjectsRef.current = projects;
           setCloudProjects(projects);
+          // Mirror cloud artwork into local IndexedDB for seamless offline iPad access
+          void cacheCloudProjectsLocally(projects).then((changed) => {
+            if (changed) void refreshLocalProjects();
+          });
+          // Once the first cloud snapshot arrives for this user, push any unsynced local drawings up to Firestore!
+          if (initialUploadTriggeredForUid !== currentUser.uid) {
+            initialUploadTriggeredForUid = currentUser.uid;
+            void runCloudUploadSync(currentUser, projects, false);
+          }
         });
       } else {
+        cloudProjectsRef.current = [];
         setCloudProjects([]);
+        initialUploadTriggeredForUid = null;
       }
     });
 
@@ -243,7 +297,7 @@ function StudioAppShell() {
       unsubAuth();
       if (unsubCloud) unsubCloud();
     };
-  }, []);
+  }, [refreshLocalProjects, runCloudUploadSync]);
 
   // Merge cloud + local projects (preferring whichever version is newer, keeping full-res local paint layer if identical timestamp)
   const mergedProjects = useMemo(() => {
@@ -495,6 +549,21 @@ function StudioAppShell() {
         </div>
       )}
 
+      {syncNotice && (
+        <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 pt-4">
+          <div className="rounded-xl border border-[#1E4D3B]/25 dark:border-[#74C6A3]/30 bg-[#1E4D3B]/8 dark:bg-[#1E4D3B]/25 px-4 py-2.5 text-xs text-[#1E4D3B] dark:text-[#A5DFC4] flex items-center justify-between">
+            <span>{syncNotice}</span>
+            <button
+              type="button"
+              onClick={() => setSyncNotice('')}
+              className="font-semibold underline cursor-pointer"
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
+
       <div className="flex-1">
         {view === 'home' && (
           <HomeView
@@ -547,12 +616,24 @@ function StudioAppShell() {
           <GalleryView
             user={user}
             projects={mergedProjects}
+            syncingCloud={syncingCloud}
+            onSyncCloudNow={async () => {
+              if (user) {
+                await runCloudUploadSync(user, cloudProjectsRef.current, true);
+              }
+            }}
             onOpenProject={handleOpenSavedProject}
             onRenameProject={handleRenameProject}
             onDeleteProject={handleDeleteProject}
             onBrowseLibrary={() => handleNavigate('library')}
             onSignIn={() => void handleSignIn()}
-            onVaultRestored={() => void refreshLocalProjects()}
+            onVaultRestored={() => {
+              void refreshLocalProjects().then(() => {
+                if (user) {
+                  void runCloudUploadSync(user, cloudProjectsRef.current, true);
+                }
+              });
+            }}
           />
         )}
 
@@ -593,6 +674,8 @@ function StudioAppShell() {
           }}
         />
       )}
+      <OfflineIndicator />
+      <PWAUpdateBanner visible={updateReady} onRefresh={() => void applyUpdate()} />
     </div>
   );
 }

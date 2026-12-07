@@ -8,6 +8,7 @@ import {
   LogIn,
   Paintbrush,
   Pencil,
+  RefreshCw,
   Search,
   Trash2,
   X,
@@ -24,6 +25,8 @@ import { exportLocalVaultBackup, importLocalVaultBackup } from '../lib/storage';
 interface GalleryViewProps {
   user: User | null;
   projects: SavedProject[];
+  syncingCloud?: boolean;
+  onSyncCloudNow?: () => Promise<void>;
   onOpenProject: (project: SavedProject) => void;
   onRenameProject: (project: SavedProject, newTitle: string) => Promise<void>;
   onDeleteProject: (project: SavedProject) => Promise<void>;
@@ -116,6 +119,8 @@ async function exportSavedProjectHighRes(
 export const GalleryView: React.FC<GalleryViewProps> = ({
   user,
   projects,
+  syncingCloud = false,
+  onSyncCloudNow,
   onOpenProject,
   onRenameProject,
   onDeleteProject,
@@ -123,6 +128,10 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
   onSignIn,
   onVaultRestored,
 }) => {
+  const unsyncedCount = useMemo(
+    () => projects.filter((p) => !p.syncedToCloud).length,
+    [projects]
+  );
   const [vaultNotice, setVaultNotice] = useState<string>('');
   const [showVaultMenu, setShowVaultMenu] = useState(false);
   const [sortMode, setSortMode] = useState<'book' | 'recent'>('book');
@@ -229,6 +238,34 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
               className="w-full min-h-[44px] pl-10 pr-4 py-2 rounded-xl border border-[#DFDBD2] dark:border-[#34302C] bg-white dark:bg-[#1E1D1B] text-sm text-[#1F1D1B] dark:text-[#F3F0EA] placeholder:text-[#8E877D] dark:placeholder:text-[#7A746B] focus:outline-none focus:ring-2 focus:ring-[#1E4D3B]/30 dark:focus:ring-[#74C6A3]/30 focus:border-[#1E4D3B] dark:focus:border-[#74C6A3]"
             />
           </div>
+          {user && onSyncCloudNow && (
+            <button
+              type="button"
+              disabled={syncingCloud}
+              onClick={() => void onSyncCloudNow()}
+              title={
+                unsyncedCount > 0
+                  ? `Upload ${unsyncedCount} device-only drawing${unsyncedCount === 1 ? '' : 's'} to Google Cloud`
+                  : 'Re-check Cloud Sync'
+              }
+              className={`min-h-[44px] px-3 py-2 rounded-xl border text-xs font-semibold transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0 disabled:opacity-60 ${
+                unsyncedCount > 0
+                  ? 'border-[#1E4D3B] dark:border-[#74C6A3] bg-[#1E4D3B] text-white hover:bg-[#173D2E]'
+                  : 'border-[#DFDBD2] dark:border-[#34302C] bg-white dark:bg-[#1E1D1B] text-[#1F1D1B] dark:text-[#F3F0EA] hover:bg-[#F3F0EA] dark:hover:bg-[#2A2825]'
+              }`}
+            >
+              <RefreshCw
+                className={`w-3.5 h-3.5 ${syncingCloud ? 'animate-spin' : ''}`}
+              />
+              <span className="hidden sm:inline">
+                {syncingCloud
+                  ? 'Syncing…'
+                  : unsyncedCount > 0
+                  ? `Sync ${unsyncedCount} to Cloud`
+                  : 'Cloud Synced'}
+              </span>
+            </button>
+          )}
           <div className="relative shrink-0">
             <button
               type="button"

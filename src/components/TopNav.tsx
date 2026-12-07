@@ -2,6 +2,7 @@ import React from 'react';
 import type { User } from 'firebase/auth';
 import { LogIn, LogOut, Moon, Sun } from 'lucide-react';
 import type { AppView } from '../types';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface TopNavProps {
   activeView: AppView;
@@ -75,8 +76,9 @@ export const TopNav: React.FC<TopNavProps> = ({
           })}
         </nav>
 
-        {/* Zone 3: Theme Toggle + Auth Action */}
-        <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
+        {/* Zone 3: Install App + Theme Toggle + Auth Action */}
+        <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+          <PWAInstallButton />
           <button
             type="button"
             onClick={onToggleDarkMode}
