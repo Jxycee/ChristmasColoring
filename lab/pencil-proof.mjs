@@ -19,7 +19,7 @@ try {
     const labels = crayon
       ? ['A    Classic wax', 'B    Broad side', 'C    Creamy wax', 'Current crayon']
       : ['A    Fine lead', 'B    Dry shading', 'C    Soft wax', 'Current pencil'];
-    const panels = labels.map((label, i) => {
+    const render = (label, i, second = false) => {
       const c = document.createElement('canvas');
       c.width = 500;
       c.height = 440;
@@ -36,6 +36,7 @@ try {
       paint.height = 440;
       const ctx = paint.getContext('2d');
       const cfg = {
+        waxBed: second ? new Uint8Array(500 * 440) : undefined,
         type: crayon ? 'crayon' : 'pencil',
         color: '#9e3142',
         opacity: 0.79,
@@ -78,6 +79,7 @@ try {
       g.stroke();
       g.drawImage(paint, 0, 0, 500, 140, 0, 0, 500, 140);
       ctx.clearRect(0, 0, 500, 440);
+      cfg.waxBed?.fill(0);
       for (let j = 0; j < 22; j++)
         stroke(54, (t) => [108 + j * 10 + 9 * Math.sin(t * Math.PI), 182 + 202 * t]);
       for (let j = 0; j < 9; j++) stroke(55, (t) => [105 + j * 6 + 37 * t * t, 182 + 202 * t]);
@@ -95,15 +97,45 @@ try {
       g.font = '15px Segoe UI';
       g.fillStyle = '#5c5046';
       g.fillText('Two layers on the left, one on the right', 108, 416);
+      if (second) {
+        const layers = document.createElement('canvas');
+        layers.width = 500;
+        layers.height = 294;
+        const panel = layers.getContext('2d');
+        panel.fillStyle = '#fdf8ef';
+        panel.fillRect(0, 0, 500, 294);
+        panel.drawImage(c, 0, 0, 500, 55, 0, 0, 500, 55);
+        panel.font = '15px Segoe UI';
+        panel.fillStyle = '#5c5046';
+        ctx.clearRect(0, 0, 500, 440);
+        cfg.waxBed.fill(0);
+        let last = 0;
+        for (let pass = 1; pass <= 4; pass++) {
+          for (let j = 0; j < 3; j++)
+            stroke(94, (t) => [130 + t * 326, 74 + j * 10 + 3 * Math.sin(5 * t)]);
+          const alpha = ctx
+            .getImageData(130, 70, 326, 28)
+            .data.reduce((a, v, k) => a + (k % 4 === 3 ? v : 0), 0);
+          if (alpha <= last) throw Error('Coverage did not increase: ' + label);
+          last = alpha;
+          if (pass === 3) continue;
+          const y = 60 + 74 * (pass === 4 ? 2 : pass - 1);
+          panel.drawImage(paint, 0, 50, 500, 70, 0, y, 500, 70);
+          panel.fillText(pass === 1 ? '1 pass' : pass + ' passes', 36, y + 39);
+        }
+        c.layers = layers;
+      }
       return c;
-    });
-    function sheet(count, detail) {
+    };
+    const panels = labels.map((label, i) => render(label, i));
+    const updated = crayon ? labels.slice(0, 3).map((label, i) => render(label, i, true)) : [];
+    function sheet(count, detail, source = panels) {
       const c = document.createElement('canvas');
       c.width = 500 * count;
       c.height = detail ? 364 : 440;
       const g = c.getContext('2d');
       for (let i = 0; i < count; i++) {
-        const panel = panels[i];
+        const panel = source[i];
         if (detail) {
           g.drawImage(panel, 0, 0, 500, 60, 500 * i, 0, 500, 60);
           g.drawImage(panel, 105, 215, 125, 76, 500 * i, 60, 500, 304);
@@ -111,7 +143,26 @@ try {
       }
       return c.toDataURL();
     }
-    return [sheet(3, false), sheet(3, true), sheet(4, false)];
+    const urls = [sheet(3, false), sheet(3, true), sheet(4, false)];
+    if (crayon) {
+      const c = document.createElement('canvas');
+      c.width = 1500;
+      c.height = 880;
+      const g = c.getContext('2d');
+      for (let i = 0; i < 3; i++) {
+        for (const [row, source] of [panels, updated].entries()) {
+          g.drawImage(source[i], 500 * i, 440 * row);
+          g.fillStyle = '#6a5443';
+          g.font = '600 15px Segoe UI';
+          g.fillText(row ? '2nd generation' : '1st generation', 500 * i + 350, 440 * row + 40);
+        }
+      }
+      urls.push(c.toDataURL(), sheet(3, true, updated), sheet(3, false, updated));
+      c.height = 294;
+      updated.forEach((canvas, i) => g.drawImage(canvas.layers, i * 500, 0));
+      urls.push(c.toDataURL());
+    }
+    return urls;
   }, crayon);
   const engine = process.argv[3] || 'webkit';
   urls.forEach((u, i) =>
@@ -121,7 +172,7 @@ try {
         '-' +
         engine +
         '-' +
-        ['leads', 'detail', 'baseline'][i] +
+        ['leads', 'detail', 'baseline', 'compare', 'wax-detail', 'wax', 'layers'][i] +
         '.png',
       Buffer.from(u.split(',')[1], 'base64'),
     ),

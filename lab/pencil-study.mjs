@@ -26,8 +26,25 @@ tile.width = tile.height = 128;
 const layer = tile.getContext('2d');
 const patch = layer.createImageData(128, 128);
 
+// For the second wax study, track paper compression independently of the
+// color layer. The proof owns this short-lived single channel and resets it
+// between samples. Each pass updates it once, regardless of event density.
+const contact = new Uint8Array(128 * 128);
+function smooth(u, v) {
+  const x = Math.floor(u),
+    y = Math.floor(v),
+    a = u - x,
+    b = v - y;
+  return (
+    (1 - b) * ((1 - a) * noise(x, y) + a * noise(x + 1, y)) +
+    b * ((1 - a) * noise(x, y + 1) + a * noise(x + 1, y + 1)) -
+    0.5
+  );
+}
+
 export function drawPencil(ctx, points, cfg, model) {
   const wax = cfg.type === 'crayon';
+  const waxBed = wax && cfg.waxBed;
   const [width, edge, tooth, striation, pigment] = wax
     ? [
         [1, 0.32, 0.66, 0.28, 1],
@@ -74,6 +91,7 @@ export function drawPencil(ctx, points, cfg, model) {
   for (let top = minY; top < maxY; top += 128)
     for (let left = minX; left < maxX; left += 128) {
       data.fill(0);
+      if (waxBed) contact.fill(0);
       for (const s of segments) {
         const { a, dx, dy, length, r, p0, p, arc } = s;
         const right = Math.min(left + 128, s.x1),
@@ -112,7 +130,36 @@ export function drawPencil(ctx, points, cfg, model) {
             let transfer = clamp(
               0.74 + tooth * grain + fiber + striation * streak + 0.42 * (force - 0.75),
             );
-            if (wax) {
+            if (waxBed) {
+              if (x < 0 || y < 0 || x >= ctx.canvas.width || y >= ctx.canvas.height) continue;
+              const index = (y - top) * 128 + x - left;
+              const prior = waxBed[y * ctx.canvas.width + x] / 255;
+              const pressure = force * (1 - d2 * 0.73);
+              contact[index] = Math.max(contact[index], Math.round(pressure * 90));
+              // Rough fibers run obliquely through the paper. Drag lines turn
+              // with the point and fade in and out as wax catches.
+              const valley = smooth((x + 0.33 * y) / 3.2, (y - 0.27 * x) / 1.65);
+              const toothHeight = 0.65 * grain + 1.1 * valley + 0.35 * smooth(x / 6, y / 4);
+              const sweep = arc + length * t;
+              const track =
+                across + 0.85 * Math.sin(sweep * 0.08 + seed) + 0.36 * Math.sin(sweep * 0.15);
+              const drag = smooth(track / 1.65 + seed, sweep / 18);
+              const chip = smooth(track / 3 + seed, sweep / 6);
+              const side = model === 1,
+                soft = model === 2;
+              const waxDrag = side
+                ? drag * 1.36 + streak * 0.35
+                : drag * 0.58 + chip * 0.48 + streak * 0.22;
+              const base = soft ? 0.84 : side ? 0.58 : 0.65;
+              const relief = soft ? 0.49 : side ? 0.72 : 0.89;
+              const deposit =
+                base +
+                (pressure - 0.6) * 0.58 +
+                (toothHeight * relief + waxDrag) * (1 - 0.65 * prior) +
+                prior * 0.44;
+              transfer = clamp(deposit) * clamp((deposit + 0.03) * 3.5);
+              if (side) transfer *= clamp(0.82 + (0.4 * across) / r + 0.2 * drag);
+            } else if (wax) {
               // Broken deposits cling to the same high spots on successive passes.
               const ridges =
                 noise(Math.floor((x + 0.28 * y) / 2.6), Math.floor((y - 0.22 * x) / 1.8)) - 0.5;
@@ -134,6 +181,22 @@ export function drawPencil(ctx, points, cfg, model) {
               data[j + 3] = alpha;
             }
           }
+      }
+      if (waxBed) {
+        for (let k = 0; k < contact.length; k++) {
+          if (!contact[k]) continue;
+          const x = left + (k % 128),
+            y = top + (k >> 7),
+            idx = y * ctx.canvas.width + x;
+          const prior = waxBed[idx] / 255;
+          waxBed[idx] = Math.min(255, waxBed[idx] + contact[k]);
+          // Small, warm reflected highlights on compacted ridges only.
+          const sheen = prior * prior * (0.026 + 0.045 * noise(x >> 1, y >> 2));
+          for (let channel = 0; channel < 3; channel++) {
+            const j = k * 4 + channel;
+            data[j] += (248 - data[j]) * sheen;
+          }
+        }
       }
       layer.putImageData(patch, 0, 0);
       ctx.drawImage(tile, left, top);
