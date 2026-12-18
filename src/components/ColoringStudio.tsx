@@ -361,7 +361,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
-  const brushMemoryRef = useRef<Partial<Record<BrushType, { size: number; opacity: number; flow: number }>>>({});
+  const brushMemoryRef = useRef<Partial<Record<BrushType, { size: number; opacity: number; flow: number; bloomAmount?: number }>>>({});
   const lastRevision = useRef(session.localRevision ?? '');
   const saveSequence = useRef(0);
   const failedSave = useRef(false);
@@ -1672,6 +1672,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
         size: prev.size,
         opacity: prev.opacity,
         flow: prev.flow,
+        bloomAmount: prev.bloomAmount,
       };
       const remembered = brushMemoryRef.current[type];
       return {
@@ -1680,6 +1681,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
         size: remembered ? remembered.size : preset.defaultSize,
         opacity: remembered ? remembered.opacity : preset.defaultOpacity,
         flow: remembered ? remembered.flow : preset.defaultFlow,
+        bloomAmount: remembered?.bloomAmount,
         color: suggestedColor ?? prev.color,
       };
     });
@@ -3273,6 +3275,25 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
                     </span>
                   </div>
 
+                  {(brush.type === 'wetbloom' || brush.type === 'watercolorbloom') && (
+                    <label className="flex items-center gap-2.5 shrink-0 text-[11px] font-medium">
+                      Bloom
+                      <input
+                        aria-label="Bloom amount"
+                        type="range"
+                        min={0}
+                        max={100}
+                        step={1}
+                        value={brush.bloomAmount ?? 50}
+                        onChange={(e) => {
+                          const bloomAmount = e.currentTarget.valueAsNumber;
+                          setBrush((b) => ({ ...b, bloomAmount }));
+                        }}
+                        className="w-24 sm:w-28 studio-slider"
+                      />
+                      <span className="w-7 text-right font-semibold tabular-nums">{brush.bloomAmount ?? 50}</span>
+                    </label>
+                  )}
                   {brush.type === 'blender' ? (
                     <div className="flex items-center gap-2.5 shrink-0">
                       <label

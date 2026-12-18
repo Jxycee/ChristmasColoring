@@ -121,7 +121,7 @@ function smoothNoise2D(x: number, y: number): number {
 
 // Pre-baked soft radial sprite cache (zero per-dab gradient allocation!)
 const SOFT_SPRITE_CACHE = new Map<string, HTMLCanvasElement>();
-function getSoftGaussianSprite(c: RGB, innerAlpha = 0.85, edgeRing = 0): HTMLCanvasElement {
+function getSoftGaussianSprite(c: RGB, innerAlpha = 0.85, edgeRing = -1): HTMLCanvasElement {
   const key = `${c.r},${c.g},${c.b},${innerAlpha.toFixed(2)},${edgeRing.toFixed(2)}`;
   const cached = SOFT_SPRITE_CACHE.get(key);
   if (cached) return cached;
@@ -137,11 +137,11 @@ function getSoftGaussianSprite(c: RGB, innerAlpha = 0.85, edgeRing = 0): HTMLCan
   const ctx = canvas.getContext('2d');
   if (ctx) {
     const grad = ctx.createRadialGradient(half, half, 0, half, half, half);
-    if (edgeRing > 0) {
+    if (edgeRing >= 0) {
       // Authentic watercolor edge-pooling profile: soft wash center, richer wet rim, feathered falloff
       grad.addColorStop(0, rgbaStr(c, innerAlpha * 0.58));
       grad.addColorStop(0.58, rgbaStr(c, innerAlpha * 0.66));
-      grad.addColorStop(0.84, rgbaStr(mixRgb(c, { r: 30, g: 24, b: 22 }, 0.22), innerAlpha * (0.78 + edgeRing * 0.22)));
+      grad.addColorStop(0.84, rgbaStr(mixRgb(c, { r: 30, g: 24, b: 22 }, 0.22 * edgeRing), Math.min(1, innerAlpha * (0.36 + edgeRing * 0.607))));
       grad.addColorStop(0.94, rgbaStr(c, innerAlpha * 0.22));
       grad.addColorStop(1, rgbaStr(c, 0));
     } else {
@@ -199,9 +199,10 @@ function stampWetBloom(
   rgb: RGB,
   alpha: number,
   seed: number,
-  idx: number
+  idx: number,
+  bloomAmount: number
 ): void {
-  const sprite = getSoftGaussianSprite(rgb, 0.72, 0.85);
+  const sprite = getSoftGaussianSprite(rgb, 0.72, bloomAmount / 50);
   const jitterX = (hash1(seed + idx * 3.1) - 0.5) * r * 0.24;
   const jitterY = (hash1(seed + idx * 5.7) - 0.5) * r * 0.24;
   const rx = r * (0.95 + hash1(seed + idx * 7.3) * 0.35);
@@ -245,7 +246,7 @@ function stampPorcelainBlush(
   const warmPeach: RGB = { r: 255, g: 208, b: 192 };
   const deepRose = mixRgb(rgb, { r: 165, g: 62, b: 78 }, 0.2);
   const tint = pressure < 0.55 ? mixRgb(rgb, warmPeach, (0.55 - pressure) * 0.35) : mixRgb(rgb, deepRose, (pressure - 0.55) * 0.32);
-  const sprite = getSoftGaussianSprite(tint, 0.62, 0);
+  const sprite = getSoftGaussianSprite(tint, 0.62);
   const rad = r * 1.45;
   ctx.save();
   ctx.globalAlpha = clamp(alpha * (0.1 + pressure * 0.14), 0.03, 0.28);
@@ -761,7 +762,7 @@ function stampCandlelight(
   const warmAmber: RGB = { r: 255, g: 186, b: 78 };
   const softGold: RGB = { r: 255, g: 224, b: 148 };
   const glowColor = mixRgb(mixRgb(rgb, warmAmber, 0.55), softGold, pressure * 0.35);
-  const sprite = getSoftGaussianSprite(glowColor, 0.56, 0);
+  const sprite = getSoftGaussianSprite(glowColor, 0.56);
   const rad = r * 1.65;
 
   ctx.save();
@@ -810,7 +811,7 @@ export function renderWave3BrushSegment(
   const shouldStampSingle = dist < 0.01 && state.stampIndex === 0;
 
   if (shouldStampSingle) {
-    dispatchWave3Stamp(ctx, type, to.x, to.y, radius, baseRadius, to.pressure, state.smoothAngle, state.arcLength, rgb, alpha, state.seed, state.stampIndex);
+    dispatchWave3Stamp(ctx, type, to.x, to.y, radius, baseRadius, to.pressure, state.smoothAngle, state.arcLength, rgb, alpha, state.seed, state.stampIndex, settings.bloomAmount);
     state.stampIndex += 1;
     return;
   }
@@ -825,7 +826,7 @@ export function renderWave3BrushSegment(
     const p = from.pressure + (to.pressure - from.pressure) * t;
     const r = Math.max(1.5, baseRadius * (settings.pressureSensitivity ? 0.52 + p * 0.65 : 1));
 
-    dispatchWave3Stamp(ctx, type, x, y, r, baseRadius, p, state.smoothAngle, state.arcLength, rgb, alpha, state.seed, state.stampIndex);
+    dispatchWave3Stamp(ctx, type, x, y, r, baseRadius, p, state.smoothAngle, state.arcLength, rgb, alpha, state.seed, state.stampIndex, settings.bloomAmount);
 
     state.stampIndex += 1;
     state.arcLength += spacing;
@@ -849,11 +850,12 @@ function dispatchWave3Stamp(
   rgb: RGB,
   alpha: number,
   seed: number,
-  idx: number
+  idx: number,
+  bloomAmount = 50
 ): void {
   switch (type) {
     case 'wetbloom':
-      stampWetBloom(ctx, x, y, r, rgb, alpha, seed, idx);
+      stampWetBloom(ctx, x, y, r, rgb, alpha, seed, idx, bloomAmount);
       break;
     case 'porcelainblush':
       stampPorcelainBlush(ctx, x, y, r, pressure, rgb, alpha);

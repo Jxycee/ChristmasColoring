@@ -139,6 +139,7 @@ export interface BrushPreset {
 export interface BrushSettings {
   spacedPencil?: boolean;
   evenMarker?: boolean;
+  bloomAmount?: number; // 0–100, 50 preserves the original pigment rim
   type: BrushType;
   size: number;
   opacity: number;

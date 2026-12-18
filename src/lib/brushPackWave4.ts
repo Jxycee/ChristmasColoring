@@ -157,8 +157,8 @@ function smoothNoise2D(x: number, y: number): number {
 
 // Pre-baked soft radial sprite cache (zero per-dab gradient allocations!)
 const SPRITE_CACHE = new Map<string, HTMLCanvasElement>();
-function getRadialSprite(c: RGB, mode: 'soft' | 'bloom' | 'glow' | 'rim'): HTMLCanvasElement {
-  const key = `${c.r},${c.g},${c.b},${mode}`;
+function getRadialSprite(c: RGB, mode: 'soft' | 'bloom' | 'glow' | 'rim', bloomAmount = 50): HTMLCanvasElement {
+  const key = `${c.r},${c.g},${c.b},${mode},${bloomAmount}`;
   const hit = SPRITE_CACHE.get(key);
   if (hit) return hit;
   if (SPRITE_CACHE.size > 110) {
@@ -174,10 +174,11 @@ function getRadialSprite(c: RGB, mode: 'soft' | 'bloom' | 'glow' | 'rim'): HTMLC
   if (ctx) {
     const g = ctx.createRadialGradient(half, half, 0, half, half, half);
     if (mode === 'bloom') {
-      const edge = mixRgb(c, WARM_DARK, 0.28);
+      const strength = bloomAmount / 50;
+      const edge = mixRgb(c, WARM_DARK, 0.28 * strength);
       g.addColorStop(0, rgbaStr(c, 0.45));
       g.addColorStop(0.62, rgbaStr(c, 0.56));
-      g.addColorStop(0.86, rgbaStr(edge, 0.85));
+      g.addColorStop(0.86, rgbaStr(edge, Math.min(1, 0.36 + 0.49 * strength)));
       g.addColorStop(0.95, rgbaStr(c, 0.2));
       g.addColorStop(1, rgbaStr(c, 0));
     } else if (mode === 'glow') {
@@ -346,7 +347,8 @@ function stampWave4(
   rgb: RGB,
   alpha: number,
   seed: number,
-  idx: number
+  idx: number,
+  bloomAmount = 50
 ): void {
   const dark = mixRgb(rgb, WARM_DARK, 0.42);
   const deep = mixRgb(rgb, WARM_DARK, 0.62);
@@ -529,7 +531,7 @@ function stampWave4(
 
     case 'watercolorbloom': {
       // Translucent wet watercolor bloom with delicate pigment backrun edge
-      const spr = getRadialSprite(rgb, 'bloom');
+      const spr = getRadialSprite(rgb, 'bloom', bloomAmount);
       const rx = r * (1.05 + hash1(seed + idx * 4.3) * 0.32);
       const ry = r * (0.9 + hash1(seed + idx * 6.7) * 0.28);
       ctx.save();
@@ -1789,7 +1791,7 @@ export function renderWave4BrushSegment(
 
   const shouldStampSingle = dist < 0.01 && state.stampIndex === 0;
   if (shouldStampSingle) {
-    stampWave4(ctx, type, to.x, to.y, radius, baseRadius, to.pressure, state.smoothAngle, state.arcLength, rgb, alpha, state.seed, state.stampIndex);
+    stampWave4(ctx, type, to.x, to.y, radius, baseRadius, to.pressure, state.smoothAngle, state.arcLength, rgb, alpha, state.seed, state.stampIndex, settings.bloomAmount);
     state.stampIndex += 1;
     return;
   }
@@ -1804,7 +1806,7 @@ export function renderWave4BrushSegment(
     const p = from.pressure + (to.pressure - from.pressure) * t;
     const r = Math.max(1.5, baseRadius * (settings.pressureSensitivity ? 0.54 + p * 0.62 : 1));
 
-    stampWave4(ctx, type, x, y, r, baseRadius, p, state.smoothAngle, state.arcLength, rgb, alpha, state.seed, state.stampIndex);
+    stampWave4(ctx, type, x, y, r, baseRadius, p, state.smoothAngle, state.arcLength, rgb, alpha, state.seed, state.stampIndex, settings.bloomAmount);
 
     state.stampIndex += 1;
     state.arcLength += spacing;
