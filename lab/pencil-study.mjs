@@ -58,9 +58,39 @@ function pastelStroke(ctx, segments, cfg, model, box) {
   const channels = [rgb >> 16, (rgb >> 8) & 255, rgb & 255];
   const soft = model === 0,
     chalk = model === 1;
+  // A fresh stick picks up pigment where it first touches down. As it
+  // travels it gradually sheds that color, even after leaving the overlap.
+  const tip = channels.slice();
+  const start = channels.slice();
+  let first = true;
   for (const { a, dx, dy, length, r, p0, p, arc, x0, x1, y0, y1 } of segments) {
     const ux = length ? dx / length : 1,
       uy = length ? dy / length : 0;
+    let mass = 0,
+      red = 0,
+      green = 0,
+      blue = 0;
+    for (let lane = -3; lane <= 3; lane++) {
+      const sx = Math.round(a.x + dx - uy * r * lane * 0.21);
+      const sy = Math.round(a.y + dy + ux * r * lane * 0.21);
+      if (sx < 0 || sx >= width || sy < 0 || sy >= height) continue;
+      const q = 4 * (sy * width + sx);
+      const m = ((bed[q + 3] / 255) * (4 - Math.abs(lane))) / 16;
+      mass += m;
+      red += bed[q] * m;
+      green += bed[q + 1] * m;
+      blue += bed[q + 2] * m;
+    }
+    const pickup = chalk ? 0.06 : soft ? 0.63 : 0.42;
+    const fade = 1 - Math.exp(-length / (cfg.size * (soft ? 1.65 : chalk ? 0.4 : 1.2)));
+    for (let c = 0; c < 3; c++) {
+      const lifted = c === 0 ? red : c === 1 ? green : blue;
+      const target = channels[c] + pickup * (lifted - mass * channels[c]);
+      if (first) tip[c] = channels[c] + (chalk ? 0.08 : 0.94) * (lifted - mass * channels[c]);
+      start[c] = tip[c];
+      tip[c] += fade * (target - tip[c]);
+    }
+    first = false;
     for (let y = Math.max(top, y0); y < Math.min(bottom, y1); y++)
       for (let x = Math.max(left, x0); x < Math.min(right, x1); x++) {
         const u = x + 0.5 - a.x,
@@ -99,27 +129,11 @@ function pastelStroke(ctx, segments, cfg, model, box) {
         weight[i] = amount;
         const old = bed[j + 3] / 255;
         const alpha = old + (1 - old) * amount;
-        const reach = soft ? 1.3 : chalk ? 0.08 : 2.7 + drag * 1.4;
-        let pickup = 0,
-          red = 0,
-          green = 0,
-          blue = 0;
-        for (let k = 0; k < 4; k++) {
-          const offset = Math.min(travel, (reach * r * k) / 3);
-          const sx = Math.round(x - offset * ux),
-            sy = Math.round(y - offset * uy);
-          if (sx < 0 || sy < 0 || sx >= width || sy >= height) continue;
-          const q = 4 * (sy * width + sx),
-            m = bed[q + 3] / 255;
-          pickup += m;
-          red += bed[q] * m;
-          green += bed[q + 1] * m;
-          blue += bed[q + 2] * m;
-        }
-        const carry = pickup * (soft ? 0.145 : chalk ? 0.018 : 0.075);
+        // Retain the paper grain in chalk and broad directional ridges in oil.
+        const local = old * (soft ? 0.19 : chalk ? 0.02 : clamp(0.19 + drag * 0.34));
         for (let c = 0; c < 3; c++) {
-          const lifted = c === 0 ? red : c === 1 ? green : blue;
-          const pigment = channels[c] * (1 - carry) + (pickup ? (lifted * carry) / pickup : 0);
+          const deposited = start[c] + t * (tip[c] - start[c]);
+          const pigment = deposited + (bed[j + c] - deposited) * local;
           out[i * 4 + c] = (bed[j + c] * old * (1 - amount) + pigment * amount) / alpha;
         }
         out[i * 4 + 3] = 255 * alpha;
@@ -306,4 +320,46 @@ export function drawPencil(ctx, points, cfg, model) {
       layer.putImageData(patch, 0, 0);
       ctx.drawImage(tile, left, top);
     }
+}
+
+// A broad blending pass through an already colored patch. Keep its coverage
+// fixed, so untouched paper and the grain between chalk strokes stay visible.
+export function smudge(ctx, cfg, model, x, y, w, h, vertical = false) {
+  const stride = ctx.canvas.width;
+  const img = ctx.createImageData(w, h);
+  const bed = cfg.pigment;
+  const radius = [54, 26, 43][model];
+  const lines = vertical ? w : h,
+    length = vertical ? h : w;
+  const sums = new Float64Array((length + 1) * 4);
+  for (let line = 0; line < lines; line++) {
+    const step = vertical ? stride * 4 : 4;
+    const base = 4 * ((y + (vertical ? 0 : line)) * stride + x + (vertical ? line : 0));
+    for (let k = 0; k < length; k++) {
+      const i = base + k * step,
+        j = k * 4;
+      const alpha = bed[i + 3];
+      for (let c = 0; c < 3; c++) sums[j + 4 + c] = sums[j + c] + alpha * bed[i + c];
+      sums[j + 7] = sums[j + 3] + alpha;
+    }
+    for (let k = 0; k < length; k++) {
+      const i = base + k * step,
+        dst = 4 * (vertical ? k * w + line : line * w + k);
+      const drag = smooth(k / 37, line / 3);
+      const span = Math.round(radius * (1 + (model === 2 ? 0.36 : 0.07) * drag));
+      const a = Math.max(0, k - span) * 4,
+        b = Math.min(length, k + span + 1) * 4;
+      const total = sums[b + 3] - sums[a + 3];
+      if (!total || !bed[i + 3]) continue;
+      const strength = clamp(Math.min(k, length - k - 1) / span) * [0.96, 0.44, 0.83][model];
+      for (let c = 0; c < 3; c++) {
+        const avg = (sums[b + c] - sums[a + c]) / total;
+        img.data[dst + c] = bed[i + c] + strength * (avg - bed[i + c]);
+      }
+      img.data[dst + 3] = bed[i + 3];
+    }
+  }
+  for (let j = 0; j < h; j++)
+    bed.set(img.data.subarray(j * w * 4, (j + 1) * w * 4), 4 * ((j + y) * stride + x));
+  ctx.putImageData(img, x, y);
 }

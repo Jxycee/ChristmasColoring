@@ -17,7 +17,7 @@ try {
     const crayon = family === 'crayon',
       pastel = family === 'pastel';
     const b = await import('/src/lib/brushEngine.ts');
-    const { drawPencil } = await import('/lab/pencil-study.mjs');
+    const { drawPencil, smudge } = await import('/lab/pencil-study.mjs');
     const labels = pastel
       ? [
           'A    Soft pastel',
@@ -149,6 +149,15 @@ try {
           c.mix.width = 500;
           c.mix.height = 128;
           c.mix.getContext('2d').drawImage(paint, 0, 0);
+          const before = cfg.pigment.slice();
+          smudge(ctx, cfg, i, 0, 0, 500, 128);
+          if (!before.some((v, k) => v !== cfg.pigment[k])) throw Error('No pigment mixed');
+          if (before.some((v, k) => k % 4 === 3 && v !== cfg.pigment[k]))
+            throw Error('Smudge altered coverage');
+          c.blend = document.createElement('canvas');
+          c.blend.width = 500;
+          c.blend.height = 128;
+          c.blend.getContext('2d').drawImage(paint, 0, 0);
           if (i !== 1) {
             // Measure red carried beyond the end of a red patch by a blue pass.
             const pickup = (reverse) => {
@@ -161,6 +170,67 @@ try {
               return ctx.getImageData(222, 160, 1, 1).data[0];
             };
             if (pickup(false) <= pickup(true)) throw Error('Missing directional pickup: ' + label);
+          }
+          // Matched horizontal strokes across a synthetic mountain sunset.
+          cfg.pigment.fill(0);
+          ctx.clearRect(0, 0, 500, 440);
+          cfg.size = 48;
+          const colors = ['#34365e', '#565390', '#995792', '#cb6282', '#ee875c', '#ffba68', '#ffda8c'];
+          colors.forEach((color, n) => {
+            cfg.color = color;
+            for (let j = 0; j < 3; j++)
+              stroke(115, (t) => [
+                -8 + 516 * t,
+                n * 34 + j * 11 + 6 * Math.sin(t * 5 + n * 0.6) + 3 * Math.sin(t * 12 + j * 0.7),
+              ]);
+          });
+          smudge(ctx, cfg, i, 0, 0, 500, 244, true);
+          c.scene = document.createElement('canvas');
+          c.scene.width = 500;
+          c.scene.height = 345;
+          const s = c.scene.getContext('2d');
+          s.fillStyle = '#fdf8ef';
+          s.fillRect(0, 0, 500, 345);
+          s.drawImage(c, 0, 0, 500, 55, 0, 0, 500, 55);
+          s.translate(0, 55);
+          s.drawImage(paint, 0, 0);
+          s.fillStyle = '#fff2c6';
+          s.beginPath();
+          s.arc(313, 163, 32, 0, Math.PI * 2);
+          s.fill();
+          for (const [color, path] of [
+            [
+              '#895879',
+              'M0 187 L61 146 99 174 142 152 209 197 261 176 288 190 384 151 401 157 469 123 500 147',
+            ],
+            ['#503e66', 'M0 159 Q81 180 149 212 T287 218 Q363 196 418 183 L500 163'],
+            ['#242740', 'M0 206 Q64 202 182 252 T500 204'],
+          ]) {
+            s.fillStyle = color;
+            s.fill(new Path2D(path + ' L500 290 0 290Z'));
+          }
+          for (const [x, y, h] of [
+            [21, 222, 87],
+            [48, 228, 129],
+            [77, 229, 75],
+            [111, 247, 60],
+            [149, 260, 71],
+            [395, 262, 64],
+            [431, 249, 96],
+            [466, 238, 132],
+            [495, 226, 85],
+          ]) {
+            s.fillRect(x - 2, y - h, 4, h);
+            for (let k = 1; k <= 16; k++) {
+              const yy = y - h + h * k * 0.05,
+                half = h * (0.01 + 0.01 * k);
+              s.beginPath();
+              s.moveTo(x, yy - h * 0.12);
+              s.lineTo(x - half, yy + 3);
+              s.lineTo(x, yy - 1);
+              s.lineTo(x + half, yy + 2);
+              s.fill();
+            }
           }
         }
       }
@@ -198,12 +268,37 @@ try {
         g.drawImage(p.mix, i * 500, 55);
       });
       const mix = c.toDataURL();
+      c.height = 330;
+      g.fillStyle = '#fdf8ef';
+      g.fillRect(0, 0, c.width, c.height);
+      panels.slice(0, 3).forEach((p, i) => {
+        g.drawImage(p, 0, 0, 500, 55, 500 * i, 0, 500, 55);
+        g.drawImage(p.mix, i * 500, 45);
+        g.drawImage(p.blend, i * 500, 187);
+        g.font = '15px Segoe UI';
+        g.fillStyle = '#5c5046';
+        g.fillText('Fresh strokes', i * 500 + 193, 171);
+        g.fillText('One blending pass', i * 500 + 178, 315);
+      });
+      const comparison = c.toDataURL();
+      c.height = 345;
+      panels.slice(0, 3).forEach((p, i) => g.drawImage(p.scene, 500 * i, 0));
+      const scene = c.toDataURL();
       c.height = 880;
       ['Classic wax', 'Broad side', 'Creamy wax'].forEach((name, i) => {
         g.drawImage(render('Crayon / ' + name, i, true, 'crayon'), i * 500, 0);
         g.drawImage(panels[i], i * 500, 440);
       });
-      return [urls[0], urls[1], sheet(2, false, panels.slice(3)), layers, mix, c.toDataURL()];
+      return [
+        urls[0],
+        urls[1],
+        sheet(2, false, panels.slice(3)),
+        layers,
+        mix,
+        c.toDataURL(),
+        comparison,
+        scene,
+      ];
     }
     if (crayon) {
       const c = document.createElement('canvas');
@@ -234,7 +329,7 @@ try {
         engine +
         '-' +
         (family === 'pastel'
-          ? ['styles', 'detail', 'current', 'layers', 'mix', 'vs-wax']
+          ? ['styles', 'detail', 'current', 'layers', 'mix', 'vs-wax', 'blend', 'sunset']
           : ['leads', 'detail', 'baseline', 'compare', 'wax-detail', 'wax', 'layers'])[i] +
         '.png',
       Buffer.from(u.split(',')[1], 'base64'),
