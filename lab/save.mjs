@@ -96,6 +96,13 @@ try {
   assert.equal(history.updatedAtMs, project.updatedAtMs);
   await page.getByRole('button', { name: 'Saved Projects', exact: true }).first().waitFor();
   await h.navigateTop(page, 'Saved Projects');
+  assert.match(project.thumbnailDataUrl, /^data:image\/jpeg;base64,/);
+  const pngDownload = page.waitForEvent('download', { timeout: 15000 });
+  await page.getByTitle('Export High-Resolution 2400x3200 PNG').first().click();
+  const png = readFileSync(await (await pngDownload).path());
+  assert.equal(png.readUInt32BE(16), 2400);
+  assert.equal(png.readUInt32BE(20), 3200);
+  console.log('PASS asynchronous cover and gallery PNG');
   // Transfer the exported file into an entirely fresh account-free context.
   await page.getByTitle('Vault Backup & Restore').click();
   const pendingDownload = page.waitForEvent('download');

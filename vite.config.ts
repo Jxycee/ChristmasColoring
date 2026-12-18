@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import fs from 'fs';
@@ -9,10 +10,30 @@ export default defineConfig(() => {
   let outputDir = 'dist';
   return {
     plugins: [
+      {
+        name: 'immutable-artwork',
+        apply: 'build',
+        transform(source, id) {
+          if (!/\/data\/(stockPages|colorByNumberPages)\.ts$/.test(id)) return;
+          const files = new Map<string, string>();
+          return source.replace(/(['"])(\/(?:src\/assets\/images|assets\/cbn)\/[^'"]+)\1/g,
+            (_, quote, url: string) => {
+              if (!files.has(url)) {
+                const root = url.startsWith('/src/') ? '.' : 'public';
+                const bytes = fs.readFileSync(path.join(import.meta.dirname, root, url));
+                const digest = createHash('sha256').update(bytes).digest('hex');
+                const fileName = 'art/' + digest + path.extname(url);
+                this.emitFile({type: 'asset', fileName, source: bytes});
+                files.set(url, '/' + fileName);
+              }
+              return quote + files.get(url) + quote;
+            });
+        },
+      },
       react(),
       tailwindcss(),
       VitePWA({
-        registerType: 'autoUpdate',
+        registerType: 'prompt',
         manifestFilename: 'manifest.webmanifest',
         includeAssets: ['favicon.ico', 'apple-touch-icon.png'],
         manifest: {
@@ -48,7 +69,8 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
-          skipWaiting: true,
+          skipWaiting: false,
+          importScripts: ['/offline-art.js'],
           clientsClaim: true,
           cleanupOutdatedCaches: true,
           // Precache ONLY the lightweight app shell (JS/CSS/HTML) so iPad updates install in <1s

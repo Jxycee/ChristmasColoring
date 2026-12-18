@@ -1,3 +1,5 @@
+import { parseFxStrokes, renderAnimatedFxLayer } from '../lib/animatedFx';
+import { resolveProject } from '../lib/storage';
 import React, { useEffect, useMemo, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
@@ -13,7 +15,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import type { SavedProject } from '../types';
+import type { ProjectCard, SavedProject } from '../types';
 import {
   STOCK_COLORING_PAGES,
   findStockPageById,
@@ -24,12 +26,12 @@ import { exportLocalVaultBackup, importLocalVaultBackup } from '../lib/storage';
 
 interface GalleryViewProps {
   user: User | null;
-  projects: SavedProject[];
+  projects: ProjectCard[];
   syncingCloud?: boolean;
   onSyncCloudNow?: () => Promise<void>;
-  onOpenProject: (project: SavedProject) => void;
-  onRenameProject: (project: SavedProject, newTitle: string) => Promise<void>;
-  onDeleteProject: (project: SavedProject) => Promise<void>;
+  onOpenProject: (project: ProjectCard) => void;
+  onRenameProject: (project: ProjectCard, newTitle: string) => Promise<void>;
+  onDeleteProject: (project: ProjectCard) => Promise<void>;
   onBrowseLibrary: () => void;
   onSignIn: () => void;
   onVaultRestored?: () => void;
@@ -82,37 +84,43 @@ async function exportSavedProjectHighRes(
       const paintImg = await loadImage(project.paintLayerDataUrl);
       ctx.drawImage(paintImg, 0, 0, width, height);
     } catch {
-      // Fallback if paint layer is blank
+      throw Error('Unreadable paint');
     }
   }
 
+  // Export a deterministic frame of the saved effects under the line art.
+  if (project.fxLayerJson) renderAnimatedFxLayer(ctx, parseFxStrokes(project.fxLayerJson), 0, width / 900);
+
   // Layer 2: Crisp high-resolution line art overlay
   if (project.sourceType === 'stock' && project.stockPageId) {
-    const stock = findStockPageById(project.stockPageId);
-    if (stock) {
-      const lineCanvas = document.createElement('canvas');
-      lineCanvas.width = width;
-      lineCanvas.height = height;
-      const rasterImg = await loadImage(getStockPagePreviewUrl(stock));
-      renderRasterLineArtToOverlay(rasterImg, lineCanvas);
-      ctx.drawImage(lineCanvas, 0, 0, width, height);
-    }
+    const stock = findStockPageById(project.stockPageId, project.stockAsset);
+    if (!stock) throw Error('Missing stock artwork');
+    const lineCanvas = document.createElement('canvas');
+    lineCanvas.width = width;
+    lineCanvas.height = height;
+    const rasterImg = await loadImage(getStockPagePreviewUrl(stock));
+    renderRasterLineArtToOverlay(rasterImg, lineCanvas);
+    ctx.drawImage(lineCanvas, 0, 0, width, height);
   } else if (project.sourceType === 'custom' && project.customLineArtDataUrl) {
     try {
       const customImg = await loadImage(project.customLineArtDataUrl);
       ctx.drawImage(customImg, 0, 0, width, height);
     } catch {
-      // ignore
+      throw Error('Unreadable line art');
     }
   }
 
   const mime = format === 'jpeg' ? 'image/jpeg' : 'image/png';
-  const dataUrl = out.toDataURL(mime, 0.95);
+  const blob = await new Promise<Blob>((resolve, reject) =>
+    out.toBlob(value => value ? resolve(value) : reject(Error('Encoding failed')), mime, 0.95)
+  );
+  const dataUrl = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = dataUrl;
   link.download = `${project.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-highres.${format === 'jpeg' ? 'jpg' : 'png'}`;
   document.body.appendChild(link);
   link.click();
+  window.setTimeout(() => URL.revokeObjectURL(dataUrl), 30000);
   document.body.removeChild(link);
 }
 
@@ -169,17 +177,19 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
     );
   }, [projects, search, sortMode]);
 
-  const handleConfirmRename = async (project: SavedProject) => {
+  const handleConfirmRename = async (project: ProjectCard) => {
     if (draftTitle.trim()) {
       await onRenameProject(project, draftTitle.trim());
     }
     setEditingId(null);
   };
 
-  const handleHighResDownload = async (project: SavedProject) => {
+  const handleHighResDownload = async (project: ProjectCard) => {
     setExportingId(project.id);
     try {
-      await exportSavedProjectHighRes(project, 'png');
+      await exportSavedProjectHighRes(await resolveProject(project), 'png');
+    } catch {
+      window.alert('Export failed. Reopen the latest project and try again.');
     } finally {
       setExportingId(null);
     }

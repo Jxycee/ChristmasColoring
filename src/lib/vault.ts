@@ -1,3 +1,4 @@
+import { projectWriter } from './cards';
 import { PUZZLE_RESTORE } from './scratchMode';
 import { findStockPageById, getStockPagePreviewUrl } from '../data/stockPages';
 import type { SavedProject } from '../types';
@@ -16,15 +17,24 @@ async function hashBytes(bytes: Uint8Array<ArrayBuffer>) {
 
 async function stockRevisions(projects: SavedProject[]) {
   const result: Record<string, string> = Object.create(null);
-  for (const project of projects) {
-    if (project.sourceType !== 'stock' || result[project.stockPageId]) continue;
-    const page = findStockPageById(project.stockPageId);
+  // Resolve legacy, unpinned IDs before checking any pinned variants.
+  const ordered = [...projects].sort((a,b) => Number(!!a.stockAsset) - Number(!!b.stockAsset));
+  for (const project of ordered) {
+    if (project.sourceType !== 'stock') continue;
+    const id = project.stockPageId;
+    // Preserve the original v2 manifest key for a single revision. Only a
+    // second revision of the same page needs its own dependency entry.
+    const key = project.stockAsset && result[id] && !project.stockAsset.startsWith('/art/' + result[id] + '.')
+      ? project.stockAsset : id;
+    if (result[key]) continue;
+    const page = findStockPageById(project.stockPageId, project.stockAsset);
     requireValid(page);
     const url = new URL(getStockPagePreviewUrl(page), location.origin);
     requireValid(url.origin === location.origin);
     const response = await fetch(url, { redirect: 'error' });
     requireValid(response.ok && response.headers.get('content-type')?.startsWith('image/'));
-    result[project.stockPageId] = await hashBytes(new Uint8Array(await response.arrayBuffer()));
+    result[key] = await hashBytes(new Uint8Array(await response.arrayBuffer()));
+    if (project.stockAsset) requireValid(project.stockAsset.startsWith('/art/' + result[key] + '.'));
   }
   return result;
 }
@@ -166,6 +176,8 @@ async function restoreLocked(db: IDBDatabase, text: string, owner: string) {
         Number.isFinite(p.createdAtMs) &&
         Number.isFinite(p.updatedAtMs) &&
         typeof p.stockPageId === 'string' &&
+        (p.stockAsset === undefined || (p.sourceType === 'stock' && typeof p.stockAsset === 'string' &&
+          /^\/art\/[a-f0-9]{64}\.(?:png|jpe?g|webp)$/i.test(p.stockAsset))) &&
         (p.sourceType !== 'stock' || p.stockPageId) &&
         typeof p.customLineArtDataUrl === 'string' &&
         typeof p.paintLayerDataUrl === 'string' &&
@@ -185,6 +197,7 @@ async function restoreLocked(db: IDBDatabase, text: string, owner: string) {
       lineStyle: p.lineStyle,
       sourceType: p.sourceType,
       stockPageId: p.stockPageId,
+      stockAsset: p.stockAsset,
       paintLayerDataUrl: p.paintLayerDataUrl,
       customLineArtDataUrl: p.customLineArtDataUrl,
       thumbnailDataUrl: p.thumbnailDataUrl,
@@ -219,7 +232,7 @@ async function restoreLocked(db: IDBDatabase, text: string, owner: string) {
   const missing = keys.filter((key) => localStorage.getItem(key) === null);
   // IndexedDB provides atomic staging. Deterministic keys make a retry after
   // interruption safe, even between the IDB commit and device puzzle writes.
-  const tx = db.transaction(['projects', 'project_history'], 'readwrite');
+  const tx = db.transaction(['projects', 'project_history', 'cards'], 'readwrite');
   const done = finished(tx);
   // Record the intent before the first project can commit. Never overwrite
   // the marker of an interrupted attempt with a shorter list of keys.
@@ -239,7 +252,7 @@ async function restoreLocked(db: IDBDatabase, text: string, owner: string) {
     const req = store.getKey(copy.id);
     req.onsuccess = () => {
       if (req.result !== undefined) return;
-      store.add(copy);
+      projectWriter(tx).add(copy);
       const history = paired.get(projects[i].id);
       if (history)
         tx.objectStore('project_history').add({

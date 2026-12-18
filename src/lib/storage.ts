@@ -1,3 +1,6 @@
+import { findStockPageById } from '../data/stockPages';
+import { projectCard, projectWriter } from './cards';
+import type { ProjectCard } from '../types';
 import { capture, recover, digest } from './vault';
 import {
   collection,
@@ -30,7 +33,7 @@ const ID_REGEX = /^[a-zA-Z0-9_-]{1,128}$/;
 
 // Local IndexedDB store for instant offline iPad support, full-res artwork caching & undo/redo history
 const DB_NAME = 'hearth_and_hue_studio_db';
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 const STORE_PROJECTS = 'projects';
 const STORE_HISTORY = 'project_history';
 const MAX_LOCAL_UNDO_SNAPSHOTS = 10;
@@ -56,6 +59,18 @@ function openLocalDb(): Promise<IDBDatabase> {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = () => {
       const database = req.result;
+      if (!database.objectStoreNames.contains('cards')) {
+        const cards = database.createObjectStore('cards', { keyPath: 'id' });
+        if (database.objectStoreNames.contains(STORE_PROJECTS)) {
+          const scan = req.transaction!.objectStore(STORE_PROJECTS).openCursor();
+          scan.onsuccess = () => {
+            const cursor = scan.result;
+            if (!cursor) return;
+            cards.put(projectCard(cursor.value));
+            cursor.continue();
+          };
+        }
+      }
       if (!database.objectStoreNames.contains(STORE_PROJECTS)) {
         database.createObjectStore(STORE_PROJECTS, { keyPath: 'id' });
       }
@@ -82,14 +97,31 @@ function openLocalDb(): Promise<IDBDatabase> {
   return cachedLocalDbPromise;
 }
 
-export async function loadLocalProjects(): Promise<SavedProject[]> {
+export const loadLocalProjects = () => readRows<SavedProject>(STORE_PROJECTS);
+export const loadGallery = () => readRows<ProjectCard>('cards');
+
+export async function resolveProject(card: ProjectCard, includePendingDelete = false): Promise<SavedProject> {
+  // Live cloud rows can arrive before the local cache transaction finishes.
+  if ('paintLayerDataUrl' in card) return card as SavedProject;
+  const db = await openLocalDb();
+  return new Promise((resolve, reject) => {
+    const req = db.transaction(STORE_PROJECTS).objectStore(STORE_PROJECTS).get(card.id);
+    req.onerror = () => reject(req.error);
+    req.onsuccess = () => {
+      if (!sameRevision(req.result, card) || (!includePendingDelete && req.result.pendingDelete)) reject(Error('Artwork changed'));
+      else resolve(req.result);
+    };
+  });
+}
+
+async function readRows<T extends ProjectCard>(name: string): Promise<T[]> {
   const database = await openLocalDb();
-  return await new Promise<SavedProject[]>((resolve, reject) => {
-    const tx = database.transaction(STORE_PROJECTS, 'readonly');
-    const store = tx.objectStore(STORE_PROJECTS);
+  return await new Promise<T[]>((resolve, reject) => {
+    const tx = database.transaction(name, 'readonly');
+    const store = tx.objectStore(name);
     const req = store.getAll();
     req.onsuccess = () => {
-      const rows = (req.result as SavedProject[]) || [];
+      const rows = (req.result as T[]) || [];
       rows.sort((a, b) => b.updatedAtMs - a.updatedAtMs);
       resolve(rows);
     };
@@ -102,18 +134,18 @@ type HistoryWindow = Omit<PersistedProjectHistory, 'projectId' | 'updatedAtMs'>;
 // Serialize the compare and both writes across tabs.
 async function changeLocal(
   id: string,
-  apply: (prior: SavedProject | undefined, projects: IDBObjectStore, history: IDBObjectStore) => void,
+  apply: (prior: SavedProject | undefined, projects: ReturnType<typeof projectWriter>, history: IDBObjectStore) => void,
 ) {
   const database = await openLocalDb();
   await new Promise<void>((resolve, reject) => {
-    const tx = database.transaction([STORE_PROJECTS, STORE_HISTORY], 'readwrite');
+    const tx = database.transaction([STORE_PROJECTS, STORE_HISTORY, 'cards'], 'readwrite');
     const store = tx.objectStore(STORE_PROJECTS);
     const read = store.get(id);
     tx.oncomplete = () => resolve();
     tx.onabort = () => reject(tx.error ?? Error('Local save aborted'));
     read.onsuccess = () => {
       try {
-        apply(read.result, store, tx.objectStore(STORE_HISTORY));
+        apply(read.result, projectWriter(tx), tx.objectStore(STORE_HISTORY));
       } catch (error) {
         reject(error);
         tx.abort();
@@ -402,6 +434,7 @@ export interface SaveProjectInput {
   category: string;
   sourceType: 'stock' | 'custom' | 'blank';
   stockPageId: string;
+  stockAsset?: string;
   lineStyle: LineStyle;
   thumbnailDataUrl: string;
   paintLayerDataUrl: string;
@@ -429,6 +462,7 @@ export async function commitStudioProject(
     category,
     sourceType: input.sourceType,
     stockPageId,
+    stockAsset: input.stockAsset,
     lineStyle: input.lineStyle,
     thumbnailDataUrl: input.thumbnailDataUrl,
     paintLayerDataUrl: input.paintLayerDataUrl,
@@ -458,7 +492,7 @@ function fingerprint(p: Partial<SavedProject>) {
   ]);
 }
 
-function sameRevision(a: SavedProject | undefined, b: SavedProject) {
+function sameRevision(a: SavedProject | undefined, b: ProjectCard) {
   return (
     a &&
     a.ownerId === b.ownerId &&
@@ -482,6 +516,8 @@ export async function uploadCommittedProject(input: SavedProject, user: User): P
     customLineArtDataUrl,
     fxLayerJson = '',
   } = input;
+  // The legacy cloud schema identifies stock art by ID alone.
+  if (input.stockAsset && input.stockAsset !== findStockPageById(stockPageId)?.imageUrl) return false;
   const ref = doc(db, 'projects', id);
   const thumbnailDataUrl = await fitDataUrlToLimit(
     input.thumbnailDataUrl,
@@ -637,13 +673,13 @@ export async function syncAllLocalProjectsToCloud(user: User): Promise<CloudSync
     return { uploaded: 0, failed: 0, totalLocal: 0 };
   }
 
-  const localRows = (await loadLocalProjects()).filter((p) => p.ownerId === user.uid);
+  const localRows = (await loadGallery()).filter((p) => p.ownerId === user.uid);
   let uploaded = 0;
   let failed = 0;
   for (const proj of localRows) {
     if (proj.syncedToCloud || proj.recovered) continue;
     try {
-      if (await uploadCommittedProject(proj, user)) {
+      if (await uploadCommittedProject(await resolveProject(proj, true), user)) {
         uploaded++;
       } else {
         failed++;
@@ -661,6 +697,7 @@ export async function syncAllLocalProjectsToCloud(user: User): Promise<CloudSync
 export function preferCloud(local: SavedProject | undefined, cloud: SavedProject): boolean {
   if (!local) return true;
   if (local.ownerId !== cloud.ownerId || !local.syncedToCloud) return false;
+  if (local.stockAsset && local.stockAsset !== findStockPageById(cloud.stockPageId)?.imageUrl) return false;
   if (local.paintLayerDataUrl && !cloud.paintLayerDataUrl) return false;
   if (cloud.cloudBase && local.cloudBase === cloud.cloudBase) return false;
   return cloud.updatedAtMs > local.updatedAtMs;
@@ -678,14 +715,14 @@ export async function cacheCloudProjectsLocally(cloudProjects: SavedProject[]): 
   );
   // Read and compare under the write lock, including when a second tab saves.
   return new Promise<boolean>((resolve, reject) => {
-    const tx = database.transaction(STORE_PROJECTS, 'readwrite');
+    const tx = database.transaction([STORE_PROJECTS, 'cards'], 'readwrite');
     const store = tx.objectStore(STORE_PROJECTS);
     let changed = false;
     for (const cloud of prepared) {
       const request = store.get(cloud.id);
       request.onsuccess = () => {
         if (preferCloud(request.result, cloud) && request.result?.cloudBase !== cloud.cloudBase) {
-          store.put(cloud);
+          projectWriter(tx).put(cloud);
           changed = true;
         }
       };

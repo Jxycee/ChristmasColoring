@@ -101,3 +101,49 @@ node lab/input.mjs $p chromium 20
 Before the fix Chromium showed a lingering hover ring and 3,114 marker preview pixels after pinch or blur. Chromium and WebKit now clear the preview on pinch, blur, pointer cancellation and lost capture. The next stroke and Undo passed. Both engines also passed the save and vault drills.
 
 The 20-cycle run opens synthetic art, draws and exits in one document. After forced collection at cycles 1, 5, 10, 15 and 20, Chromium reported 540 nodes, 288 listeners and zero on-page canvases each time. Earlier apparent growth included detached elements held by DevTools. The harness now waits through locators and transfers the fixture inside the page. The 5% post-warmup tolerance flags DOM growth for review. These counters cannot establish GPU memory use or physical iPad and Pencil behavior.
+
+## P1 gallery, offline collections and history
+
+Demo HTML SHA-256 FF0BB68DA0C89B212E8EAE1242B08B6D850702609E80EBE0D193387E3F786B75. Use the demo build above. The offline test serves that build on a separate loopback port, replaces catalog art with synthetic fixtures, and uses a fresh service worker and profile. The performance test uses the storage bundle with fake cloud functions. Repeat the save, input, vault and emulator drills above after changes.
+
+```powershell
+node lab/performance.mjs $p
+node lab/offline.mjs $p chromium
+node lab/offline.mjs $p webkit
+```
+
+### Gallery
+
+IndexedDB v3 adds cards and populates them from project rows in the upgrade transaction. Aborting during backfill left v2 retryable with all 100 synthetic records. Both browsers passed order, cover, stale revision and deletion checks. Each project write also updates its card, including vault recovery and cloud conflicts. Synced rows no longer need to be loaded in full to find pending uploads. The live Firestore subscription still receives full records.
+
+Before rollout, export and verify the original vault. Close older tabs. An older build explicitly opening version 2 cannot open a profile already upgraded to version 3. A rollback build would need a compatible database reader and writer. Never delete the database to downgrade.
+
+Five-run median milliseconds for 100 synthetic projects with JPEG covers and 470,000 characters of layer payload each. First cover includes decoding one image and two animation frames in a test page. It excludes React layout and app startup.
+
+| Engine | Full rows | Cards | First cover before | First cover after | Fetch one project |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Chromium | 101.1 | 14.8 | 105.5 | 33.2 | 0.8 |
+| WebKit | 64 | 16 | 78 | 46 | 16 |
+
+WebKit missed the first-cover halving target. Save tests also verified a JPEG cover, a 2400 by 3200 gallery PNG and exact restored paint and Undo.
+
+### Offline collections
+
+Select a category in the library, Color by Number or Mystery Mosaic and use Save offline. Only a controlled page can report readiness. A collection needs every referenced file in the explicit cache. Each cache write follows MIME, digest and image decode or JSON checks. Retry skips completed files. Cold offline launch and drawing were exercised through the library. The synthetic server stops responding during the offline leg. The test changes the catalog bytes and worker precache revisions, waits for a user-approved update, and confirms the earlier asset remains cached. It also tests opt-out, mismatched bytes, injected quota failure and retry. This does not certify every puzzle or OS eviction behavior.
+
+The build emits 526 hashed files (123,480,578 bytes) alongside the original paths for compatibility. They are excluded from shell precaching. Downloaded revisions remain until browser eviction or user storage management. Keep a backup. New local stock saves pin their artwork URL. A differing catalog revision prevents sending that painting to the ID-only cloud schema. Legacy and cloud-only rows lack historical hashes. Keep stock IDs stable and do not replace published art in place.
+
+### Undo and Redo
+
+History retains up to 25 states and shares unchanged 32-row bands. Buffered commits report the same bounds used to draw. Other operations inspect the full surface. Persisted PNG and paired FX history formats are unchanged. Thumbnails and gallery PNG downloads use asynchronous blob encoding.
+
+For 25 small-stroke states, distinct retained RGBA buffers totaled 9,734,400 bytes versus 108,000,000 for full copies. Broad fills reached 108,000,000 bytes. This excludes transient copies, encoded data and GPU allocations. Byte comparisons passed through eviction, full Undo and Redo, a branch and a broad fill.
+
+Mean milliseconds for 192 restore operations and 30 captures per path in one desktop run.
+
+| Engine | Full restore | Shared restore | Full read | Buffered capture | Unbounded area capture |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Chromium | 0.435 | 0.044 | 3.88 | 0.13 | 3.47 |
+| WebKit | 1.010 | 0.229 | 2.27 | 0.27 | 5.47 |
+
+The full-area path can cost more, especially on WebKit. These measurements exclude persistence, FX rendering and display latency. Physical iPad, Pencil, sustained memory and thermal checks remain open.

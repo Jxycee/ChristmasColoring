@@ -1,3 +1,4 @@
+import { capturePaint, restoreFrame, type PaintFrame, type PaintRows } from '../lib/paintHistory';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
@@ -151,7 +152,7 @@ interface ColoringStudioProps {
 }
 
 interface HistoryEntry {
-  imageData: ImageData;
+  imageData: PaintFrame;
   dataUrl?: string;
   fxStrokes: FxStroke[];
 }
@@ -383,11 +384,11 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
   const refPipDragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null);
   const refPreviewUrl = useMemo(() => {
     if (session.sourceType === 'stock' && session.stockPageId) {
-      const stock = findStockPageById(session.stockPageId);
+      const stock = findStockPageById(session.stockPageId, session.stockAsset);
       return stock ? getStockPagePreviewUrl(stock) : '';
     }
     return session.customLineArtDataUrl || '';
-  }, [session.sourceType, session.stockPageId, session.customLineArtDataUrl]);
+  }, [session.sourceType, session.stockPageId, session.stockAsset, session.customLineArtDataUrl]);
   const [stayInLines, setStayInLines] = useState<boolean>(() => {
     try {
       return localStorage.getItem('hh_stay_in_lines') === 'true';
@@ -601,7 +602,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
       const c = getEncodeCanvas();
       const ctx = c.getContext('2d');
       if (!ctx) return '';
-      ctx.putImageData(entry.imageData, 0, 0);
+      restoreFrame(ctx, entry.imageData);
       const url = c.toDataURL('image/png');
       entry.dataUrl = url;
       return url;
@@ -610,7 +611,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
   );
 
   const decodeSnapshotToEntry = useCallback(
-    async (dataUrl: string, fxJson?: string): Promise<HistoryEntry | null> => {
+    async (dataUrl: string, fxJson?: string, previous?: PaintFrame): Promise<HistoryEntry | null> => {
       if (!dataUrl) return null;
       try {
         const c = getEncodeCanvas();
@@ -618,7 +619,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
         if (!ctx) return null;
         await restorePaint(ctx, dataUrl);
         return {
-          imageData: ctx.getImageData(0, 0, CANVAS_W, CANVAS_H),
+          imageData: capturePaint(ctx, previous),
           dataUrl,
           fxStrokes: parseFxStrokes(fxJson),
         };
@@ -629,7 +630,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
     [getEncodeCanvas]
   );
 
-  const buildFastThumbnailDataUrl = useCallback((): string => {
+  const buildFastThumbnailDataUrl = useCallback((): Promise<string> => {
     if (!thumbCanvasRef.current) {
       const c = document.createElement('canvas');
       c.width = 420;
@@ -638,7 +639,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
     }
     const out = thumbCanvasRef.current;
     const ctx = out.getContext('2d');
-    if (!ctx) return '';
+    if (!ctx) throw Error('Thumbnail unavailable');
     ctx.fillStyle = '#FCFBF8';
     ctx.fillRect(0, 0, out.width, out.height);
     if (paintCanvasRef.current) {
@@ -655,7 +656,16 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
     if (lineArtCanvasRef.current) {
       ctx.drawImage(lineArtCanvasRef.current, 0, 0, out.width, out.height);
     }
-    return out.toDataURL('image/jpeg', 0.8);
+    // toBlob snapshots the canvas at invocation, before another save can draw.
+    return new Promise<string>((resolve) => {
+      out.toBlob(blob => {
+        if (!blob) return resolve('');
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = () => resolve('');
+        reader.readAsDataURL(blob);
+      }, 'image/jpeg', 0.8);
+    });
   }, []);
 
   const flushPendingCloudSync = useCallback((): Promise<void> => {
@@ -724,7 +734,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
     }
 
     const fxLayerJson = serializeFxStrokes(fxStrokesRef.current);
-    const thumbnailDataUrl = buildFastThumbnailDataUrl();
+    const thumbnail = buildFastThumbnailDataUrl();
 
     const payload: SaveProjectInput = {
       id: targetId,
@@ -732,14 +742,15 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
       category: currentSession.category,
       sourceType: currentSession.sourceType,
       stockPageId: currentSession.stockPageId,
+      stockAsset: currentSession.stockAsset,
       lineStyle: currentSession.lineStyle,
-      thumbnailDataUrl,
+      thumbnailDataUrl: '',
       paintLayerDataUrl,
       customLineArtDataUrl: currentSession.customLineArtDataUrl,
       fxLayerJson,
     };
 
-    return { payload, history: { undoSnapshots, redoSnapshots, undoFxSnapshots, redoFxSnapshots } };
+    return { payload, thumbnail, history: { undoSnapshots, redoSnapshots, undoFxSnapshots, redoFxSnapshots } };
   }, [buildFastThumbnailDataUrl, ensureEntryDataUrl]);
 
   const persistCurrentState = useCallback(
@@ -768,8 +779,9 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
       };
       // Capture before yielding so another gesture cannot change this revision.
       try {
-        const { payload, history } = captureProject();
+        const { payload, thumbnail, history } = captureProject();
         localSaveChainRef.current = localSaveChainRef.current.then(async () => {
+          payload.thumbnailDataUrl = await thumbnail;
           payload.id = projectIdRef.current;
           const saved = await commitStudioProject(payload, activeUser, created, history, lastRevision.current);
           lastRevision.current = saved.localRevision!;
@@ -804,13 +816,14 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
   }, []);
 
   const pushHistorySnapshot = useCallback(
-    (autosave = true) => {
+    (autosave = true, rows?: PaintRows) => {
       const canvas = paintCanvasRef.current;
       const ctx = canvas?.getContext('2d', { willReadFrequently: true });
       if (!canvas || !ctx) return;
 
+      const {entries, index} = historyStackRef.current;
       const entry: HistoryEntry = {
-        imageData: ctx.getImageData(0, 0, canvas.width, canvas.height),
+        imageData: capturePaint(ctx, entries[index]?.imageData, rows),
         fxStrokes: cloneFxStrokes(fxStrokesRef.current),
       };
       historyStackRef.current = pushToHistoryStack(
@@ -882,11 +895,11 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
   );
 
   const applyHistoryEntry = useCallback(
-    (entry: HistoryEntry) => {
+    (entry: HistoryEntry, previous?: PaintFrame) => {
       const canvas = paintCanvasRef.current;
       const ctx = canvas?.getContext('2d', { willReadFrequently: true });
       if (!canvas || !ctx) return;
-      ctx.putImageData(entry.imageData, 0, 0);
+      restoreFrame(ctx, entry.imageData, previous);
       fxStrokesRef.current = cloneFxStrokes(entry.fxStrokes);
       activeFxStrokeRef.current = null;
       setHasAnimatedFx(fxStrokesRef.current.length > 0);
@@ -899,8 +912,11 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
   const handleUndo = useCallback(() => {
     const nextState = stepUndoInStack(historyStackRef.current);
     if (nextState.index === historyStackRef.current.index) return;
+    // During an active stroke the live canvas may differ from its history entry.
+    const previous = drawingPointerIdRef.current === null
+      ? nextState.entries[historyStackRef.current.index]?.imageData : undefined;
     historyStackRef.current = nextState;
-    applyHistoryEntry(nextState.entries[nextState.index]);
+    applyHistoryEntry(nextState.entries[nextState.index], previous);
     syncHistoryFlags();
     showSaveFeedback('Undid', 1100);
     void persistCurrentState({ showToast: false });
@@ -909,8 +925,11 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
   const handleRedo = useCallback(() => {
     const nextState = stepRedoInStack(historyStackRef.current);
     if (nextState.index === historyStackRef.current.index) return;
+    // During an active stroke the live canvas may differ from its history entry.
+    const previous = drawingPointerIdRef.current === null
+      ? nextState.entries[historyStackRef.current.index]?.imageData : undefined;
     historyStackRef.current = nextState;
-    applyHistoryEntry(nextState.entries[nextState.index]);
+    applyHistoryEntry(nextState.entries[nextState.index], previous);
     syncHistoryFlags();
     showSaveFeedback('Redid', 1100);
     void persistCurrentState({ showToast: false });
@@ -1522,7 +1541,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
       // Load Line Art Layer
       try {
         if (session.sourceType === 'stock' && session.stockPageId) {
-          const stock = findStockPageById(session.stockPageId);
+          const stock = findStockPageById(session.stockPageId, session.stockAsset);
           if (!stock) throw new Error('Missing stock page');
           const img = await loadHtmlImage(getStockPagePreviewUrl(stock));
           if (!cancelled) renderRasterLineArtToOverlay(img, lineCanvas);
@@ -1553,7 +1572,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
 
       const currentEntry: HistoryEntry = {
         dataUrl: session.initialPaintLayerDataUrl,
-        imageData: pCtx.getImageData(0, 0, CANVAS_W, CANVAS_H),
+        imageData: capturePaint(pCtx),
         fxStrokes: cloneFxStrokes(initialFx),
       };
 
@@ -1567,7 +1586,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
           const undoUrls = persistedHistory.undoSnapshots.slice(-MAX_PERSISTED_UNDO);
           const undoFx = (persistedHistory.undoFxSnapshots || []).slice(-MAX_PERSISTED_UNDO);
           for (let i = 0; i < undoUrls.length; i++) {
-            const entry = await decodeSnapshotToEntry(undoUrls[i], undoFx[i]);
+            const entry = await decodeSnapshotToEntry(undoUrls[i], undoFx[i], (restoredUndo.at(-1) ?? currentEntry).imageData);
             if (cancelled) return;
             if (!entry) throw new Error('Undo image unreadable');
             restoredUndo.push(entry);
@@ -1576,7 +1595,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
           const redoUrls = persistedHistory.redoSnapshots.slice(0, MAX_PERSISTED_REDO);
           const redoFx = (persistedHistory.redoFxSnapshots || []).slice(0, MAX_PERSISTED_REDO);
           for (let i = 0; i < redoUrls.length; i++) {
-            const entry = await decodeSnapshotToEntry(redoUrls[i], redoFx[i]);
+            const entry = await decodeSnapshotToEntry(redoUrls[i], redoFx[i], (restoredRedo.at(-1) ?? currentEntry).imageData);
             if (cancelled) return;
             if (!entry) throw new Error('Redo image unreadable');
             restoredRedo.push(entry);
@@ -2059,6 +2078,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
     resetBrushStrokeState(engineStateRef.current);
     setLivePressure(0);
 
+    let rows: PaintRows | undefined;
     const previewClearCtx = strokePreviewCanvasRef.current?.getContext('2d');
     if (previewClearCtx) {
       previewClearCtx.clearRect(0, 0, CANVAS_W, CANVAS_H);
@@ -2068,7 +2088,9 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
       bufferedActiveRef.current = false;
       const paintCtx = paintCanvasRef.current?.getContext('2d', { willReadFrequently: true });
       if (paintCtx) {
-        getPooledStrokeBuffer().commitTo(
+        const buffer = getPooledStrokeBuffer();
+        rows = buffer.paintRows;
+        buffer.commitTo(
           paintCtx,
           brush.opacity,
           getStrokeCompositeOp(brush.type)
@@ -2087,7 +2109,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
       drawFxCanvasNow(fxTimeSecRef.current);
     }
 
-    pushHistorySnapshot();
+    pushHistorySnapshot(true, rows);
 
     // Track very brief stationary taps/clicks so a double-tap/double-click view reset leaves zero stray dots
     if (
@@ -2164,7 +2186,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
 
       // Re-render stock page line art cleanly at full HD output resolution
       if (outW > CANVAS_W && session.sourceType === 'stock' && session.stockPageId) {
-        const stock = findStockPageById(session.stockPageId);
+        const stock = findStockPageById(session.stockPageId, session.stockAsset);
         if (stock) {
           try {
             const hdLineCanvas = document.createElement('canvas');
@@ -2266,7 +2288,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
       // Build crisp 1080x1440 line art for video if stock page
       let videoLineCanvas: HTMLCanvasElement = lineCanvas;
       if (session.sourceType === 'stock' && session.stockPageId) {
-        const stock = findStockPageById(session.stockPageId);
+        const stock = findStockPageById(session.stockPageId, session.stockAsset);
         if (stock) {
           try {
             const hdLine = document.createElement('canvas');

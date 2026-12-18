@@ -14,6 +14,12 @@ writeFileSync(
   source
     .slice(0, end)
     .replace(
+      '    return route.continue();',
+      `    if (/^\\/(art|src\\/assets|assets\\/cbn)\\//.test(url.pathname))
+      return route.fulfill({path: FIXTURE_PNG, contentType: 'image/png'});
+    return route.continue();`,
+    )
+    .replace(
       "page.waitForSelector('canvas.studio-canvas-surface',",
       "page.locator('canvas.studio-canvas-surface').waitFor(",
     )

@@ -296,6 +296,10 @@ export class PooledStrokeBuffer {
     this.maskCtx = maskCtx;
   }
 
+  public get paintRows() {
+    return this.hasDirty ? { top: this.dirtyMinY, bottom: this.dirtyMaxY } : undefined;
+  }
+
   public get isActive(): boolean {
     return this.active;
   }

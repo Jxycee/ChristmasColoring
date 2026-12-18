@@ -192,6 +192,7 @@ export interface SavedProject {
   category: string;
   sourceType: 'stock' | 'custom' | 'blank';
   stockPageId: string;
+  stockAsset?: string;
   lineStyle: LineStyle;
   thumbnailDataUrl: string;
   paintLayerDataUrl: string;
@@ -215,8 +216,11 @@ export interface StudioSession {
   category: string;
   sourceType: 'stock' | 'custom' | 'blank';
   stockPageId: string;
+  stockAsset?: string;
   lineStyle: LineStyle;
   customLineArtDataUrl: string;
   initialPaintLayerDataUrl?: string;
   initialFxLayerJson?: string;
 }
+
+export type ProjectCard = Omit<SavedProject, 'paintLayerDataUrl' | 'customLineArtDataUrl' | 'fxLayerJson'>;

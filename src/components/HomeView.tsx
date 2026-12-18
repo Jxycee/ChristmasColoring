@@ -14,7 +14,7 @@ import {
 import type {
   AppView,
   ColoringCategory,
-  SavedProject,
+  ProjectCard,
   StockColoringPage,
 } from '../types';
 import {
@@ -33,14 +33,14 @@ const ATELIER_HERO_IMAGE = '/src/assets/images/hero_atelier_spread_1796418614599
 
 interface HomeViewProps {
   user: User | null;
-  recentProjects: SavedProject[];
+  recentProjects: ProjectCard[];
   totalSavedCount: number;
   onNavigate: (view: AppView) => void;
   onOpenCategory: (category: ColoringCategory) => void;
   onOpenCbnCategory?: (category: string) => void;
   onOpenCbnPage?: (page: ColorByNumberGalleryItem) => void;
   onOpenMosaicCategory?: (category: string) => void;
-  onOpenProject: (project: SavedProject) => void;
+  onOpenProject: (project: ProjectCard) => void;
   onPreviewStockPage: (page: StockColoringPage) => void;
   onStartBlankCanvas: () => void;
   onSignIn: () => void;

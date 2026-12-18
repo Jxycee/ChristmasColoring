@@ -1,3 +1,4 @@
+import { OfflinePack } from './OfflinePack';
 import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, CheckCircle2, Search, X } from 'lucide-react';
 import { COLOR_BY_NUMBER_PAGES } from '../data/colorByNumberPages';
@@ -335,6 +336,11 @@ export const ColorByNumberView: React.FC<ColorByNumberViewProps> = ({
           )}
         </div>
       </div>
+
+      {selectedCategory !== 'All' && (
+        <OfflinePack key={selectedCategory} category={selectedCategory}
+          files={COLOR_BY_NUMBER_PAGES.filter(p => p.category === selectedCategory).flatMap(p => [p.artImageUrl, p.thumbUrl, p.idMapUrl, p.metaUrl, p.referenceColorUrl, p.stockImageUrl])} />
+      )}
 
       {/* Empty Filter State */}
       {filteredPages.length === 0 && (

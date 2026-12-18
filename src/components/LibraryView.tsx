@@ -1,3 +1,4 @@
+import { OfflinePack } from './OfflinePack';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Eye, Search, X } from 'lucide-react';
 import type { ColoringCategory, StockColoringPage } from '../types';
@@ -162,6 +163,11 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           );
         })}
       </div>
+
+      {selectedCategory !== 'All' && (
+        <OfflinePack key={selectedCategory} category={selectedCategory}
+          files={STOCK_COLORING_PAGES.filter(p => p.category === selectedCategory).map(p => p.imageUrl)} />
+      )}
 
       {/* Coloring Pages Grid */}
       {displayedPages.length === 0 ? (

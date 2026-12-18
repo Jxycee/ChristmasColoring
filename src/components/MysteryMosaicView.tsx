@@ -1,3 +1,4 @@
+import { OfflinePack } from './OfflinePack';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
@@ -446,6 +447,11 @@ export const MysteryMosaicView: React.FC<MysteryMosaicViewProps> = ({
           })}
         </div>
       </section>
+
+      {selectedCategory !== 'All' && (
+        <OfflinePack key={selectedCategory} category={selectedCategory}
+          files={MYSTERY_MOSAIC_ITEMS.filter(p => p.category === selectedCategory).map(p => p.artImageUrl)} />
+      )}
 
       {/* Mystery Grid */}
       {filteredItems.length === 0 ? (

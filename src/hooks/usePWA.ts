@@ -98,6 +98,7 @@ export function useOnlineStatus(): boolean {
  */
 export function usePWAUpdate() {
   const [updateReady, setUpdateReady] = useState(false);
+  const reloadRequested = useRef(false);
   const updateSwRef = useRef<((reloadPage?: boolean) => Promise<void>) | null>(null);
   const regRef = useRef<ServiceWorkerRegistration | null>(null);
   const hadControllerRef = useRef<boolean>(
@@ -121,6 +122,11 @@ export function usePWAUpdate() {
         // Check for a fresh deploy immediately after registration
         void registration.update().catch(() => {});
       },
+      onNeedReload() {
+        // A different tab accepting the update must not reload this canvas.
+        if (reloadRequested.current) window.location.reload();
+        else setUpdateReady(true);
+      },
       onNeedRefresh() {
         setUpdateReady(true);
       },
@@ -130,7 +136,7 @@ export function usePWAUpdate() {
     });
     updateSwRef.current = updateSW;
 
-    // With skipWaiting + clientsClaim, controllerchange fires as soon as a newer version takes over
+    // A different tab can accept an update while this tab is open.
     const onControllerChange = () => {
       if (hadControllerRef.current) {
         setUpdateReady(true);
@@ -162,7 +168,8 @@ export function usePWAUpdate() {
 
   const applyUpdate = useCallback(async () => {
     setUpdateReady(false);
-    if (updateSwRef.current) {
+    if (regRef.current?.waiting && updateSwRef.current) {
+      reloadRequested.current = true;
       try {
         await updateSwRef.current(true);
         return;

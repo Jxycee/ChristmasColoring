@@ -5,12 +5,14 @@ import { auth, signInWithGoogle, signOutUser } from './lib/firebase';
 import {
   cacheCloudProjectsLocally,
   deleteProjectHybrid,
-  loadLocalProjects,
+  loadGallery,
+  resolveProject,
   renameProjectHybrid,
   subscribeUserCloudProjects,
   syncAllLocalProjectsToCloud,
   syncUserProfileToCloud,
 } from './lib/storage';
+import { projectCard } from './lib/cards';
 import { usePWAUpdate } from './hooks/usePWA';
 import { OfflineIndicator, PWAUpdateBanner } from './components/PWAInstallButton';
 import type {
@@ -18,6 +20,7 @@ import type {
   ColoringCategory,
   LineStyle,
   SavedProject,
+  ProjectCard,
   StockColoringPage,
   StudioSession,
 } from './types';
@@ -152,7 +155,7 @@ function StudioAppShell() {
     saveThemePreference(nextPref);
   }, [isDarkMode]);
 
-  const [localProjects, setLocalProjects] = useState<SavedProject[]>([]);
+  const [localProjects, setLocalProjects] = useState<ProjectCard[]>([]);
   const [cloudProjects, setCloudProjects] = useState<SavedProject[]>([]);
 
   const [previewPage, setPreviewPage] = useState<StockColoringPage | null>(null);
@@ -224,7 +227,7 @@ function StudioAppShell() {
   // Load device IndexedDB projects immediately on mount
   const refreshLocalProjects = useCallback(async () => {
     try {
-      setLocalProjects(await loadLocalProjects());
+      setLocalProjects(await loadGallery());
     } catch {
       setSyncNotice('Could not read this device’s artwork. The list may be incomplete.');
     }
@@ -316,7 +319,7 @@ function StudioAppShell() {
   }, [refreshLocalProjects, runCloudUploadSync]);
 
   const mergedProjects = useMemo(() => {
-    const map = new Map<string, SavedProject>();
+    const map = new Map<string, ProjectCard>();
     const owner = user?.uid ?? 'local';
     for (const p of localProjects) {
       if (p.ownerId === owner) map.set(p.id, p);
@@ -333,7 +336,7 @@ function StudioAppShell() {
     return ordered.map((proj, idx) => ({
       id: proj.id,
       title: proj.title,
-      thumbnailUrl: proj.thumbnailDataUrl || proj.customLineArtDataUrl || '',
+      thumbnailUrl: proj.thumbnailDataUrl || '',
       pageNumber: idx + 1,
     }));
   }, [mergedProjects]);
@@ -395,6 +398,7 @@ function StudioAppShell() {
         category: page.category,
         sourceType: 'stock',
         stockPageId: page.id,
+        stockAsset: page.imageUrl.startsWith('/art/') ? page.imageUrl : undefined,
         lineStyle: page.lineStyle,
         customLineArtDataUrl: '',
       },
@@ -436,7 +440,16 @@ function StudioAppShell() {
     );
   };
 
-  const handleOpenSavedProject = (project: SavedProject) => {
+  const handleOpenSavedProject = async (card: ProjectCard) => {
+    let project: SavedProject;
+    try {
+      project = await resolveProject(card);
+      if ((auth.currentUser?.uid ?? 'local') !== project.ownerId) return;
+    } catch {
+      setSyncNotice('Artwork changed or unavailable. Check the refreshed gallery.');
+      await refreshLocalProjects();
+      return;
+    }
     launchStudioWithBookFlip(
       {
         projectId: project.id,
@@ -446,6 +459,9 @@ function StudioAppShell() {
         category: project.category,
         sourceType: project.sourceType,
         stockPageId: project.stockPageId,
+        stockAsset: project.stockAsset ?? (project.sourceType === 'stock'
+          ? STOCK_COLORING_PAGES.find(p => p.id === project.stockPageId && p.imageUrl.startsWith('/art/'))?.imageUrl
+          : undefined),
         lineStyle: project.lineStyle,
         customLineArtDataUrl: project.customLineArtDataUrl,
         initialPaintLayerDataUrl: project.paintLayerDataUrl,
@@ -456,17 +472,17 @@ function StudioAppShell() {
   };
 
   const handleProjectSaved = (saved: SavedProject) => {
-    setLocalProjects(rows => [saved, ...rows.filter(row => row.id !== saved.id)]);
+    setLocalProjects(rows => [projectCard(saved), ...rows.filter(row => row.id !== saved.id)]);
   };
 
-  const handleRenameProject = async (project: SavedProject, newTitle: string) => {
-    try { await renameProjectHybrid(project, newTitle, user); }
+  const handleRenameProject = async (project: ProjectCard, newTitle: string) => {
+    try { await renameProjectHybrid(await resolveProject(project), newTitle, user); }
     catch { setSyncNotice('Rename stopped. Check the latest copy and retry.'); }
     await refreshLocalProjects();
   };
 
-  const handleDeleteProject = async (project: SavedProject) => {
-    try { await deleteProjectHybrid(project, user); }
+  const handleDeleteProject = async (project: ProjectCard) => {
+    try { await deleteProjectHybrid(await resolveProject(project), user); }
     catch { setSyncNotice('Delete stopped. Check the latest copy and retry.'); }
     await refreshLocalProjects();
   };
