@@ -35,6 +35,8 @@ import {
   drawSoftColorMergeFade,
   formatMosaicCode,
   loadMosaicProgress,
+  restoreMosaic,
+  mosaicRevision,
   readMosaicSavedMeta,
   renderMosaicProgressThumb,
   saveMosaicProgress,
@@ -308,13 +310,14 @@ export const MysteryMosaicStudio: React.FC<MysteryMosaicStudioProps> = ({
           targetGrid.totalCells,
           nextGridStyle,
           nextBackdrop,
-          thumb
+          thumb,
+          mosaicRevision(item)
         );
       };
       if (immediate) commit();
       else saveTimerRef.current = window.setTimeout(commit, 320);
     },
-    [item.id]
+    [item]
   );
 
   // Build deterministic mosaic grid on mount
@@ -325,40 +328,7 @@ export const MysteryMosaicStudio: React.FC<MysteryMosaicStudioProps> = ({
     buildMysteryMosaicGrid(item, ac.signal)
       .then((built) => {
         if (ac.signal.aborted) return;
-        const saved = loadMosaicProgress(item.id);
-        const meta = readMosaicSavedMeta(item.id);
-        let validOrder: number[];
-        let validSet: Set<number>;
-
-        if (meta && meta.totalCount > 0 && meta.totalCount !== built.totalCells) {
-          // Smoothly migrate saved progress if grid resolution was upgraded
-          if (meta.completed || meta.filledCount >= meta.totalCount) {
-            validOrder = Array.from({ length: built.totalCells }, (_, i) => i);
-            validSet = new Set(validOrder);
-          } else {
-            const oldCols = Math.max(1, Math.round(Math.sqrt(meta.totalCount * (3 / 4))));
-            const oldRows = Math.max(1, Math.round(meta.totalCount / oldCols));
-            const oldFilled = new Set(saved.order);
-            validOrder = [];
-            for (let r = 0; r < built.rows; r++) {
-              const or = Math.min(oldRows - 1, Math.floor((r / built.rows) * oldRows));
-              for (let c = 0; c < built.cols; c++) {
-                const oc = Math.min(oldCols - 1, Math.floor((c / built.cols) * oldCols));
-                if (oldFilled.has(or * oldCols + oc)) {
-                  validOrder.push(r * built.cols + c);
-                }
-              }
-            }
-            validSet = new Set(validOrder);
-          }
-          // Update stored metadata to new grid dimensions cleanly
-          const migratedThumb = renderMosaicProgressThumb(built, validSet, gridStyle, backdrop);
-          saveMosaicProgress(item.id, validOrder, built.totalCells, gridStyle, backdrop, migratedThumb);
-        } else {
-          validOrder = saved.order.filter((idx) => idx >= 0 && idx < built.totalCells);
-          validSet = new Set(validOrder);
-        }
-
+        const {order: validOrder, filled: validSet} = restoreMosaic(item);
         fillOrderRef.current = validOrder;
         filledSetRef.current = validSet;
         setFilledSet(validSet);

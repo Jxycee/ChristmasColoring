@@ -25,6 +25,7 @@
  */
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
 
@@ -120,7 +121,9 @@ async function runLiveVisualAndBench() {
 
   let pw;
   try {
-    pw = await import('playwright');
+    pw = process.env.HH_KIT
+      ? createRequire(resolve(process.env.HH_KIT, 'visual/harness.mjs'))('playwright')
+      : await import('playwright');
   } catch {
     return { status: 'SKIP', reason: 'playwright not installed' };
   }
@@ -136,9 +139,16 @@ async function runLiveVisualAndBench() {
     clearTimeout(timer);
   }
 
-  const browser = await pw.chromium.launch({ headless: true });
+  const browser = await pw[args.includes('--webkit') ? 'webkit' : 'chromium'].launch({ headless: true });
   try {
     const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    // Serve only a blank test document and the local source modules.
+    await context.route('**/*', route => {
+      const url = new URL(route.request().url());
+      if (url.origin !== new URL(baseUrl).origin) return route.abort();
+      if (url.pathname === '/') return route.fulfill({ contentType:'text/html', body:'<!doctype html><body></body>' });
+      return route.continue();
+    });
     const page = await context.newPage();
     await page.goto(`${baseUrl}/?scratch=1`, { waitUntil: 'networkidle', timeout: 20000 });
 
@@ -504,6 +514,7 @@ async function main() {
   const report = {
     generatedAt: new Date().toISOString(),
     staticAudit,
+    engine: args.includes('--webkit') ? 'webkit' : 'chromium',
     liveStatus: live.status,
     liveReason: live.reason || null,
     bleedPixels: live.bleedPixels ?? null,
@@ -538,7 +549,9 @@ async function main() {
   );
   console.log(
     allOk
-      ? 'All Brush Craftsman invariants passed.'
+      ? (live.status === 'SKIP' ? 'Static checks only.' : slowBrushes.length
+        ? 'Correctness checks passed. Timing target missed.'
+        : 'Structural, bleed and timing checks passed.')
       : `Failure detected — inspect .scratch-qa/brush-efficiency-report.json`
   );
 

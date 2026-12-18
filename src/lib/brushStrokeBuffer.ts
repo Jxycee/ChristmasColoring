@@ -94,7 +94,7 @@ export interface ColorLockRegion {
  */
 export function buildLineArtBarrierMask(
   lineArtCanvas: HTMLCanvasElement,
-  alphaThreshold = 115
+  alphaThreshold = 110
 ): LineArtBarrierCache | null {
   const width = lineArtCanvas.width;
   const height = lineArtCanvas.height;
@@ -125,8 +125,7 @@ export function buildLineArtBarrierMask(
  * Fast scanline flood fill over the cached 1-channel barrier map to lock a stroke
  * inside the enclosed shape tapped by the user.
  *
- * - If the tap lands directly on a black ink line, checks a tiny 3px radius for the
- *   nearest open pixel so casual finger taps near an outline still lock reliably.
+ * - Require open paper. Ink has no reliable side.
  * - Dilates the resulting mask by 1px strictly into anti-aliased edge ink pixels
  *   so strokes tuck cleanly under outlines with zero white halo.
  */
@@ -137,29 +136,9 @@ export function computeColorLockRegionMask(
   reuseMask?: Uint8Array
 ): ColorLockRegion | null {
   const { width, height, barrier, edgeInk } = cache;
-  let sx = Math.floor(startX);
-  let sy = Math.floor(startY);
-  if (sx < 0 || sy < 0 || sx >= width || sy >= height) return null;
-
-  // Forgiving 3px nudge when a finger tap lands right on a dark outline
-  if (barrier[sy * width + sx]) {
-    let found = false;
-    for (let r = 1; r <= 3 && !found; r++) {
-      for (let dy = -r; dy <= r && !found; dy++) {
-        for (let dx = -r; dx <= r && !found; dx++) {
-          if (Math.abs(dx) !== r && Math.abs(dy) !== r) continue;
-          const nx = sx + dx;
-          const ny = sy + dy;
-          if (nx >= 0 && ny >= 0 && nx < width && ny < height && !barrier[ny * width + nx]) {
-            sx = nx;
-            sy = ny;
-            found = true;
-          }
-        }
-      }
-    }
-    if (!found) return null;
-  }
+  const sx = Math.floor(startX);
+  const sy = Math.floor(startY);
+  if (!(sx >= 0 && sy >= 0 && sx < width && sy < height) || barrier[sy * width + sx]) return null;
 
   const total = width * height;
   const mask =
@@ -461,6 +440,10 @@ export class PooledStrokeBuffer {
   public clipRectToMask(x: number, y: number, w: number, h: number): void {
     if (!this.activeColorLock || w <= 0 || h <= 0) return;
     this.ctx.save();
+    // Bound destination-in itself so it cannot clear earlier segments.
+    this.ctx.beginPath();
+    this.ctx.rect(x, y, w, h);
+    this.ctx.clip();
     this.ctx.globalCompositeOperation = 'destination-in';
     this.ctx.drawImage(this.maskCanvas, x, y, w, h, x, y, w, h);
     this.ctx.restore();
@@ -603,4 +586,36 @@ export function getPooledStrokeBuffer(): PooledStrokeBuffer {
     sharedStrokeBuffer = new PooledStrokeBuffer();
   }
   return sharedStrokeBuffer;
+}
+
+// A single open pixel can also be a real passage. Only bridge straight
+// hairline breaks by explicit choice. Never edit the line-art canvas or
+// chain inferred barriers into a wider closure.
+export function bridgeHairlines(cache: LineArtBarrierCache): LineArtBarrierCache {
+  const {width, height, barrier} = cache;
+  const closed = barrier.slice();
+  const edgeInk = cache.edgeInk.slice();
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = y * width + x;
+      if (barrier[i]) continue;
+      const vertical = y >= 2 && y+2 < height && barrier[i-width] && barrier[i+width] &&
+        barrier[i-2*width] && barrier[i+2*width];
+      const horizontal = x >= 2 && x+2 < width && barrier[i-1] && barrier[i+1] &&
+        barrier[i-2] && barrier[i+2];
+      if (vertical || horizontal) closed[i] = edgeInk[i] = 1;
+    }
+  }
+  return {width, height, barrier: closed, edgeInk};
+}
+
+// Retain only the most recent region per line layer. Never seed from fringe ink.
+const lastRegion = new WeakMap<LineArtBarrierCache, ColorLockRegion>();
+export function selectRegion(cache: LineArtBarrierCache | null, x: number, y: number) {
+  if (!cache || !(x >= 0 && x < cache.width && y >= 0 && y < cache.height)) return null;
+  const prior = lastRegion.get(cache);
+  if (prior?.mask[Math.floor(y) * cache.width + Math.floor(x)] === 1) return prior;
+  const next = computeColorLockRegionMask(cache, x, y);
+  if (next) lastRegion.set(cache, next);
+  return next;
 }

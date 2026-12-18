@@ -1,3 +1,4 @@
+import { dabSurface } from './dabSurface';
 import type { BrushSettings, BrushType, SpecialtyBrushType } from '../types';
 
 
@@ -139,29 +140,6 @@ const WHITE: SpecialtyRgb = { r: 255, g: 255, b: 255 };
 
 
 // ── 1. METALS & PATINA ──────────────────────────────────────────────────────
-
-
-let chromeScratchCanvas: HTMLCanvasElement | null = null;
-
-
-function getChromeScratch(sizePx: number): {
-  canvas: HTMLCanvasElement;
-  ctx: CanvasRenderingContext2D;
-} | null {
-  if (typeof document === 'undefined') return null;
-  const dim = Math.max(16, Math.min(256, Math.ceil(sizePx)));
-  if (!chromeScratchCanvas) {
-    chromeScratchCanvas = document.createElement('canvas');
-  }
-  if (chromeScratchCanvas.width < dim || chromeScratchCanvas.height < dim) {
-    const nextDim = Math.max(dim, chromeScratchCanvas.width, chromeScratchCanvas.height);
-    chromeScratchCanvas.width = nextDim;
-    chromeScratchCanvas.height = nextDim;
-  }
-  const ctx = chromeScratchCanvas.getContext('2d');
-  if (!ctx) return null;
-  return { canvas: chromeScratchCanvas, ctx };
-}
 
 
 interface ChromePalette {
@@ -319,7 +297,7 @@ function stampLiquidChrome(
   const r = Math.max(2, radius);
   const pad = 2;
   const dim = Math.ceil((r + pad) * 2);
-  const scratch = getChromeScratch(dim);
+  const scratch = dabSurface(dim);
   const pal = getChromePalette(baseRgb);
 
 
@@ -410,7 +388,7 @@ function stampLiquidChrome(
 
 
   sctx.save();
-  sctx.clearRect(0, 0, dim, dim);
+
 
 
   // 1. Paint soft-feathered circular dab mask so overlapping strokes blend smoothly like liquid metal

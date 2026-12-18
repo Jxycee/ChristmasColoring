@@ -58,7 +58,9 @@ import {
 } from '../lib/brushEngine';
 import {
   buildLineArtBarrierMask,
-  computeColorLockRegionMask,
+  selectRegion,
+  bridgeHairlines,
+  type ColorLockRegion,
   getPooledStrokeBuffer,
   getStrokeCompositeOp,
   shouldBufferStroke,
@@ -221,6 +223,8 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
   const fxCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const lineArtCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const barrierCacheRef = useRef<LineArtBarrierCache | null>(null);
+  const bridgedRef = useRef<LineArtBarrierCache | null>(null);
+  const [bridgeGaps, setBridgeGaps] = useState(false);
   const bufferedActiveRef = useRef<boolean>(false);
   const lastDrawBrushRef = useRef<BrushType>('marker');
   const viewportRef = useRef<HTMLDivElement | null>(null);
@@ -278,6 +282,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
     endY: number;
   } | null>(null);
   const fadeDragRef = useRef<{
+    region: ColorLockRegion;
     pointerId: number;
     startX: number;
     startY: number;
@@ -1518,6 +1523,9 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
 
     const initLayers = async () => {
       setLoadFailed(false);
+      barrierCacheRef.current = null;
+      bridgedRef.current = null;
+      setBridgeGaps(false);
       setPageLoading(true);
       projectIdRef.current = session.projectId;
       createdAtMsRef.current = session.createdAtMs ?? Date.now();
@@ -1729,6 +1737,9 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
     };
   };
 
+  const passOpacity = brush.type === 'marker' && brush.evenMarker
+    ? brush.opacity * brush.flow : brush.opacity;
+
   const resolveStrokePressure = (pt: StrokePoint): number => {
     if (!brush.pressureSensitivity) return 0.78;
     if (pt.pointerType === 'pen') {
@@ -1792,10 +1803,23 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
       return;
     }
 
+    const needsRegion = stayInLines || brush.type === 'fill';
+    const barriers = bridgeGaps ? bridgedRef.current : barrierCacheRef.current;
+    const region = needsRegion ? selectRegion(barriers, pt.x, pt.y) : null;
+    if (needsRegion && !region) {
+      showSaveFeedback('Start inside an outline', 1300);
+      return;
+    }
+    if (stayInLines && isAnimatedFxBrush(brush.type)) {
+      showSaveFeedback('Turn off Lock to use this tool', 1800);
+      return;
+    }
+
     // Tap-to-Fill Bucket tool (Solid + Magic Fills: Pillow 3D, Drag-Directed Fade, Metallic, Glitter)
-    if (brush.type === 'fill') {
+    if (brush.type === 'fill' && region) {
       if (magicFillMode === 'fade') {
         fadeDragRef.current = {
+          region,
           pointerId: e.pointerId,
           startX: pt.x,
           startY: pt.y,
@@ -1807,13 +1831,13 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
       }
       let filled = false;
       if (magicFillMode === 'solid') {
-        filled = floodFillRegion(canvas, lineCanvas, pt.x, pt.y, brush.color, 38);
+        filled = floodFillRegion(canvas, region, pt.x, pt.y, brush.color, 38);
       } else {
         const pCtx = canvas.getContext('2d', { willReadFrequently: true });
         if (pCtx) {
           filled = applyMagicRegionFill({
             paintCtx: pCtx,
-            lineArtCanvas: lineCanvas,
+            region,
             startX: pt.x,
             startY: pt.y,
             primaryHex: brush.color,
@@ -1836,6 +1860,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
       startTime: Date.now(),
     };
     resetBrushStrokeState(engineStateRef.current);
+    if (brush.type === 'blender') engineStateRef.current.blendMask = region?.mask;
     lastStrokePointRef.current = pt;
 
     // Animated Light FX brushes draw onto dedicated vector FX layer L2
@@ -1851,7 +1876,8 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
     }
 
     // Soft Eraser removes both Paint pixels AND intersecting Animated FX nodes
-    if (brush.type === 'eraser') {
+    // A vector node can span both sides. Locked erasing changes paint only.
+    if (brush.type === 'eraser' && !region) {
       const res = eraseFxStrokesAtSegment(
         fxStrokesRef.current,
         pt.x,
@@ -1872,22 +1898,13 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
       const startPt: StrokePoint = { ...pt, timestamp: e.timeStamp };
       if (shouldBufferStroke(brush.type, stayInLines)) {
         const buf = getPooledStrokeBuffer();
-        const lock =
-          stayInLines && barrierCacheRef.current
-            ? computeColorLockRegionMask(
-                barrierCacheRef.current,
-                startPt.x,
-                startPt.y,
-                buf.getReusableMaskArray(CANVAS_W, CANVAS_H)
-              )
-            : null;
-        buf.beginStroke(CANVAS_W, CANVAS_H, lock);
+        buf.beginStroke(CANVAS_W, CANVAS_H, region);
         bufferedActiveRef.current = true;
         renderBufferedBrushSegment(buf, startPt, startPt, brush, engineStateRef.current);
         const pCtx = strokePreviewCanvasRef.current?.getContext('2d');
         if (pCtx) {
           pCtx.clearRect(0, 0, CANVAS_W, CANVAS_H);
-          buf.renderPreviewTo(pCtx, brush.opacity, getStrokeCompositeOp(brush.type));
+          buf.renderPreviewTo(pCtx, passOpacity, getStrokeCompositeOp(brush.type));
         }
       } else {
         bufferedActiveRef.current = false;
@@ -1978,6 +1995,9 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
     const buf = useBuffered ? getPooledStrokeBuffer() : null;
     for (const ev of eventsToProcess) {
       const nextPt: StrokePoint = { ...clientToCanvasPoint(ev), timestamp: ev.timeStamp };
+      if (ev.type === 'pointerup' && nextPt.pressure === 0) {
+        nextPt.pressure = lastStrokePointRef.current.pressure;
+      }
       if (ev.pointerType === 'pen') {
         if (pressureLabelRef.current && ev.pressure > 0) {
           pressureLabelRef.current.textContent = `Pressure ${Math.round(ev.pressure * 100)}%`;
@@ -1988,7 +2008,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
           showSaveFeedback('Apple Pencil detected · Palm rejection on', 2400);
         }
       }
-      if (brush.type === 'eraser') {
+      if (brush.type === 'eraser' && !buf?.colorLockRegion) {
         const res = eraseFxStrokesAtSegment(
           fxStrokesRef.current,
           lastStrokePointRef.current.x,
@@ -2026,7 +2046,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
       const pCtx = strokePreviewCanvasRef.current?.getContext('2d');
       if (pCtx) {
         pCtx.clearRect(0, 0, CANVAS_W, CANVAS_H);
-        buf.renderPreviewTo(pCtx, brush.opacity, getStrokeCompositeOp(brush.type));
+        buf.renderPreviewTo(pCtx, passOpacity, getStrokeCompositeOp(brush.type));
       }
     }
 
@@ -2045,7 +2065,15 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
       }
       return;
     }
+    // Pointer release may carry the last real movement. Avoid another stamp
+    // for a stationary release and never incorporate predicted samples.
+    const last = lastStrokePointRef.current;
+    if (drawingPointerIdRef.current === e.pointerId && last) {
+      const end = clientToCanvasPoint(e);
+      if (Math.hypot(end.x - last.x, end.y - last.y) > 0.25) handleViewportPointerMove(e);
+    }
     if (fadeDragRef.current && fadeDragRef.current.pointerId === e.pointerId) {
+      handleViewportPointerMove(e);
       const drag = fadeDragRef.current;
       fadeDragRef.current = null;
       setFadeDragGuide(null);
@@ -2056,7 +2084,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
         const dist = Math.hypot(drag.endX - drag.startX, drag.endY - drag.startY);
         const filled = applyMagicRegionFill({
           paintCtx: pCtx,
-          lineArtCanvas: lineCanvas,
+          region: drag.region,
           startX: drag.startX,
           startY: drag.startY,
           endX: dist >= 8 ? drag.endX : undefined,
@@ -2092,7 +2120,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
         rows = buffer.paintRows;
         buffer.commitTo(
           paintCtx,
-          brush.opacity,
+          passOpacity,
           getStrokeCompositeOp(brush.type)
         );
       } else {
@@ -2925,7 +2953,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
               >
                 <Lock className="w-4 h-4" />
                 <span className="text-[10px] font-medium leading-none tracking-tight whitespace-nowrap">
-                  Lock
+                  {stayInLines ? 'Locked' : 'Freehand'}
                 </span>
               </button>
               {coreToolPresets.map((preset) => {
@@ -3204,6 +3232,16 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
                 </div>
               </button>
 
+              {(brush.type === 'pencil' || brush.type === 'marker') && (
+                <button type="button"
+                  className="shrink-0 rounded-full border px-3 py-2 text-xs aria-pressed:bg-[#1E4D3B] aria-pressed:text-white"
+                  aria-pressed={!!(brush.type === 'pencil' ? brush.spacedPencil : brush.evenMarker)}
+                  onClick={() => setBrush(b => b.type === 'pencil'
+                    ? {...b, spacedPencil: !b.spacedPencil}
+                    : {...b, evenMarker: !b.evenMarker})}>
+                  {brush.type === 'pencil' ? 'Even grain' : 'Even ink'}
+                </button>
+              )}
               {brush.type !== 'fill' && brush.type !== 'eyedropper' && (
                 <>
                   <div className="flex items-center gap-2.5 shrink-0">
@@ -3610,6 +3648,18 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
             {/* Apple Pencil, Canvas & Paper Preferences */}
             <div className="pt-3 border-t border-[#E6E2DA] dark:border-[#2F2C28] space-y-2.5">
               <label className="flex items-center justify-between text-xs text-[#1F1D1B] dark:text-[#F3F0EA] cursor-pointer min-h-[36px]">
+                <span>Bridge 1px gaps for Lock and Fill</span>
+                <input type="checkbox" checked={bridgeGaps}
+                  onChange={e => {
+                    const source = barrierCacheRef.current;
+                    if (!source) return;
+                    bridgedRef.current = e.target.checked ? bridgeHairlines(source) : null;
+                    setBridgeGaps(e.target.checked);
+                  }}
+                  className="w-4 h-4 accent-[#1E4D3B]" />
+              </label>
+
+              <label className="flex items-center justify-between text-xs cursor-pointer min-h-[36px]">
                 <span>Dark Mode Canvas</span>
                 <input
                   type="checkbox"

@@ -66,6 +66,7 @@ export interface BrushEngineState {
   blendG: Float32Array;
   blendB: Float32Array;
   blendA: Float32Array;
+  blendMask?: Uint8Array;
   blendRadius: number;
   blendDiam: number;
   blendInitialized: boolean;
@@ -75,6 +76,7 @@ export interface BrushEngineState {
   oilB: number;
   oilInitialized: boolean;
   /** Accurate stroke-distance accumulator for Specialty & Light FX stamps */
+  pencilNext: number;
   fxDistCarry: number;
   fxStampIndex: number;
   fxHasStamped: boolean;
@@ -103,6 +105,7 @@ export function createBrushEngineState(): BrushEngineState {
     oilG: 0,
     oilB: 0,
     oilInitialized: false,
+    pencilNext: 0,
     fxDistCarry: 0,
     fxStampIndex: 0,
     fxHasStamped: false,
@@ -120,7 +123,9 @@ export function createBrushEngineState(): BrushEngineState {
 
 export function resetBrushStrokeState(state: BrushEngineState): void {
   state.blendInitialized = false;
+  state.blendMask = undefined;
   state.oilInitialized = false;
+  state.pencilNext = 0;
   state.fxDistCarry = 0;
   state.fxStampIndex = 0;
   state.fxHasStamped = false;
@@ -387,8 +392,13 @@ export function renderBrushSegment(
   const pStart = resolvePressure(effFrom, settings.pressureSensitivity);
   const pEnd = resolvePressure(effTo, settings.pressureSensitivity);
 
-  for (let i = 0; i <= steps; i++) {
-    const t = steps === 0 ? 1 : i / steps;
+  // Page-space spacing survives coalescing and zoom. A tap deposits once.
+  const spaced = settings.type === 'pencil' && settings.spacedPencil;
+  const start = state.pencilNext;
+  const last = spaced ? Math.floor((dist - start) / stepSize) : steps;
+  if (spaced) state.pencilNext = start + (last + 1) * stepSize - dist;
+  for (let i = 0; i <= last; i++) {
+    const t = spaced ? (dist ? (start + i * stepSize) / dist : 1) : i / steps;
     const x = effFrom.x + dx * t;
     const y = effFrom.y + dy * t;
     const pressure = pStart + (pEnd - pStart) * t;
@@ -426,14 +436,16 @@ export function renderBrushSegment(
         ctx.globalCompositeOperation = 'source-over';
         const rx = radius * (1.08 + tiltMag * 0.38);
         const ry = radius * (0.62 + (1 - tiltMag) * 0.2);
-        const passAlpha = Math.min(0.32, alphaBase * 0.16 * (0.7 + pressure * 0.4));
+        // Even mode puts an opaque core in the pooled surface. Apply flow and
+        // opacity only once at preview/commit so retracing does not leave seams.
+        const passAlpha = settings.evenMarker ? 1 : Math.min(0.32, alphaBase * 0.16 * (0.7 + pressure * 0.4));
         const flowAngle = dist > 0.6 ? Math.atan2(dy, dx) : tiltAngle;
         ctx.save();
         ctx.translate(x, y);
         ctx.rotate(flowAngle + 0.35);
         const grad = ctx.createRadialGradient(0, 0, rx * 0.35, 0, 0, rx);
         grad.addColorStop(0, `rgba(${rgb.r},${rgb.g},${rgb.b},${passAlpha})`);
-        grad.addColorStop(0.78, `rgba(${rgb.r},${rgb.g},${rgb.b},${(passAlpha * 0.72).toFixed(3)})`);
+        grad.addColorStop(0.78, `rgba(${rgb.r},${rgb.g},${rgb.b},${settings.evenMarker ? 0.14 : (passAlpha * 0.72).toFixed(3)})`);
         grad.addColorStop(1, `rgba(${rgb.r},${rgb.g},${rgb.b},0)`);
         ctx.scale(1, ry / rx);
         ctx.fillStyle = grad;
@@ -447,7 +459,7 @@ export function renderBrushSegment(
       case 'pencil': {
         // Colored pencil: pressure-sensitive dry waxy stipple grain across paper tooth
         ctx.globalCompositeOperation = 'source-over';
-        const grains = Math.max(8, Math.round(radius * 2.4 * (0.4 + pressure * 0.8)));
+        const grains = Math.max(8, Math.round(radius * (spaced ? 4.6 : 2.4) * (0.4 + pressure * 0.8)));
         const spread = radius * (1 + tiltMag * 0.65);
         const dotAlpha = Math.min(0.65, alphaBase * (0.22 + pressure * 0.55));
         ctx.fillStyle = `rgba(${rgb.r},${rgb.g},${rgb.b},${dotAlpha})`;
@@ -685,6 +697,7 @@ function renderBlenderSegment(
       const oy = y0 + py - (icy - r);
       const dyc = y0 + py - icy;
       for (let px = 0; px < patchW; px++) {
+        if (state.blendMask && !state.blendMask[(y0 + py) * canvasW + x0 + px]) continue;
         const ox = x0 + px - (icx - r);
         const dxc = x0 + px - icx;
         if (dxc * dxc + dyc * dyc > rSq) continue;
@@ -738,6 +751,7 @@ function renderBlenderSegment(
       const oy = y0 + py - (cy - r);
       const dyc = y0 + py - cy;
       for (let px = 0; px < patchW; px++) {
+        if (state.blendMask && !state.blendMask[(y0 + py) * canvasW + x0 + px]) continue;
         const ox = x0 + px - (cx - r);
         const dxc = x0 + px - cx;
         if (dxc * dxc + dyc * dyc > rSq) continue;
@@ -773,6 +787,7 @@ function renderBlenderSegment(
       const oy = y0 + py - (cy - r);
       const dyc = y0 + py - cy;
       for (let px = 0; px < patchW; px++) {
+        if (state.blendMask && !state.blendMask[(y0 + py) * canvasW + x0 + px]) continue;
         const ox = x0 + px - (cx - r);
         const dxc = x0 + px - cx;
         const dSq = dxc * dxc + dyc * dyc;
@@ -841,7 +856,7 @@ function renderBlenderSegment(
  */
 export function floodFillRegion(
   paintCanvas: HTMLCanvasElement,
-  lineArtCanvas: HTMLCanvasElement,
+  region: import('./brushStrokeBuffer').ColorLockRegion,
   startX: number,
   startY: number,
   fillHex: string,
@@ -854,17 +869,11 @@ export function floodFillRegion(
   if (sx < 0 || sy < 0 || sx >= w || sy >= h) return false;
 
   const paintCtx = paintCanvas.getContext('2d', { willReadFrequently: true });
-  const lineCtx = lineArtCanvas.getContext('2d', { willReadFrequently: true });
-  if (!paintCtx || !lineCtx) return false;
-
+  if (!paintCtx || !region || region.width !== w || region.height !== h) return false;
   const paintData = paintCtx.getImageData(0, 0, w, h);
-  const lineData = lineCtx.getImageData(0, 0, w, h);
   const p = paintData.data;
-  const l = lineData.data;
-
   const startOffset = (sy * w + sx) * 4;
-  // Don't flood-fill if user tapped directly on a thick black ink outline
-  if (l[startOffset + 3] > 140) return false;
+  if (region.mask[sy * w + sx] !== 1) return false;
 
   const targetR = p[startOffset];
   const targetG = p[startOffset + 1];
@@ -886,7 +895,7 @@ export function floodFillRegion(
   const matches = (idx: number): boolean => {
     if (visited[idx]) return false;
     const o = idx * 4;
-    if (l[o + 3] > 115) return false; // Stop cleanly at black ink outline
+    if (region.mask[idx] !== 1) return false; // Stop cleanly at black ink outline
     const pa = p[o + 3];
     // When filling blank paper or over a light translucent watercolor/pastel wash,
     // glide smoothly across wash mottling right up to ink outlines & solid opaque shapes.
@@ -961,7 +970,7 @@ export function floodFillRegion(
     const row = y * w;
     for (let x = 1; x < w - 1; x++) {
       const idx = row + x;
-      if (!visited[idx] && l[idx * 4 + 3] > 20) {
+      if (region.mask[idx] === 2) {
         if (
           visited[idx - 1] ||
           visited[idx + 1] ||

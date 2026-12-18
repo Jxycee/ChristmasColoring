@@ -1,3 +1,4 @@
+import { dabSurface } from './dabSurface';
 import type { BrushSettings, Wave4BrushType } from '../types';
 
 export interface Wave4BrushPoint {
@@ -206,22 +207,7 @@ function getRadialSprite(c: RGB, mode: 'soft' | 'bloom' | 'glow' | 'rim'): HTMLC
 }
 
 // Reusable pooled scratch canvas for seamless feathered 3D ribbons (glazes, icing, foil, bows)
-let scratchCanvas: HTMLCanvasElement | null = null;
-let scratchCtx: CanvasRenderingContext2D | null = null;
-function getScratch(size: number): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } | null {
-  const s = clamp(Math.ceil(size), 20, 240);
-  if (!scratchCanvas) {
-    scratchCanvas = document.createElement('canvas');
-    scratchCtx = scratchCanvas.getContext('2d');
-  }
-  if (!scratchCtx) return null;
-  if (scratchCanvas.width < s || scratchCanvas.height < s) {
-    scratchCanvas.width = Math.max(scratchCanvas.width, s);
-    scratchCanvas.height = Math.max(scratchCanvas.height, s);
-  }
-  scratchCtx.clearRect(0, 0, s, s);
-  return { canvas: scratchCanvas, ctx: scratchCtx };
-}
+
 
 /** Shared helper for smooth, zero-caterpillar 3D cylindrical tubes (glazes, icing, leather, foil, wax) */
 function stampFeatheredTube(
@@ -234,7 +220,7 @@ function stampFeatheredTube(
   alpha: number
 ): void {
   const pad = Math.ceil(r * 2.4);
-  const sc = getScratch(pad);
+  const sc = dabSurface(pad);
   if (!sc) return;
   const sctx = sc.ctx;
   const cx = pad / 2;

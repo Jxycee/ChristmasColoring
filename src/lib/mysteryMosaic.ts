@@ -50,6 +50,7 @@ export interface MysteryMosaicGrid {
 }
 
 export interface MosaicSavedMeta {
+  revision?: string;
   filledCount: number;
   totalCount: number;
   percent: number;
@@ -596,13 +597,15 @@ export function saveMosaicProgress(
   totalCount: number,
   gridStyle: MosaicGridStyle,
   backdrop: MosaicBackdrop,
-  previewDataUrl?: string
+  previewDataUrl?: string,
+  revision?: string
 ): void {
   if (typeof window === 'undefined') return;
   try {
     safeWriteLocalStorage(`mosaic_order_${id}`, JSON.stringify(order));
     const percent = totalCount > 0 ? Math.min(100, Math.round((order.length / totalCount) * 100)) : 0;
     const meta: MosaicSavedMeta = {
+      revision,
       filledCount: order.length,
       totalCount,
       percent,
@@ -628,6 +631,7 @@ export function readMosaicSavedMeta(id: string): MosaicSavedMeta | null {
     const parsed = JSON.parse(raw) as Partial<MosaicSavedMeta>;
     if (typeof parsed.percent === 'number' && typeof parsed.filledCount === 'number') {
       return {
+        revision: parsed.revision,
         filledCount: parsed.filledCount,
         totalCount: typeof parsed.totalCount === 'number' ? parsed.totalCount : 0,
         percent: parsed.percent,
@@ -1258,4 +1262,20 @@ export function renderMosaicProgressThumb(
   }
 
   return canvas.toDataURL('image/png');
+}
+
+export function mosaicRevision(item: MysteryMosaicItem) {
+  return [item.cols, item.rows, item.targetColors, item.artImageUrl].join('|');
+}
+
+export function restoreMosaic(item: MysteryMosaicItem) {
+  const saved = loadMosaicProgress(item.id);
+  const meta = readMosaicSavedMeta(item.id);
+  const total = item.cols * item.rows;
+  if ((meta?.revision && meta.revision !== mosaicRevision(item)) ||
+      (meta?.totalCount && meta.totalCount !== total) ||
+      saved.order.some(index => !Number.isInteger(index) || index < 0 || index >= total)) {
+    throw Error('Saved cells need the original mosaic. Progress was left untouched.');
+  }
+  return {filled: saved.filled, order:[...saved.filled]};
 }

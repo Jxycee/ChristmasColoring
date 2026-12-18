@@ -40,7 +40,7 @@ import {
   buildMasterpiecePuzzle,
   clearCbnProgress,
   loadBakedCbnPuzzle,
-  loadCbnFillOrder,
+  restorePuzzle,
   loadCbnProgress,
   renderMaskAndOverlayRect,
   saveCbnProgress,
@@ -590,18 +590,8 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
             ? (masterpiecePuzzleRef.current = buildMasterpiecePuzzle(loadedBase))
             : loadedBase;
 
-        const saved = loadCbnProgress(page.id, targetMode);
-        const savedOrder = loadCbnFillOrder(page.id, targetMode);
-        let initialFilled = new Set<number>();
-        for (const id of saved) {
-          if (activePuzzle.regionById.has(id)) initialFilled.add(id);
-        }
-        const orderedClean = savedOrder.filter((id) => initialFilled.has(id));
-        const orderedSet = new Set(orderedClean);
-        for (const id of initialFilled) {
-          if (!orderedSet.has(id)) orderedClean.push(id);
-        }
-        fillOrderRef.current = orderedClean;
+        let {filled: initialFilled, order} = restorePuzzle(page.id, activePuzzle);
+        fillOrderRef.current = order;
 
         let initialColor =
           activePuzzle.palette.find((sw) =>
@@ -688,22 +678,19 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
           setSwitchingDetail(false);
           return;
         }
-        const nextPuzzle =
-          nextMode === 'masterpiece'
+        let nextPuzzle: BakedCbnPuzzle;
+        let restored: ReturnType<typeof restorePuzzle>;
+        try {
+          nextPuzzle = nextMode === 'masterpiece'
             ? (masterpiecePuzzleRef.current ??= buildMasterpiecePuzzle(base))
             : base;
-
-        const saved = loadCbnProgress(page.id, nextMode);
-        const savedOrder = loadCbnFillOrder(page.id, nextMode);
-        const validFilled = new Set<number>();
-        for (const id of saved) {
-          if (nextPuzzle.regionById.has(id)) validFilled.add(id);
+          restored = restorePuzzle(page.id, nextPuzzle);
+        } catch (error) {
+          setSwitchingDetail(false);
+          showToast(error instanceof Error ? error.message : 'Puzzle unavailable', 3200);
+          return;
         }
-        const orderedClean = savedOrder.filter((id) => validFilled.has(id));
-        const orderedSet = new Set(orderedClean);
-        for (const id of validFilled) {
-          if (!orderedSet.has(id)) orderedClean.push(id);
-        }
+        const { filled: validFilled, order: orderedClean } = restored;
         const nextColor =
           nextPuzzle.palette.find((sw) =>
             (nextPuzzle.regionsByColor.get(sw.num) || []).some((r) => !validFilled.has(r.id))
@@ -1074,7 +1061,8 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
           nextFilled,
           puzzle.regions.length,
           detailModeRef.current,
-          fillOrderRef.current
+          fillOrderRef.current,
+          puzzle.revision
         );
       }
 
@@ -1368,7 +1356,8 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
         filledIdsRef.current,
         puzzle.regions.length,
         detailModeRef.current,
-        fillOrderRef.current
+        fillOrderRef.current,
+        puzzle.revision
       );
     } else if (
       e.type === 'pointerup' &&
@@ -1475,7 +1464,8 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
       nextFilled,
       puzzle.regions.length,
       detailModeRef.current,
-      fillOrderRef.current
+      fillOrderRef.current,
+      puzzle.revision
     );
     redrawFullMaskAndOverlay(puzzle, nextFilled, selectedColorRef.current);
     showToast(lastBatch.length > 1 ? `Undid ${lastBatch.length} fills` : 'Undid', 1100);
@@ -1605,7 +1595,8 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
       allIds,
       puzzle.regions.length,
       detailModeRef.current,
-      fillOrderRef.current
+      fillOrderRef.current,
+      puzzle.revision
     );
     redrawFullMaskAndOverlay(puzzle, allIds, null);
     animateCameraTo(1, 0, 0, 260);
@@ -1727,7 +1718,8 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
             filledIdsRef.current,
             puzzle.regions.length,
             detailModeRef.current,
-            fillOrderRef.current
+            fillOrderRef.current,
+            puzzle.revision
           );
         }
         return { swiped: batch.length, filledCount: filledIdsRef.current.size };

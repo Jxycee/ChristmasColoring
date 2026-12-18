@@ -1,9 +1,10 @@
+import type { ColorLockRegion } from './brushStrokeBuffer';
 export type MagicFillMode = 'solid' | 'pillow' | 'fade' | 'metallic' | 'glitter';
 
 
 export interface MagicFillParams {
   paintCtx: CanvasRenderingContext2D;
-  lineArtCanvas: HTMLCanvasElement;
+  region: ColorLockRegion;
   startX: number;
   startY: number;
   endX?: number;
@@ -29,7 +30,7 @@ interface HslColor {
 }
 
 
-const INK_ALPHA_THRESHOLD = 110;
+
 const CHAMFER_ORTHO = 3;
 const CHAMFER_DIAG = 4;
 const CHAMFER_INF = 1_000_000;
@@ -162,209 +163,6 @@ function hash2d(x: number, y: number): number {
   let h = (x * 374761393 + y * 668265263) | 0;
   h = (h ^ (h >>> 13)) * 1274126177;
   return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
-}
-
-
-function readLineArtPixels(lineArtCanvas: HTMLCanvasElement, targetW: number, targetH: number): Uint8ClampedArray | null {
-  if (lineArtCanvas.width === targetW && lineArtCanvas.height === targetH) {
-    const ctx = lineArtCanvas.getContext('2d', { willReadFrequently: true });
-    if (!ctx) return null;
-    return ctx.getImageData(0, 0, targetW, targetH).data;
-  }
-
-
-  const scratch = document.createElement('canvas');
-  scratch.width = targetW;
-  scratch.height = targetH;
-  const sctx = scratch.getContext('2d', { willReadFrequently: true });
-  if (!sctx) return null;
-  sctx.drawImage(lineArtCanvas, 0, 0, targetW, targetH);
-  return sctx.getImageData(0, 0, targetW, targetH).data;
-}
-
-
-interface RegionMaskResult {
-  mask: Uint8Array;
-  minX: number;
-  minY: number;
-  maxX: number;
-  maxY: number;
-  filledCount: number;
-}
-
-
-/**
- * Fast non-recursive scanline flood fill against the line-art alpha channel,
- * followed by a 1px dilation so anti-aliased ink edges fill cleanly with zero white halo.
- */
-function computeRegionMask(
-  lineData: Uint8ClampedArray,
-  width: number,
-  height: number,
-  startX: number,
-  startY: number
-): RegionMaskResult | null {
-  const sx = Math.round(startX);
-  const sy = Math.round(startY);
-  if (sx < 0 || sx >= width || sy < 0 || sy >= height) {
-    return null;
-  }
-
-
-  const startIdx = sy * width + sx;
-  if (lineData[startIdx * 4 + 3] > INK_ALPHA_THRESHOLD) {
-    return null;
-  }
-
-
-  const mask = new Uint8Array(width * height);
-  const stackX: number[] = [sx];
-  const stackY: number[] = [sy];
-
-
-  let minX = sx;
-  let maxX = sx;
-  let minY = sy;
-  let maxY = sy;
-  let filledCount = 0;
-
-
-  while (stackX.length > 0) {
-    const x0 = stackX.pop()!;
-    const y = stackY.pop()!;
-    const rowOffset = y * width;
-
-
-    if (mask[rowOffset + x0] !== 0 || lineData[(rowOffset + x0) * 4 + 3] > INK_ALPHA_THRESHOLD) {
-      continue;
-    }
-
-
-    // Expand left
-    let left = x0;
-    while (left > 0) {
-      const idx = rowOffset + left - 1;
-      if (mask[idx] !== 0 || lineData[idx * 4 + 3] > INK_ALPHA_THRESHOLD) break;
-      left--;
-    }
-
-
-    // Expand right
-    let right = x0;
-    while (right < width - 1) {
-      const idx = rowOffset + right + 1;
-      if (mask[idx] !== 0 || lineData[idx * 4 + 3] > INK_ALPHA_THRESHOLD) break;
-      right++;
-    }
-
-
-    if (left < minX) minX = left;
-    if (right > maxX) maxX = right;
-    if (y < minY) minY = y;
-    if (y > maxY) maxY = y;
-
-
-    // Fill horizontal span and scan adjacent rows
-    let spanAbove = false;
-    let spanBelow = false;
-    const aboveOffset = (y - 1) * width;
-    const belowOffset = (y + 1) * width;
-
-
-    for (let x = left; x <= right; x++) {
-      mask[rowOffset + x] = 1;
-      filledCount++;
-
-
-      if (y > 0) {
-        const upIdx = aboveOffset + x;
-        const upOpen = mask[upIdx] === 0 && lineData[upIdx * 4 + 3] <= INK_ALPHA_THRESHOLD;
-        if (!spanAbove && upOpen) {
-          stackX.push(x);
-          stackY.push(y - 1);
-          spanAbove = true;
-        } else if (spanAbove && !upOpen) {
-          spanAbove = false;
-        }
-      }
-
-
-      if (y < height - 1) {
-        const dnIdx = belowOffset + x;
-        const dnOpen = mask[dnIdx] === 0 && lineData[dnIdx * 4 + 3] <= INK_ALPHA_THRESHOLD;
-        if (!spanBelow && dnOpen) {
-          stackX.push(x);
-          stackY.push(y + 1);
-          spanBelow = true;
-        } else if (spanBelow && !dnOpen) {
-          spanBelow = false;
-        }
-      }
-    }
-  }
-
-
-  if (filledCount === 0) {
-    return null;
-  }
-
-
-  // 1px 8-connected dilation in-place (value = 2) within expanded bounding box
-  const dMinX = Math.max(0, minX - 1);
-  const dMinY = Math.max(0, minY - 1);
-  const dMaxX = Math.min(width - 1, maxX + 1);
-  const dMaxY = Math.min(height - 1, maxY + 1);
-
-
-  for (let y = dMinY; y <= dMaxY; y++) {
-    const rowOffset = y * width;
-    const yPrev = y > 0 ? (y - 1) * width : -1;
-    const yNext = y < height - 1 ? (y + 1) * width : -1;
-
-
-    for (let x = dMinX; x <= dMaxX; x++) {
-      const idx = rowOffset + x;
-      if (mask[idx] !== 0) continue;
-
-
-      let touchesRegion = false;
-      if (x > 0 && mask[idx - 1] === 1) touchesRegion = true;
-      else if (x < width - 1 && mask[idx + 1] === 1) touchesRegion = true;
-      else if (yPrev >= 0) {
-        if (
-          mask[yPrev + x] === 1 ||
-          (x > 0 && mask[yPrev + x - 1] === 1) ||
-          (x < width - 1 && mask[yPrev + x + 1] === 1)
-        ) {
-          touchesRegion = true;
-        }
-      }
-      if (!touchesRegion && yNext >= 0) {
-        if (
-          mask[yNext + x] === 1 ||
-          (x > 0 && mask[yNext + x - 1] === 1) ||
-          (x < width - 1 && mask[yNext + x + 1] === 1)
-        ) {
-          touchesRegion = true;
-        }
-      }
-
-
-      if (touchesRegion) {
-        mask[idx] = 2;
-      }
-    }
-  }
-
-
-  return {
-    mask,
-    minX: dMinX,
-    minY: dMinY,
-    maxX: dMaxX,
-    maxY: dMaxY,
-    filledCount,
-  };
 }
 
 
@@ -921,7 +719,7 @@ function renderGlitterFill(
 export function applyMagicRegionFill(params: MagicFillParams): boolean {
   const {
     paintCtx,
-    lineArtCanvas,
+    region,
     startX,
     startY,
     endX,
@@ -936,20 +734,8 @@ export function applyMagicRegionFill(params: MagicFillParams): boolean {
   const paintCanvas = paintCtx.canvas;
   const width = paintCanvas.width;
   const height = paintCanvas.height;
-  if (width <= 0 || height <= 0 || lineArtCanvas.width <= 0 || lineArtCanvas.height <= 0) {
-    return false;
-  }
-
-
-  const lineData = readLineArtPixels(lineArtCanvas, width, height);
-  if (!lineData) return false;
-
-
-  const region = computeRegionMask(lineData, width, height, startX, startY);
-  if (!region) return false;
-
-
-  const { mask, minX, minY, maxX, maxY, filledCount } = region;
+  if (!region || region.width !== width || region.height !== height) return false;
+  const { mask, minX, minY, maxX, maxY, pixelCount: filledCount } = region;
   const bw = maxX - minX + 1;
   const bh = maxY - minY + 1;
 

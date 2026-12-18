@@ -1,3 +1,4 @@
+import { dabSurface } from './dabSurface';
 import { BrushSettings, Wave3BrushType } from '../types';
 
 export interface Wave3BrushPoint {
@@ -157,22 +158,7 @@ function getSoftGaussianSprite(c: RGB, innerAlpha = 0.85, edgeRing = 0): HTMLCan
 }
 
 // Reusable tiny scratch canvas for feathered cross-section brushes (waxseal)
-let scratchCanvas: HTMLCanvasElement | null = null;
-let scratchCtx: CanvasRenderingContext2D | null = null;
-function getScratch(size: number): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } | null {
-  const s = Math.max(16, Math.min(256, Math.ceil(size)));
-  if (!scratchCanvas) {
-    scratchCanvas = document.createElement('canvas');
-    scratchCtx = scratchCanvas.getContext('2d');
-  }
-  if (!scratchCtx) return null;
-  if (scratchCanvas.width < s || scratchCanvas.height < s) {
-    scratchCanvas.width = Math.max(scratchCanvas.width, s);
-    scratchCanvas.height = Math.max(scratchCanvas.height, s);
-  }
-  scratchCtx.clearRect(0, 0, s, s);
-  return { canvas: scratchCanvas, ctx: scratchCtx };
-}
+
 
 function getSpacing(type: Wave3BrushType, radius: number): number {
   switch (type) {
@@ -385,7 +371,7 @@ function stampWaxSeal(
 ): void {
   // Feathered 3D poured-wax cross-section (mirrors chrome's seamless technique)
   const pad = Math.ceil(r * 2.4);
-  const sc = getScratch(pad);
+  const sc = dabSurface(pad);
   if (!sc) return;
   const sctx = sc.ctx;
   const cx = pad / 2;

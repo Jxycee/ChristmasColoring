@@ -137,6 +137,8 @@ export interface BrushPreset {
 }
 
 export interface BrushSettings {
+  spacedPencil?: boolean;
+  evenMarker?: boolean;
   type: BrushType;
   size: number;
   opacity: number;

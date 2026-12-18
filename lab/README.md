@@ -147,3 +147,19 @@ Mean milliseconds for 192 restore operations and 30 captures per path in one des
 | WebKit | 1.010 | 0.229 | 2.27 | 0.27 | 5.47 |
 
 The full-area path can cost more, especially on WebKit. These measurements exclude persistence, FX rendering and display latency. Physical iPad, Pencil, sustained memory and thermal checks remain open.
+
+## P2 synthetic checkpoint
+
+Run the demo preview as above and start the isolated Vite source server in another terminal with `node lab/brush-server.mjs`. Use fresh browser contexts.
+
+```powershell
+$env:HH_KIT = $p
+node scripts/qaBrushesVisual.mjs --url http://127.0.0.1:4213
+node scripts/qaBrushesVisual.mjs --url http://127.0.0.1:4213 --webkit
+node lab/p2.mjs $p
+node lab/precision.mjs $p
+```
+
+Chromium and WebKit passed the synthetic wall, ink, diagonal, doorway, fill, eraser, blender, release position, marker and pencil checks. The 150-preset harness reported zero bleed in its test scene. The final 100-segment timing run had zero Chromium and 16 WebKit entries over 16 ms. Counts vary across runs. These are desktop samples. The brush trials and one-pixel bridge are optional. Animated FX require freehand and locked erasing preserves vector effects.
+
+Both engines passed 16-bit PNG decoding, invalid map rejection, independent progress, interrupted Find, detail switching, Undo, completion and reload. A changed mosaic grid was refused without resampling progress. Existing legacy saves lack revision fingerprints. Synthetic checks do not certify the published puzzle library, physical Pencil behavior or personal preference. The guest save, input and offline regression suites passed on both engines.

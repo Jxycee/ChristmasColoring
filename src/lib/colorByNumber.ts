@@ -1,3 +1,4 @@
+import { validatePuzzle } from './puzzleValidation';
 /**
  * Pre-Baked Mask-Reveal Color-by-Number Engine + Happy-Color-Grade Renderer
  *
@@ -50,9 +51,11 @@ export interface BakedCbnPuzzle {
   regionById: Map<number, BakedCbnRegion>;
   regionsByColor: Map<number, BakedCbnRegion[]>;
   detailMode?: CbnDetailMode;
+  revision?: string;
 }
 
 export interface CbnSavedMeta {
+  revision?: string;
   filledCount: number;
   totalCount: number;
   percent: number;
@@ -126,8 +129,10 @@ export async function loadBakedCbnPuzzle(
   }
   const meta = (await metaRes.json()) as BakedCbnMeta;
 
-  const width = meta.width || idMapImage.naturalWidth;
-  const height = meta.height || idMapImage.naturalHeight;
+  const {width, height} = meta;
+  if (width !== idMapImage.naturalWidth || height !== idMapImage.naturalHeight) {
+    throw Error('Puzzle map dimensions changed. Progress was left untouched.');
+  }
 
   // Decode idmap.png with anti-aliasing strictly disabled so 16-bit IDs remain exact
   const scratch = document.createElement('canvas');
@@ -149,8 +154,10 @@ export async function loadBakedCbnPuzzle(
     const off = i << 2;
     const r = rgba[off];
     const g = rgba[off + 1];
+    if (rgba[off + 3] !== 255) throw Error('Puzzle ID map must be opaque.');
     regionIdMap[i] = r | (g << 8);
   }
+  validatePuzzle(meta, regionIdMap);
 
   const regionById = new Map<number, BakedCbnRegion>();
   const regionsByColor = new Map<number, BakedCbnRegion[]>();
@@ -174,6 +181,8 @@ export async function loadBakedCbnPuzzle(
     regionById,
     regionsByColor,
     detailMode: 'standard',
+    revision: [idMapUrl, metaUrl, artUrl].every(url => url.startsWith('/art/'))
+      ? [idMapUrl, metaUrl, artUrl].join('|') : undefined,
   };
 }
 
@@ -666,7 +675,7 @@ export function buildMasterpiecePuzzle(base: BakedCbnPuzzle): BakedCbnPuzzle {
   }
 
   const activePalette = palette.filter((sw) => (regionsByColor.get(sw.num)?.length ?? 0) > 0);
-  if (newIdMap.length !== totalPixels) return base;
+  validatePuzzle({width,height,palette,regions:newRegions},newIdMap);
 
   return {
     width,
@@ -678,6 +687,7 @@ export function buildMasterpiecePuzzle(base: BakedCbnPuzzle): BakedCbnPuzzle {
     regionById,
     regionsByColor,
     detailMode: 'masterpiece',
+    revision: base.revision,
   };
 }
 
@@ -929,7 +939,8 @@ export function saveCbnProgress(
   filled: ReadonlySet<number>,
   totalCount: number,
   detailMode: CbnDetailMode = 'standard',
-  fillOrder?: number[]
+  fillOrder?: number[],
+  revision?: string
 ): void {
   if (typeof window === 'undefined') return;
   try {
@@ -943,18 +954,13 @@ export function saveCbnProgress(
     }
     const percent = totalCount > 0 ? Math.min(100, Math.round((arr.length / totalCount) * 100)) : 0;
     const meta: CbnSavedMeta = {
+      revision,
       filledCount: arr.length,
       totalCount,
       percent,
       updatedAt: Date.now(),
     };
     safeWriteLocalStorage(`cbn_meta_${pageId}${suffix}`, JSON.stringify(meta));
-    if (detailMode === 'masterpiece') {
-      const baseMeta = readCbnSavedMeta(pageId, 'standard');
-      if (!baseMeta || percent >= baseMeta.percent) {
-        safeWriteLocalStorage(`cbn_meta_${pageId}`, JSON.stringify(meta));
-      }
-    }
   } catch {
     // Ignore quota errors
   }
@@ -971,6 +977,7 @@ export function readCbnSavedMeta(
     const parsed = JSON.parse(raw) as Partial<CbnSavedMeta>;
     if (typeof parsed.percent === 'number' && typeof parsed.filledCount === 'number') {
       return {
+        revision: parsed.revision,
         filledCount: parsed.filledCount,
         totalCount: typeof parsed.totalCount === 'number' ? parsed.totalCount : 0,
         percent: parsed.percent,
@@ -990,13 +997,22 @@ export function clearCbnProgress(pageId: string, detailMode: CbnDetailMode = 'st
     safeRemoveLocalStorage(`cbn_filled_${pageId}${suffix}`);
     safeRemoveLocalStorage(`cbn_order_${pageId}${suffix}`);
     safeRemoveLocalStorage(`cbn_meta_${pageId}${suffix}`);
-    if (detailMode === 'masterpiece') {
-      const baseFilled = loadCbnProgress(pageId, 'standard');
-      if (baseFilled.size === 0) {
-        safeRemoveLocalStorage(`cbn_meta_${pageId}`);
-      }
-    }
   } catch {
     // Ignore storage errors
   }
+}
+
+export function restorePuzzle(pageId: string, puzzle: BakedCbnPuzzle) {
+  const mode = puzzle.detailMode ?? 'standard';
+  const saved = loadCbnProgress(pageId, mode);
+  const meta = readCbnSavedMeta(pageId, mode);
+  // Older builds copied the detailed summary into the standard slot, so a
+  // legacy count alone cannot identify the grid. Check each actual ID.
+  if ((meta?.revision && meta.revision !== puzzle.revision) ||
+      [...saved].some(id => !puzzle.regionById.has(id))) {
+    throw Error('Saved progress needs the original puzzle. No changes were made.');
+  }
+  const order = new Set(loadCbnFillOrder(pageId, mode).filter(id => saved.has(id)));
+  for (const id of saved) order.add(id);
+  return {filled: saved, order:[...order]};
 }
