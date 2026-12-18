@@ -1,5 +1,5 @@
 /** Synthetic study only. Each path has one continuous footprint and a shared bed of paint. */
-export function oilBed(ctx, style) {
+export function oilBed(ctx, style, refined = false) {
   const { width: w, height: h } = ctx.canvas;
   const img = ctx.createImageData(w, h),
     data = img.data;
@@ -11,6 +11,14 @@ export function oilBed(ctx, style) {
   let seed = 87;
   const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
   const grain = Float32Array.from(depth, () => rand() - 0.5);
+  // Weave stays registered to the canvas. Accumulated paint fills its valleys.
+  const weave = refined
+    ? Float32Array.from(grain, (noise, p) => {
+        const x = p % w,
+          y = Math.floor(p / w);
+        return 0.5 * Math.sin(x * 1.91 + noise * 0.4) * Math.cos(y * 1.83 + noise * 0.5) + noise * 0.52;
+      })
+    : null;
   const glaze = style === 1,
     heavy = style === 2;
   const clamp = (x) => Math.max(0, Math.min(1, x));
@@ -63,19 +71,30 @@ export function oilBed(ctx, style) {
       distance[p] = Infinity;
       const coverage = clamp(0.52 + edge / (glaze ? 1 + 2 * clamp(size / 25) : 1.15));
       if (!coverage) continue;
-      const a =
+      let a =
         coverage *
         opacity *
         (glaze ? 0.48 + 0.23 * clamp(1 - size / 10) : heavy ? 1 : 0.91) *
         clamp(0.92 + hair * 0.21 + tooth * 0.12);
+      if (refined) {
+        const contact = weave[p] / (1 + depth[p] * 2);
+        const film = coverage * opacity * (0.67 + 0.16 * pressure + 0.14 * hair + 0.18 * contact);
+        a = 1 - Math.exp(-film * (1.01 + 0.72 * clamp(1 - size / 12)));
+      }
       const i = p * 4,
         old = data[i + 3] / 255,
         alpha = a + old * (1 - a);
       const ridge = Math.exp(-Math.abs(edge - 1) * 0.89);
       const body = 0.55 + 0.31 * hair + 0.09 * tooth + 0.35 * ridge;
       depth[p] = depth[p] * (1 - 0.47 * a) + a * body;
-      for (let c = 0; c < 3; c++)
-        data[i + c] += ((rgb[c] + hair * 9 + tooth * 6 - data[i + c]) * a) / alpha;
+      for (let c = 0; c < 3; c++) {
+        const base = data[i + c],
+          tint = rgb[c] + hair * 9 + tooth * 6;
+        // Approximate optical density in darkening passes. Keep light strokes luminous.
+        if (refined && tint < base) {
+          data[i + c] = (base + 12) * Math.pow((tint + 12) / (base + 12), a / alpha) - 12;
+        } else data[i + c] += ((tint - base) * a) / alpha;
+      }
       data[i + 3] = 255 * alpha;
     }
   }
@@ -83,8 +102,10 @@ export function oilBed(ctx, style) {
     for (let p = w + 1; p < depth.length - w - 1; p++) {
       const slope = depth[p + w] - depth[p - w] + 0.54 * (depth[p + 1] - depth[p - 1]);
       const light =
-        (glaze ? 2 : heavy ? 39 : 12) * slope + (heavy ? 75 : 12) * Math.max(0, slope - 0.22) ** 2;
-      for (let c = 0; c < 3; c++) data[p * 4 + c] += light;
+        (refined ? 10 : glaze ? 2 : heavy ? 39 : 12) * slope +
+        (heavy ? 75 : 12) * Math.max(0, slope - 0.22) ** 2;
+      for (let c = 0; c < 3; c++)
+        data[p * 4 + c] += light + (refined ? (10 * weave[p]) / (1 + depth[p]) : 0);
     }
     ctx.putImageData(img, 0, 0);
   }

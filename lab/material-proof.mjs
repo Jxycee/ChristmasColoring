@@ -20,6 +20,7 @@ try {
     const { inkLine, botanical } = await import('/lab/pen-study.mjs');
     const { oilBed } = await import('/lab/oil-study.mjs');
     const labels = {
+      glaze: ['B1    Original Glaze', 'B2    Refined Glaze'],
       oil: ['A    Classic Oils', 'B    Glaze', 'C    Impasto'],
       pen: ['A    Fineliner', 'B    Dip Pen', 'C    Brush Pen'],
       pencil: ['Fine', 'Classic', 'Soft'],
@@ -29,7 +30,7 @@ try {
       watercolor: ['Soft Wash', 'Organic', 'Defined'],
     }[family];
     const sheet = document.createElement('canvas');
-    sheet.width = 1500;
+    sheet.width = 500 * labels.length;
     sheet.height = 344;
     const g = sheet.getContext('2d');
     g.fillStyle = '#fdf8ef';
@@ -48,7 +49,8 @@ try {
         pigment: family === 'pastel' ? new Uint8ClampedArray(500 * 290 * 4) : undefined,
         waxBed: family === 'crayon' ? new Uint8Array(500 * 290) : undefined,
       };
-      const bed = family === 'oil' ? oilBed(ctx, i) : null;
+      const bed =
+        family === 'glaze' ? oilBed(ctx, 1, i === 1) : family === 'oil' ? oilBed(ctx, i) : null;
       let count = 0;
       sunset(
         (pts, size, opacity, color) => {
@@ -83,8 +85,9 @@ try {
     });
     if (new Set(counts).size !== 1) throw Error('Mismatched brush paths');
     const url = sheet.toDataURL();
-    if (family === 'oil') {
-      for (let i = 0; i < 3; i++) g.drawImage(sheet, 500 * i + 230, 174, 160, 93, 500 * i, 54, 500, 290);
+    if (family === 'oil' || family === 'glaze') {
+      for (let i = 0; i < labels.length; i++)
+        g.drawImage(sheet, 500 * i + 230, 174, 160, 93, 500 * i, 54, 500, 290);
       return { url, count: counts[0], detail: sheet.toDataURL() };
     }
     if (family === 'pen') {
@@ -106,7 +109,7 @@ try {
   console.log(family, result.count);
   if (result.detail)
     writeFileSync(
-      '.scratch-qa/oil-detail-' + process.argv[3] + '.png',
+      '.scratch-qa/' + family + '-detail-' + process.argv[3] + '.png',
       Buffer.from(result.detail.split(',')[1], 'base64'),
     );
   if (result.flowers)
