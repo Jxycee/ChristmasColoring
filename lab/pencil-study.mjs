@@ -81,12 +81,15 @@ function pastelStroke(ctx, segments, cfg, model, box) {
       green += bed[q + 1] * m;
       blue += bed[q + 2] * m;
     }
-    const pickup = chalk ? 0.06 : soft ? 0.63 : 0.42;
+    const pickup = chalk ? 0.06 : soft ? 0.63 * clamp(cfg.size / 16) : 0.42;
     const fade = 1 - Math.exp(-length / (cfg.size * (soft ? 1.65 : chalk ? 0.4 : 1.2)));
     for (let c = 0; c < 3; c++) {
       const lifted = c === 0 ? red : c === 1 ? green : blue;
       const target = channels[c] + pickup * (lifted - mass * channels[c]);
-      if (first) tip[c] = channels[c] + (chalk ? 0.08 : 0.94) * (lifted - mass * channels[c]);
+      if (first)
+        tip[c] =
+          channels[c] +
+          (chalk ? 0.08 : soft ? 0.94 * clamp(cfg.size / 16) : 0.94) * (lifted - mass * channels[c]);
       start[c] = tip[c];
       tip[c] += fade * (target - tip[c]);
     }
@@ -324,7 +327,12 @@ export function drawPencil(ctx, points, cfg, model) {
           const prior = waxBed[idx] / 255;
           waxBed[idx] = Math.min(255, waxBed[idx] + contact[k]);
           // Small, warm reflected highlights on compacted ridges only.
-          const sheen = prior * prior * (0.026 + 0.045 * noise(x >> 1, y >> 2));
+          const sheen =
+            prior *
+            prior *
+            (0.037 +
+              0.045 * smooth((x + 0.31 * y) / 2.4, (y - 0.22 * x) / 1.6) +
+              0.025 * paper[((y & 255) << 8) + (x & 255)]);
           for (let channel = 0; channel < 3; channel++) {
             const j = k * 4 + channel;
             data[j] += (248 - data[j]) * sheen;

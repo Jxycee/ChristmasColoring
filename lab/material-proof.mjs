@@ -1,0 +1,109 @@
+import { h } from './browser.mjs';
+import { writeFileSync } from 'node:fs';
+const browser = await h[process.argv[3] || 'webkit'].launch();
+try {
+  const page = await browser.newPage();
+  const origin = 'http://127.0.0.1:4213';
+  await page.route('**/*', (r) =>
+    r.request().url() === origin + '/'
+      ? r.fulfill({ contentType: 'text/html', body: '<body></body>' })
+      : new URL(r.request().url()).origin === origin
+        ? r.continue()
+        : r.abort(),
+  );
+  await page.goto(origin);
+  const family = process.argv[4];
+  const result = await page.evaluate(async (family) => {
+    const { sunset } = await import('/lab/sunset.mjs');
+    const { drawPencil, smudge } = await import('/lab/pencil-study.mjs');
+    const { wetPass, organicPass } = await import('/lab/ink-study.mjs');
+    const { inkLine, botanical } = await import('/lab/pen-study.mjs');
+    const labels = {
+      pen: ['A    Fineliner', 'B    Dip Pen', 'C    Brush Pen'],
+      pencil: ['Fine', 'Classic', 'Soft'],
+      crayon: ['Classic Wax', 'Broad Side', 'Creamy Wax'],
+      pastel: ['Soft Pastel', 'Chalk Pastel', 'Oil Pastel'],
+      marker: ['Alcohol', 'Felt Tip', 'Chisel'],
+      watercolor: ['Soft Wash', 'Organic', 'Defined'],
+    }[family];
+    const sheet = document.createElement('canvas');
+    sheet.width = 1500;
+    sheet.height = 344;
+    const g = sheet.getContext('2d');
+    g.fillStyle = '#fdf8ef';
+    g.fillRect(0, 0, 1500, 344);
+    const c = document.createElement('canvas');
+    c.width = 500;
+    c.height = 290;
+    const ctx = c.getContext('2d');
+    const counts = [];
+    labels.forEach((label, i) => {
+      ctx.clearRect(0, 0, 500, 290);
+      const cfg = {
+        type: family,
+        flow: 0.94,
+        oilStudy: i === 2 && family === 'pastel',
+        pigment: family === 'pastel' ? new Uint8ClampedArray(500 * 290 * 4) : undefined,
+        waxBed: family === 'crayon' ? new Uint8Array(500 * 290) : undefined,
+      };
+      let count = 0;
+      sunset(
+        (pts, size, opacity, color) => {
+          count++;
+          const options = { ...cfg, size, opacity, color };
+          if (family === 'pen') inkLine(ctx, pts, options, i);
+          else if (family === 'marker') wetPass(ctx, [pts], options, ['alcohol', 'felt', 'chisel'][i]);
+          else if (family === 'watercolor') {
+            if (i === 1) organicPass(ctx, [{ paths: [pts], color }], options);
+            else wetPass(ctx, [pts], options, i === 0 ? 'diffuse' : 'delicate');
+          } else drawPencil(ctx, pts, options, i);
+        },
+        () => {
+          if (family === 'pastel') smudge(ctx, cfg, i, 0, 0, 500, 244, true);
+        },
+      );
+      const pixels = ctx.getImageData(0, 0, 500, 290).data;
+      if (!pixels.some((v, j) => j % 4 === 3 && v > 128)) throw Error('Empty ' + label);
+      if (
+        family === 'watercolor' &&
+        i === 1 &&
+        [0, 499, 500 * 289, 500 * 290 - 1].some((j) => !pixels[j * 4 + 3])
+      )
+        throw Error('Unpainted corner');
+      counts.push(count);
+      g.fillStyle = '#303b40';
+      g.font = 'bold 21px Georgia';
+      g.fillText(label, 500 * i + 22, 34);
+      g.drawImage(c, 500 * i, 54);
+    });
+    if (new Set(counts).size !== 1) throw Error('Mismatched brush paths');
+    const url = sheet.toDataURL();
+    if (family === 'pen') {
+      c.height = 430;
+      sheet.height = 484;
+      g.fillStyle = '#fdf8ef';
+      g.fillRect(0, 0, 1500, 484);
+      labels.forEach((label, i) => {
+        ctx.clearRect(0, 0, 500, 430);
+        botanical(ctx, i);
+        g.fillStyle = '#303b40';
+        g.font = 'bold 23px Georgia';
+        g.fillText(label, 500 * i + 36, 38);
+        g.drawImage(c, 500 * i, 54);
+      });
+    }
+    return { url, count: counts[0], flowers: family === 'pen' ? sheet.toDataURL() : null };
+  }, family);
+  console.log(family, result.count);
+  if (result.flowers)
+    writeFileSync(
+      '.scratch-qa/pen-flowers-' + process.argv[3] + '.png',
+      Buffer.from(result.flowers.split(',')[1], 'base64'),
+    );
+  writeFileSync(
+    '.scratch-qa/' + family + '-sunset-' + process.argv[3] + '.png',
+    Buffer.from(result.url.split(',')[1], 'base64'),
+  );
+} finally {
+  await browser.close();
+}

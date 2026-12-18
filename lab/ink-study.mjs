@@ -33,9 +33,15 @@ export function wetPass(ctx, paths, cfg, kind, collect) {
     diffuse = kind === 'diffuse',
     water = kind === 'wash' || delicate || diffuse;
   const r = cfg.size * (felt ? 0.4 : water ? 0.66 : 0.5);
+  const feather = Math.min(
+    Math.max(1, r * 0.58),
+    chisel ? 1.65 : delicate ? 4.6 : diffuse ? 8 : water ? 3 : felt ? 1.7 : 3.6,
+  );
   const color = parseInt(cfg.color.slice(1), 16);
   const buffer = getPooledStrokeBuffer();
   const target = buffer.beginStroke(ctx.canvas.width, ctx.canvas.height, null);
+  // Broad nib sizes retain enough contact on the narrow axis for adjacent passes.
+  const aspect = 3.4 - 1.35 * clamp((cfg.size - 8) / 16);
   const tiles = new Map();
   const pad = Math.ceil(r * 1.4 + 2);
   for (const path of paths) {
@@ -49,7 +55,7 @@ export function wetPass(ctx, paths, cfg, kind, collect) {
         len = Math.hypot(dx, dy);
       // Fixed diagonal broad nib. The path sweeps its full contact face.
       const du = chisel ? 0.8 * dx - 0.6 * dy : dx,
-        dv = chisel ? (0.6 * dx + 0.8 * dy) * 3.4 : dy;
+        dv = chisel ? (0.6 * dx + 0.8 * dy) * aspect : dy;
       const seg = {
         seed: Math.floor(path[0].x * 7 + path[0].y * 13),
         a,
@@ -86,7 +92,7 @@ export function wetPass(ctx, paths, cfg, kind, collect) {
             const px = x + 0.5 - a.x,
               py = y + 0.5 - a.y;
             const u = chisel ? 0.8 * px - 0.6 * py : px,
-              v = chisel ? (0.6 * px + 0.8 * py) * 3.4 : py;
+              v = chisel ? (0.6 * px + 0.8 * py) * aspect : py;
             const t = clamp((u * du + v * dv) * inv);
             const dist = Math.sqrt((u - t * du) ** 2 + (v - t * dv) ** 2);
             if (dist > r + 5) continue;
@@ -100,9 +106,7 @@ export function wetPass(ctx, paths, cfg, kind, collect) {
                 : felt
                   ? noise(x, y) * 1.3
                   : 0);
-            const amount = clamp(
-              0.5 + edge / (chisel ? 1.65 : delicate ? 4.6 : diffuse ? 8 : water ? 3 : felt ? 1.7 : 3.6),
-            );
+            const amount = clamp(0.5 + edge / feather);
             const strength = felt
               ? 0.89 + 0.18 * fiber + 0.14 * noise(x, y)
               : chisel
@@ -136,13 +140,14 @@ export function wetPass(ctx, paths, cfg, kind, collect) {
         : felt
           ? 1
           : chisel
-            ? 0.97
-            : 0.82 + 0.095 * pool + 0.028 * noise(x, y);
+            ? 0.97 + 0.09 * noise(x, y) + 0.05 * wash(x, y, 4)
+            : 0.82 + 0.095 * pool + 0.074 * noise(x, y) + 0.045 * wash(x, y, 5);
       const k = j * 4,
         d = patch.data;
-      d[k] = color >> 16;
-      d[k + 1] = (color >> 8) & 255;
-      d[k + 2] = color & 255;
+      const paper = water ? 0 : 8 * noise(x, y) + 4 * wash(x, y, 3);
+      d[k] = (color >> 16) + paper;
+      d[k + 1] = ((color >> 8) & 255) + paper;
+      d[k + 2] = (color & 255) + paper;
       d[k + 3] =
         255 *
         clamp(
@@ -168,6 +173,7 @@ export function organicPass(ctx, groups, cfg) {
   const top = Math.max(0, Math.floor(Math.min(...points.map((p) => p.y))) - margin);
   const w = Math.min(ctx.canvas.width, Math.ceil(Math.max(...points.map((p) => p.x))) + margin) - left;
   const h = Math.min(ctx.canvas.height, Math.ceil(Math.max(...points.map((p) => p.y))) + margin) - top;
+  if (w <= 0 || h <= 0) return;
   const n = w * h;
   const damp = new Float32Array(n),
     water = new Float32Array(n);
@@ -175,7 +181,7 @@ export function organicPass(ctx, groups, cfg) {
     const mass = new Float32Array(n);
     wetPass(ctx, paths, { ...cfg, color }, 'diffuse', (x, y, alpha) => {
       const j = (y - top) * w + x - left;
-      if (x <= left || y <= top || x >= left + w - 1 || y >= top + h - 1) return;
+      if (x < left || y < top || x >= left + w || y >= top + h) return;
       mass[j] = alpha;
       damp[j] = Math.max(damp[j], Math.min(1, alpha * 3));
     });
@@ -197,8 +203,8 @@ export function organicPass(ctx, groups, cfg) {
     dy = new Float32Array(n);
   for (let j = 0; j < n; j++) {
     if (!damp[j]) continue;
-    dx[j] = Math.min(damp[j], damp[j + 1]) * (water[j] - water[j + 1]) * bloom;
-    dy[j] = Math.min(damp[j], damp[j + w]) * (water[j] - water[j + w]) * bloom;
+    if (j % w !== w - 1) dx[j] = Math.min(damp[j], damp[j + 1]) * (water[j] - water[j + 1]) * bloom;
+    if (j + w < n) dy[j] = Math.min(damp[j], damp[j + w]) * (water[j] - water[j + w]) * bloom;
   }
   const delta = new Float32Array(n);
   for (const { mass } of pigments) {
@@ -209,11 +215,15 @@ export function organicPass(ctx, groups, cfg) {
         const a = mass[j],
           b = mass[j + 1],
           c = mass[j + w];
-        const fx = 0.17 * (a - b) * Math.min(damp[j], damp[j + 1]) + dx[j] * (dx[j] > 0 ? a : b);
-        const fy = 0.17 * (a - c) * Math.min(damp[j], damp[j + w]) + dy[j] * (dy[j] > 0 ? a : c);
+        const fx =
+          j % w === w - 1
+            ? 0
+            : 0.17 * (a - b) * Math.min(damp[j], damp[j + 1]) + dx[j] * (dx[j] > 0 ? a : b);
+        const fy =
+          j + w >= n ? 0 : 0.17 * (a - c) * Math.min(damp[j], damp[j + w]) + dy[j] * (dy[j] > 0 ? a : c);
         delta[j] -= fx + fy;
-        delta[j + 1] += fx;
-        delta[j + w] += fy;
+        if (fx) delta[j + 1] += fx;
+        if (fy) delta[j + w] += fy;
       }
       for (let j = 0; j < n; j++) mass[j] += delta[j];
     }
