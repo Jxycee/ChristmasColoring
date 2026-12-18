@@ -1,3 +1,4 @@
+import { depositInk, PenStroke } from './penInk';
 import type { BrushSettings } from '../types';
 import { isLightFxBrush, renderLightFxSegment } from './fxBrushes';
 import { isSpecialtyBrush, renderSpecialtyBrushSegment } from './specialtyBrushes';
@@ -75,6 +76,7 @@ export interface BrushEngineState {
   oilG: number;
   oilB: number;
   oilInitialized: boolean;
+  pen?: PenStroke;
   /** Accurate stroke-distance accumulator for Specialty & Light FX stamps */
   pencilNext: number;
   fxDistCarry: number;
@@ -125,6 +127,7 @@ export function resetBrushStrokeState(state: BrushEngineState): void {
   state.blendInitialized = false;
   state.blendMask = undefined;
   state.oilInitialized = false;
+  state.pen = undefined;
   state.pencilNext = 0;
   state.fxDistCarry = 0;
   state.fxStampIndex = 0;
@@ -620,7 +623,23 @@ export function renderBufferedBrushSegment(
       ? { ...settings, opacity: 1 }
       : settings;
 
-  renderBrushSegment(buffer.ctx, from, to, depositSettings, state);
+  if (settings.type === 'pen') {
+    const { effFrom, effTo } = applyFingerVelocityTaper(
+      from, to, Math.hypot(to.x - from.x, to.y - from.y), settings.pressureSensitivity, state
+    );
+    const { r, g, b } = hexToRgb(settings.color);
+    depositInk(
+      buffer.ctx,
+      { ...effFrom, pressure: resolvePressure(effFrom, settings.pressureSensitivity) },
+      { ...effTo, pressure: resolvePressure(effTo, settings.pressureSensitivity) },
+      settings,
+      (state.pen ??= new PenStroke(from)),
+      (r << 16) | (g << 8) | b,
+    );
+  } else {
+    // Locked erasing keeps its original round mask regardless of selected nib.
+    renderBrushSegment(buffer.ctx, from, to, depositSettings, state);
+  }
 
   // Generous pad covers tilted chisel markers, scatter brushes, and watercolor blooms
   const pad = Math.max(12, settings.size * 1.35 + 8);

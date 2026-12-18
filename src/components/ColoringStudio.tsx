@@ -329,15 +329,34 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
   const [favoriteBrushes, setFavoriteBrushes] = useState<BrushType[]>(() =>
     loadFavoriteBrushes()
   );
-  const [brush, setBrush] = useState<BrushSettings>({
-    type: 'marker',
-    size: 28,
-    opacity: 0.44,
-    flow: 0.72,
-    blendStrength: 0.65,
-    color: '#9E2A3B',
-    pressureSensitivity: true,
+  const [brush, setBrush] = useState<BrushSettings>(() => {
+    let penStyle: BrushSettings['penStyle'] = 'fine';
+    let inkLoad = 50;
+    try {
+      const nib = localStorage.getItem('hh_pen_style');
+      if (nib === 'dip' || nib === 'brush') penStyle = nib;
+      const value = Number(localStorage.getItem('hh_ink_load') ?? 50);
+      if (Number.isInteger(value) && value >= 0 && value <= 100) inkLoad = value;
+    } catch {}
+    return {
+      penStyle,
+      inkLoad,
+      type: 'marker',
+      size: 28,
+      opacity: 0.44,
+      flow: 0.72,
+      blendStrength: 0.65,
+      color: '#9E2A3B',
+      pressureSensitivity: true,
+    };
   });
+  useEffect(() => {
+    if (brush.type !== 'pen') return;
+    try {
+      localStorage.setItem('hh_pen_style', brush.penStyle ?? 'fine');
+      localStorage.setItem('hh_ink_load', String(brush.inkLoad ?? 50));
+    } catch {}
+  }, [brush.type, brush.penStyle, brush.inkLoad]);
   const [activePaletteId, setActivePaletteId] = useState(COLOR_PALETTES[0].id);
   const [shadeAnchorColor, setShadeAnchorColor] = useState<string>('#9E2A3B');
   const [recentColors, setRecentColors] = useState<string[]>([
@@ -3188,7 +3207,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
             <div
               data-studio-overlay="true"
               onPointerDown={(e) => e.stopPropagation()}
-              className="absolute bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-20 bg-[#FAF9F7]/96 dark:bg-[#1B1A18]/96 border border-[#DFDBD2] dark:border-[#34302C] rounded-2xl shadow-lg dark:shadow-[0_14px_36px_rgba(0,0,0,0.65)] px-3 sm:px-4 py-2 flex flex-wrap sm:flex-nowrap items-center justify-center gap-x-3 gap-y-1.5 sm:gap-4 max-w-[calc(100%-16px)]"
+              className="absolute bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-20 bg-[#FAF9F7]/96 dark:bg-[#1B1A18]/96 border border-[#DFDBD2] dark:border-[#34302C] rounded-2xl shadow-lg dark:shadow-[0_14px_36px_rgba(0,0,0,0.65)] px-3 sm:px-4 py-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 sm:gap-4 w-max max-w-[calc(100%-16px)]"
             >
               <button
                 type="button"
@@ -3231,6 +3250,42 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
                 </div>
               </button>
 
+              {brush.type === 'pen' && (
+                <>
+                  <select
+                    aria-label="Pen style"
+                    className="shrink-0 rounded-xl border border-[#DFDBD2] bg-transparent px-2 py-2 text-xs font-semibold dark:border-[#34302C] dark:bg-[#1B1A18]"
+                    value={brush.penStyle ?? 'fine'}
+                    onChange={(e) => {
+                      const penStyle = e.currentTarget.value as BrushSettings['penStyle'];
+                      setBrush((b) => ({ ...b, penStyle }));
+                    }}
+                  >
+                    <option value="fine">Fineliner</option>
+                    <option value="dip">Dip Pen</option>
+                    <option value="brush">Brush Pen</option>
+                  </select>
+                  {brush.penStyle === 'brush' && (
+                    <label className="flex items-center gap-2 shrink-0 text-[11px] font-medium">
+                      Ink Load
+                      <input
+                        aria-label="Ink Load"
+                        type="range"
+                        min={0}
+                        max={100}
+                        step={1}
+                        value={brush.inkLoad ?? 50}
+                        onChange={(e) => {
+                          const inkLoad = e.currentTarget.valueAsNumber;
+                          setBrush((b) => ({ ...b, inkLoad }));
+                        }}
+                        className="w-24 studio-slider"
+                      />
+                      <span className="w-7 font-semibold tabular-nums">{brush.inkLoad ?? 50}</span>
+                    </label>
+                  )}
+                </>
+              )}
               {stayInLines && isAnimatedFxBrush(brush.type) && (
                 <button
                   type="button"

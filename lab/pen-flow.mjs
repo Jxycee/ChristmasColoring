@@ -24,12 +24,12 @@ try {
     paper.width = 500;
     paper.height = 400;
     const c = paper.getContext('2d');
-    const draw = (i, fn, n = 220, size = 21, dt = 8) => {
+    const draw = (i, fn, n = 220, size = 21, dt = 8, inkLoad) => {
       const pts = Array.from({ length: n + 1 }, (_, j) => {
         const [x, y, pressure] = fn(j / n);
         return { x, y, pressure, timestamp: j * dt };
       });
-      inkLine(c, pts, { color: '#233c46', flow: 1, opacity: 1, size }, i);
+      inkLine(c, pts, { color: '#233c46', flow: 1, opacity: 1, size, inkLoad }, i);
     };
     for (const [i, label] of ['A    Fineliner', 'B    Dip Pen', 'C    Brush Pen'].entries()) {
       c.clearRect(0, 0, 500, 400);
@@ -58,9 +58,9 @@ try {
       g.drawImage(paper, 500 * i, 0);
     }
     const url = canvas.toDataURL();
-    function measure(style, dt, n = 100, reverse = false) {
+    function measure(style, dt, n = 100, reverse = false, inkLoad) {
       c.clearRect(0, 0, 500, 400);
-      draw(style, (t) => [220, 40 + 300 * (reverse ? 1 - t : t), 0.84], n, 17, (dt * 100) / n);
+      draw(style, (t) => [220, 40 + 300 * (reverse ? 1 - t : t), 0.84], n, 17, (dt * 100) / n, inkLoad);
       const data = c.getImageData(0, 0, 500, 400).data;
       let total = 0,
         start = 0,
@@ -77,6 +77,8 @@ try {
       slow = measure(1, 28),
       brush = measure(2, 8);
     if (
+      measure(2, 8, 100, false, 0).total >= brush.total ||
+      measure(2, 8, 100, false, 100).total <= brush.total ||
       slow.total <= fast.total ||
       fast.total <= measure(1, 4, 100, true).total ||
       brush.end >= brush.start
