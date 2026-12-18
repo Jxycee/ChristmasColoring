@@ -133,7 +133,7 @@ service cloud.firestore {
     match /projects/{projectId} {
       allow get: if isSignedIn()
         && isValidId(projectId)
-        && existing().ownerId == request.auth.uid;
+        && ((resource == null && isVerified()) || existing().ownerId == request.auth.uid);
 
       allow list: if isSignedIn()
         && resource.data.ownerId == request.auth.uid;

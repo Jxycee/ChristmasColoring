@@ -108,7 +108,6 @@ function StudioAppShell() {
   const [syncNotice, setSyncNotice] = useState('');
   const [syncingCloud, setSyncingCloud] = useState(false);
   const { updateReady, applyUpdate } = usePWAUpdate();
-  const cloudProjectsRef = useRef<SavedProject[]>([]);
   const syncInFlightRef = useRef(false);
 
   const [themePreference, setThemePreference] = useState<ThemePreference>(() =>
@@ -215,8 +214,11 @@ function StudioAppShell() {
 
   // Load device IndexedDB projects immediately on mount
   const refreshLocalProjects = useCallback(async () => {
-    const rows = await loadLocalProjects();
-    setLocalProjects(rows);
+    try {
+      setLocalProjects(await loadLocalProjects());
+    } catch {
+      setSyncNotice('Could not read this device’s artwork. The list may be incomplete.');
+    }
   }, []);
 
   useEffect(() => {
@@ -224,23 +226,22 @@ function StudioAppShell() {
   }, [refreshLocalProjects]);
 
   const runCloudUploadSync = useCallback(
-    async (targetUser: User, existingCloud: SavedProject[] = [], showFeedback = false) => {
+    async (targetUser: User, showFeedback = false) => {
       if (!targetUser.emailVerified || syncInFlightRef.current) return;
       syncInFlightRef.current = true;
       setSyncingCloud(true);
       try {
-        const res = await syncAllLocalProjectsToCloud(targetUser, existingCloud);
+        const res = await syncAllLocalProjectsToCloud(targetUser);
+        if (auth.currentUser?.uid !== targetUser.uid) return;
         await refreshLocalProjects();
-        if (res.uploaded > 0) {
+        if (res.failed > 0) {
+          setSyncNotice('Some changes remain on this device. Check the gallery for local copies.');
+        } else if (res.uploaded > 0) {
           setSyncNotice(
             `Synced ${res.uploaded} drawing${res.uploaded === 1 ? '' : 's'} to Google Cloud.`
           );
         } else if (showFeedback) {
-          setSyncNotice(
-            res.failed > 0
-              ? `Cloud sync hit an issue on ${res.failed} drawing${res.failed === 1 ? '' : 's'}. Local copies remain safe.`
-              : 'All drawings are synced to Google Cloud.'
-          );
+          setSyncNotice('No pending uploads. Recovered copies stay on this device.');
         }
       } catch (err) {
         console.warn('Automatic cloud sync skipped:', err);
@@ -260,7 +261,13 @@ function StudioAppShell() {
     let unsubCloud: (() => void) | null = null;
     let initialUploadTriggeredForUid: string | null = null;
 
+    const retryOnline = () => {
+      if (auth.currentUser) void runCloudUploadSync(auth.currentUser);
+    };
+    window.addEventListener('online',retryOnline);
     const unsubAuth = onAuthStateChanged(auth, (currentUser) => {
+      setCloudProjects([]);
+      setSyncNotice('');
       setUser(currentUser);
       setAuthLoading(false);
 
@@ -274,47 +281,42 @@ function StudioAppShell() {
           console.warn('Profile sync skipped:', err);
         });
         unsubCloud = subscribeUserCloudProjects(currentUser.uid, (projects) => {
-          cloudProjectsRef.current = projects;
+          if (auth.currentUser?.uid !== currentUser.uid) return;
           setCloudProjects(projects);
           // Mirror cloud artwork into local IndexedDB for seamless offline iPad access
           void cacheCloudProjectsLocally(projects).then((changed) => {
             if (changed) void refreshLocalProjects();
-          });
+          }).catch(error => console.warn('Offline copy unavailable:', error));
           // Once the first cloud snapshot arrives for this user, push any unsynced local drawings up to Firestore!
           if (initialUploadTriggeredForUid !== currentUser.uid) {
             initialUploadTriggeredForUid = currentUser.uid;
-            void runCloudUploadSync(currentUser, projects, false);
+            void runCloudUploadSync(currentUser, false);
           }
         });
       } else {
-        cloudProjectsRef.current = [];
         setCloudProjects([]);
         initialUploadTriggeredForUid = null;
       }
     });
 
     return () => {
+      window.removeEventListener('online',retryOnline);
       unsubAuth();
       if (unsubCloud) unsubCloud();
     };
   }, [refreshLocalProjects, runCloudUploadSync]);
 
-  // Merge cloud + local projects (preferring whichever version is newer, keeping full-res local paint layer if identical timestamp)
   const mergedProjects = useMemo(() => {
     const map = new Map<string, SavedProject>();
+    const owner = user?.uid ?? 'local';
     for (const p of localProjects) {
-      map.set(p.id, p);
+      if (p.ownerId === owner) map.set(p.id, p);
     }
     for (const cp of cloudProjects) {
-      const existing = map.get(cp.id);
-      if (!existing || cp.updatedAtMs > existing.updatedAtMs) {
-        map.set(cp.id, cp);
-      } else {
-        map.set(cp.id, { ...existing, syncedToCloud: true });
-      }
+      if (cp.ownerId === owner && !map.has(cp.id)) map.set(cp.id, cp);
     }
-    return Array.from(map.values()).sort((a, b) => b.updatedAtMs - a.updatedAtMs);
-  }, [localProjects, cloudProjects]);
+    return Array.from(map.values()).filter(p=>!p.pendingDelete).sort((a, b) => b.updatedAtMs - a.updatedAtMs);
+  }, [localProjects, cloudProjects, user]);
 
   // Chronological coloring book order (sorted by createdAtMs — date first edited)
   const chronologicalBookPages = useMemo<BookFlipPageItem[]>(() => {
@@ -429,6 +431,8 @@ function StudioAppShell() {
     launchStudioWithBookFlip(
       {
         projectId: project.id,
+        createdAtMs: project.createdAtMs,
+        localRevision: project.localRevision,
         title: project.title,
         category: project.category,
         sourceType: project.sourceType,
@@ -442,17 +446,19 @@ function StudioAppShell() {
     );
   };
 
-  const handleProjectSaved = () => {
-    void refreshLocalProjects();
+  const handleProjectSaved = (saved: SavedProject) => {
+    setLocalProjects(rows => [saved, ...rows.filter(row => row.id !== saved.id)]);
   };
 
   const handleRenameProject = async (project: SavedProject, newTitle: string) => {
-    await renameProjectHybrid(project, newTitle, user);
+    try { await renameProjectHybrid(project, newTitle, user); }
+    catch { setSyncNotice('Rename stopped. Check the latest copy and retry.'); }
     await refreshLocalProjects();
   };
 
   const handleDeleteProject = async (project: SavedProject) => {
-    await deleteProjectHybrid(project, user);
+    try { await deleteProjectHybrid(project, user); }
+    catch { setSyncNotice('Delete stopped. Check the latest copy and retry.'); }
     await refreshLocalProjects();
   };
 
@@ -515,6 +521,7 @@ function StudioAppShell() {
             setView('home');
             void refreshLocalProjects();
           }}
+          onCloudSettled={refreshLocalProjects}
           onProjectSaved={handleProjectSaved}
         />
       </Suspense>
@@ -619,7 +626,7 @@ function StudioAppShell() {
             syncingCloud={syncingCloud}
             onSyncCloudNow={async () => {
               if (user) {
-                await runCloudUploadSync(user, cloudProjectsRef.current, true);
+                await runCloudUploadSync(user, true);
               }
             }}
             onOpenProject={handleOpenSavedProject}
@@ -627,13 +634,7 @@ function StudioAppShell() {
             onDeleteProject={handleDeleteProject}
             onBrowseLibrary={() => handleNavigate('library')}
             onSignIn={() => void handleSignIn()}
-            onVaultRestored={() => {
-              void refreshLocalProjects().then(() => {
-                if (user) {
-                  void runCloudUploadSync(user, cloudProjectsRef.current, true);
-                }
-              });
-            }}
+            onVaultRestored={refreshLocalProjects}
           />
         )}
 

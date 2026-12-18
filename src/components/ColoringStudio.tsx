@@ -89,8 +89,8 @@ import { renderRasterLineArtToOverlay } from '../lib/lineArtConverter';
 import {
   generateSafeProjectId,
   loadLocalProjectHistory,
-  saveLocalProjectHistory,
-  saveProjectHybrid,
+  commitStudioProject,
+  uploadCommittedProject,
   type SaveProjectInput,
 } from '../lib/storage';
 import {
@@ -120,7 +120,7 @@ import { BRUSH_ICONS } from './brushIcons';
 import { BrushLibraryDrawer } from './BrushLibraryDrawer';
 import { ShortcutsModal, useShortcutsModalHotkey } from './ShortcutsModal';
 import { StudioOverflowMenu, type StudioOverflowItem } from './StudioOverflowMenu';
-import { getScratchBadgeProps } from '../lib/scratchMode';
+import { getScratchBadgeProps, isScratchSession } from '../lib/scratchMode';
 import { describeHexColor, useAccessibilityPrefs } from '../lib/accessibility';
 import { AMBIENT_SOUNDSCAPES, useAmbientAudio } from '../lib/ambientAudio';
 import { MiniNavigator } from './MiniNavigator';
@@ -146,6 +146,7 @@ interface ColoringStudioProps {
   isDarkMode: boolean;
   onToggleDarkMode: () => void;
   onExit: () => void;
+  onCloudSettled: () => Promise<void>;
   onProjectSaved: (project: SavedProject) => void;
 }
 
@@ -180,6 +181,27 @@ function loadHtmlImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
+// WebKit drawImage rounds translucent PNG pigment differently on each reopen.
+// Decode native-size RGBA checkpoints directly, retaining legacy scaled imports.
+async function restorePaint(ctx: CanvasRenderingContext2D, url: string) {
+  const prefix = 'data:image/png;base64,';
+  if (url.startsWith(prefix)) {
+    if (url.length > 16 * 1024 * 1024) throw new Error('Paint exceeds checkpoint size');
+    const bytes = Uint8Array.from(atob(url.slice(prefix.length)), c => c.charCodeAt(0));
+    const header = new DataView(bytes.buffer);
+    if (header.getUint32(16) === CANVAS_W && header.getUint32(20) === CANVAS_H &&
+        bytes[24] === 8 && bytes[25] === 6) {
+      const { decode } = await import('fast-png');
+      const png = decode(bytes, { checkCrc: true });
+      ctx.putImageData(new ImageData(new Uint8ClampedArray(png.data), CANVAS_W, CANVAS_H), 0, 0);
+      return;
+    }
+  }
+  const image = await loadHtmlImage(url);
+  ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
+  ctx.drawImage(image, 0, 0, CANVAS_W, CANVAS_H);
+}
+
 function clampZoom(z: number): number {
   return Math.max(MIN_STUDIO_ZOOM, Math.min(MAX_STUDIO_ZOOM, Math.round(z * 100) / 100));
 }
@@ -191,6 +213,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
   onToggleDarkMode,
   onExit,
   onProjectSaved,
+  onCloudSettled,
 }) => {
   const paintCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const strokePreviewCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -238,11 +261,12 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
   const cloudSyncTimerRef = useRef<number | null>(null);
   const titleAutosaveTimerRef = useRef<number | null>(null);
   const noticeTimerRef = useRef<number | null>(null);
-  const pendingCloudPayloadRef = useRef<SaveProjectInput | null>(null);
+  const pendingCloudPayloadRef = useRef<SavedProject | null>(null);
 
   const [title, setTitle] = useState(session.title);
   const [saving, setSaving] = useState(false);
   const [saveNotice, setSaveNotice] = useState<string>('');
+  const [loadFailed, setLoadFailed] = useState(false);
   const [pageLoading, setPageLoading] = useState(true);
   const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [magicFillMode, setMagicFillMode] = useState<MagicFillMode>('solid');
@@ -332,7 +356,11 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
     return () => window.removeEventListener('resize', onResize);
   }, []);
   const brushMemoryRef = useRef<Partial<Record<BrushType, { size: number; opacity: number; flow: number }>>>({});
-  const debouncedSaveTimerRef = useRef<number | null>(null);
+  const lastRevision = useRef(session.localRevision ?? '');
+  const saveSequence = useRef(0);
+  const failedSave = useRef(false);
+  const cloudChain = useRef(Promise.resolve());
+  const [saveFailed, setSaveFailed] = useState(false);
   const pressureLabelRef = useRef<HTMLParagraphElement | null>(null);
   const autoPencilNotifiedRef = useRef(false);
   const [focusMode, setFocusMode] = useState(false);
@@ -585,12 +613,10 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
     async (dataUrl: string, fxJson?: string): Promise<HistoryEntry | null> => {
       if (!dataUrl) return null;
       try {
-        const img = await loadHtmlImage(dataUrl);
         const c = getEncodeCanvas();
         const ctx = c.getContext('2d', { willReadFrequently: true });
         if (!ctx) return null;
-        ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
-        ctx.drawImage(img, 0, 0, CANVAS_W, CANVAS_H);
+        await restorePaint(ctx, dataUrl);
         return {
           imageData: ctx.getImageData(0, 0, CANVAS_W, CANVAS_H),
           dataUrl,
@@ -642,157 +668,133 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
     if (!latestPayload || !activeUser || !activeUser.emailVerified) return Promise.resolve();
     pendingCloudPayloadRef.current = null;
 
-    const task = localSaveChainRef.current
-      .catch(() => {})
-      .then(async () => {
-        const synced = await saveProjectHybrid(latestPayload, activeUser, {
-          syncCloud: true,
-          createdAtMs: createdAtMsRef.current,
-        });
-        onProjectSavedRef.current(synced);
-      })
-      .catch((err) => {
-        console.warn('Cloud autosave sync skipped:', err);
-      });
-    localSaveChainRef.current = task;
-    return task;
-  }, []);
+    cloudChain.current = cloudChain.current.then(async () => {
+      if (activeUser.uid !== userRef.current?.uid) return;
+      const uploaded=await uploadCommittedProject(latestPayload, activeUser);
+      await onCloudSettled();
+      if(lastRevision.current===latestPayload.localRevision) {
+        showSaveFeedback(uploaded ? 'Saved to Cloud' : 'Saved on device · check gallery for copies');
+      }
+    }).catch(err => console.warn('Cloud copy pending:', err));
+    return cloudChain.current;
+  }, [onCloudSettled,showSaveFeedback]);
+
+  const captureProject = useCallback(() => {
+    const paintCanvas = paintCanvasRef.current;
+    if (!paintCanvas) throw new Error('Painting unavailable');
+    if (!projectIdRef.current) {
+      projectIdRef.current = generateSafeProjectId();
+    }
+    hasUserEditedRef.current = true;
+
+    const targetId = projectIdRef.current;
+    const currentSession = sessionRef.current;
+    const currentTitle = titleRef.current.trim() || 'Untitled Sketch';
+
+    const historyWindow = extractPersistedHistoryWindow(
+      historyStackRef.current,
+      MAX_PERSISTED_UNDO,
+      MAX_PERSISTED_REDO
+    );
+
+    const paintLayerDataUrl = historyWindow.currentEntry?.dataUrl
+      ? historyWindow.currentEntry.dataUrl
+      : paintCanvas.toDataURL('image/png');
+    if (!paintLayerDataUrl || paintLayerDataUrl === 'data:,') throw new Error('Paint encoding failed');
+    if (historyWindow.currentEntry && !historyWindow.currentEntry.dataUrl) {
+      historyWindow.currentEntry.dataUrl = paintLayerDataUrl;
+    }
+
+    const undoSnapshots: string[] = [];
+    const undoFxSnapshots: string[] = [];
+    for (const entry of historyWindow.undoEntries) {
+      const url = ensureEntryDataUrl(entry);
+      if (!url || url === 'data:,') throw new Error('History encoding failed');
+      undoSnapshots.push(url);
+      undoFxSnapshots.push(serializeFxStrokes(entry.fxStrokes));
+    }
+
+    const redoSnapshots: string[] = [];
+    const redoFxSnapshots: string[] = [];
+    for (const entry of historyWindow.redoEntries) {
+      const url = ensureEntryDataUrl(entry);
+      if (!url || url === 'data:,') throw new Error('History encoding failed');
+      redoSnapshots.push(url);
+      redoFxSnapshots.push(serializeFxStrokes(entry.fxStrokes));
+    }
+
+    const fxLayerJson = serializeFxStrokes(fxStrokesRef.current);
+    const thumbnailDataUrl = buildFastThumbnailDataUrl();
+
+    const payload: SaveProjectInput = {
+      id: targetId,
+      title: currentTitle,
+      category: currentSession.category,
+      sourceType: currentSession.sourceType,
+      stockPageId: currentSession.stockPageId,
+      lineStyle: currentSession.lineStyle,
+      thumbnailDataUrl,
+      paintLayerDataUrl,
+      customLineArtDataUrl: currentSession.customLineArtDataUrl,
+      fxLayerJson,
+    };
+
+    return { payload, history: { undoSnapshots, redoSnapshots, undoFxSnapshots, redoFxSnapshots } };
+  }, [buildFastThumbnailDataUrl, ensureEntryDataUrl]);
 
   const persistCurrentState = useCallback(
-    (
-      options: { syncCloudNow?: boolean; showToast?: boolean; isManual?: boolean } = {}
-    ): Promise<void> => {
-      const paintCanvas = paintCanvasRef.current;
-      if (!paintCanvas) return Promise.resolve();
-
-      const { syncCloudNow = false, showToast = true, isManual = false } = options;
-
-      if (!projectIdRef.current) {
-        projectIdRef.current = generateSafeProjectId();
+    ({ syncCloudNow = false, showToast = true, isManual = false } = {}) => {
+      if (pageLoadingRef.current) return Promise.resolve();
+      if (isScratchSession()) {
+        if (isManual) showSaveFeedback('Practice only · not saved');
+        return Promise.resolve();
       }
-      hasUserEditedRef.current = true;
-
-      const targetId = projectIdRef.current;
-      const currentSession = sessionRef.current;
-      const currentTitle = titleRef.current.trim() || 'Untitled Sketch';
-
-      const historyWindow = extractPersistedHistoryWindow(
-        historyStackRef.current,
-        MAX_PERSISTED_UNDO,
-        MAX_PERSISTED_REDO
-      );
-
-      const paintLayerDataUrl = historyWindow.currentEntry?.dataUrl
-        ? historyWindow.currentEntry.dataUrl
-        : paintCanvas.toDataURL('image/png');
-      if (historyWindow.currentEntry && !historyWindow.currentEntry.dataUrl) {
-        historyWindow.currentEntry.dataUrl = paintLayerDataUrl;
-      }
-
-      const undoSnapshots: string[] = [];
-      const undoFxSnapshots: string[] = [];
-      for (const entry of historyWindow.undoEntries) {
-        const url = ensureEntryDataUrl(entry);
-        if (url) {
-          undoSnapshots.push(url);
-          undoFxSnapshots.push(serializeFxStrokes(entry.fxStrokes));
+      const sequence = ++saveSequence.current;
+      const activeUser = userRef.current;
+      const created = createdAtMsRef.current;
+      setSaveFailed(false);
+      if (noticeTimerRef.current !== null) window.clearTimeout(noticeTimerRef.current);
+      setSaveNotice('Saving…');
+      if (isManual) setSaving(true);
+      if (cloudSyncTimerRef.current !== null) window.clearTimeout(cloudSyncTimerRef.current);
+      pendingCloudPayloadRef.current = null;
+      const fail = (error: unknown) => {
+        console.error('Local save failed:', error);
+        if (sequence === saveSequence.current) {
+          failedSave.current = true;
+          setSaveNotice('');
+          setSaveFailed(true);
         }
-      }
-
-      const redoSnapshots: string[] = [];
-      const redoFxSnapshots: string[] = [];
-      for (const entry of historyWindow.redoEntries) {
-        const url = ensureEntryDataUrl(entry);
-        if (url) {
-          redoSnapshots.push(url);
-          redoFxSnapshots.push(serializeFxStrokes(entry.fxStrokes));
-        }
-      }
-
-      const fxLayerJson = serializeFxStrokes(fxStrokesRef.current);
-      const thumbnailDataUrl = buildFastThumbnailDataUrl();
-
-      const payload: SaveProjectInput = {
-        id: targetId,
-        title: currentTitle,
-        category: currentSession.category,
-        sourceType: currentSession.sourceType,
-        stockPageId: currentSession.stockPageId,
-        lineStyle: currentSession.lineStyle,
-        thumbnailDataUrl,
-        paintLayerDataUrl,
-        customLineArtDataUrl: currentSession.customLineArtDataUrl,
-        fxLayerJson,
       };
-
-      pendingCloudPayloadRef.current = payload;
-
-      if (cloudSyncTimerRef.current !== null) {
-        window.clearTimeout(cloudSyncTimerRef.current);
-        cloudSyncTimerRef.current = null;
-      }
-
-      if (isManual) {
-        setSaving(true);
-      }
-
-      const task = localSaveChainRef.current
-        .catch(() => {})
-        .then(async () => {
-          const activeUser = userRef.current;
-          const saved = await saveProjectHybrid(payload, activeUser, {
-            syncCloud: syncCloudNow,
-            createdAtMs: createdAtMsRef.current,
-          });
-          await saveLocalProjectHistory(
-            targetId,
-            undoSnapshots,
-            redoSnapshots,
-            undoFxSnapshots,
-            redoFxSnapshots
-          );
-
-          if (syncCloudNow && activeUser && activeUser.emailVerified) {
-            pendingCloudPayloadRef.current = null;
-          }
-
+      // Capture before yielding so another gesture cannot change this revision.
+      try {
+        const { payload, history } = captureProject();
+        localSaveChainRef.current = localSaveChainRef.current.then(async () => {
+          payload.id = projectIdRef.current;
+          const saved = await commitStudioProject(payload, activeUser, created, history, lastRevision.current);
+          lastRevision.current = saved.localRevision!;
+          projectIdRef.current = saved.id;
+          if (sequence !== saveSequence.current) return;
+          failedSave.current = false;
           onProjectSavedRef.current(saved);
-
-          if (showToast) {
-            if (isManual) {
-              showSaveFeedback(
-                saved.syncedToCloud ? 'Saved to Cloud' : 'Saved to Device',
-                2600
-              );
-            } else {
-              showSaveFeedback('Autosaved', 1500);
-            }
+          if (saved.recovered) showSaveFeedback('Saved as a device copy');
+          else if (activeUser?.emailVerified) showSaveFeedback('Saved to Device · cloud pending');
+          else if (showToast) showSaveFeedback(isManual ? 'Saved to Device' : 'Autosaved');
+          else setSaveNotice('');
+          if (activeUser?.emailVerified && !saved.recovered) {
+            pendingCloudPayloadRef.current = saved;
+            if (syncCloudNow) void flushPendingCloudSync();
+            else cloudSyncTimerRef.current = window.setTimeout(flushPendingCloudSync, CLOUD_AUTOSAVE_DEBOUNCE_MS);
           }
-        })
-        .catch((err) => {
-          console.error('Save error:', err);
-          if (isManual) {
-            showSaveFeedback('Save failed', 2600);
-          }
-        })
-        .finally(() => {
-          if (isManual) {
-            setSaving(false);
-          }
+        }).catch(fail).finally(() => {
+          if (isManual) setSaving(false);
         });
-
-      localSaveChainRef.current = task;
-
-      if (!syncCloudNow && userRef.current && userRef.current.emailVerified) {
-        cloudSyncTimerRef.current = window.setTimeout(() => {
-          cloudSyncTimerRef.current = null;
-          flushPendingCloudSync();
-        }, CLOUD_AUTOSAVE_DEBOUNCE_MS);
+      } catch (error) {
+        fail(error);
+        if (isManual) setSaving(false);
       }
-
-      return task;
-    },
-    [buildFastThumbnailDataUrl, ensureEntryDataUrl, flushPendingCloudSync, showSaveFeedback]
+      return localSaveChainRef.current;
+    }, [captureProject, flushPendingCloudSync, showSaveFeedback]
   );
 
   const syncHistoryFlags = useCallback(() => {
@@ -874,15 +876,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
         // Ignore timelapse capture error
       }
 
-      if (autosave) {
-        if (debouncedSaveTimerRef.current !== null) {
-          window.clearTimeout(debouncedSaveTimerRef.current);
-        }
-        debouncedSaveTimerRef.current = window.setTimeout(() => {
-          debouncedSaveTimerRef.current = null;
-          void persistCurrentState({ syncCloudNow: false, showToast: false });
-        }, 2500);
-      }
+      if (autosave) void persistCurrentState({ showToast: false });
     },
     [persistCurrentState, syncHistoryFlags]
   );
@@ -909,11 +903,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
     applyHistoryEntry(nextState.entries[nextState.index]);
     syncHistoryFlags();
     showSaveFeedback('Undid', 1100);
-    if (debouncedSaveTimerRef.current !== null) window.clearTimeout(debouncedSaveTimerRef.current);
-    debouncedSaveTimerRef.current = window.setTimeout(() => {
-      debouncedSaveTimerRef.current = null;
-      void persistCurrentState({ syncCloudNow: false, showToast: false });
-    }, 2000);
+    void persistCurrentState({ showToast: false });
   }, [applyHistoryEntry, persistCurrentState, showSaveFeedback, syncHistoryFlags]);
 
   const handleRedo = useCallback(() => {
@@ -923,11 +913,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
     applyHistoryEntry(nextState.entries[nextState.index]);
     syncHistoryFlags();
     showSaveFeedback('Redid', 1100);
-    if (debouncedSaveTimerRef.current !== null) window.clearTimeout(debouncedSaveTimerRef.current);
-    debouncedSaveTimerRef.current = window.setTimeout(() => {
-      debouncedSaveTimerRef.current = null;
-      void persistCurrentState({ syncCloudNow: false, showToast: false });
-    }, 2000);
+    void persistCurrentState({ showToast: false });
   }, [applyHistoryEntry, persistCurrentState, showSaveFeedback, syncHistoryFlags]);
 
   // Keyboard shortcuts (Cmd/Ctrl+Z, Cmd/Ctrl+Shift+Z, Escape closes drawer/focus)
@@ -1486,9 +1472,10 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
     let cancelled = false;
 
     const initLayers = async () => {
+      setLoadFailed(false);
       setPageLoading(true);
       projectIdRef.current = session.projectId;
-      createdAtMsRef.current = Date.now();
+      createdAtMsRef.current = session.createdAtMs ?? Date.now();
       titleRef.current = session.title;
       setTitle(session.title);
       hasUserEditedRef.current = Boolean(session.projectId);
@@ -1510,16 +1497,15 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
       try {
         if (session.sourceType === 'stock' && session.stockPageId) {
           const stock = findStockPageById(session.stockPageId);
-          if (stock) {
-            const img = await loadHtmlImage(getStockPagePreviewUrl(stock));
-            if (!cancelled) renderRasterLineArtToOverlay(img, lineCanvas);
-          }
+          if (!stock) throw new Error('Missing stock page');
+          const img = await loadHtmlImage(getStockPagePreviewUrl(stock));
+          if (!cancelled) renderRasterLineArtToOverlay(img, lineCanvas);
         } else if (session.sourceType === 'custom' && session.customLineArtDataUrl) {
           const img = await loadHtmlImage(session.customLineArtDataUrl);
           if (!cancelled) lCtx.drawImage(img, 0, 0, CANVAS_W, CANVAS_H);
         }
       } catch (err) {
-        console.warn('Could not load line art overlay:', err);
+        throw new Error('Line art unavailable', { cause: err });
       }
 
       if (!cancelled) {
@@ -1528,14 +1514,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
 
       // Restore previous paint layer when continuing a saved project
       if (session.initialPaintLayerDataUrl) {
-        try {
-          const savedPaint = await loadHtmlImage(session.initialPaintLayerDataUrl);
-          if (!cancelled) {
-            pCtx.drawImage(savedPaint, 0, 0, CANVAS_W, CANVAS_H);
-          }
-        } catch (err) {
-          console.warn('Could not restore saved paint layer:', err);
-        }
+        await restorePaint(pCtx, session.initialPaintLayerDataUrl);
       }
 
       if (cancelled) return;
@@ -1547,6 +1526,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
       drawFxCanvasNow(fxTimeSecRef.current);
 
       const currentEntry: HistoryEntry = {
+        dataUrl: session.initialPaintLayerDataUrl,
         imageData: pCtx.getImageData(0, 0, CANVAS_W, CANVAS_H),
         fxStrokes: cloneFxStrokes(initialFx),
       };
@@ -1563,7 +1543,8 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
           for (let i = 0; i < undoUrls.length; i++) {
             const entry = await decodeSnapshotToEntry(undoUrls[i], undoFx[i]);
             if (cancelled) return;
-            if (entry) restoredUndo.push(entry);
+            if (!entry) throw new Error('Undo image unreadable');
+            restoredUndo.push(entry);
           }
 
           const redoUrls = persistedHistory.redoSnapshots.slice(0, MAX_PERSISTED_REDO);
@@ -1571,7 +1552,8 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
           for (let i = 0; i < redoUrls.length; i++) {
             const entry = await decodeSnapshotToEntry(redoUrls[i], redoFx[i]);
             if (cancelled) return;
-            if (entry) restoredRedo.push(entry);
+            if (!entry) throw new Error('Redo image unreadable');
+            restoredRedo.push(entry);
           }
         }
       }
@@ -1590,7 +1572,10 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
       }
     };
 
-    void initLayers();
+    void initLayers().catch(error => {
+      console.error('Could not open artwork:', error);
+      if (!cancelled) setLoadFailed(true);
+    });
     return () => {
       cancelled = true;
     };
@@ -2219,12 +2204,13 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
         await persistCurrentState({ syncCloudNow: true, showToast: false });
       }
     }
-    try {
-      await localSaveChainRef.current;
-      await flushPendingCloudSync();
-    } catch {
-      // Ignore error on exit flush
-    }
+    let pending;
+    do {
+      pending = localSaveChainRef.current;
+      await pending;
+    } while (pending !== localSaveChainRef.current);
+    if (failedSave.current || titleAutosaveTimerRef.current !== null) return;
+    void flushPendingCloudSync();
     onExit();
   };
 
@@ -2405,6 +2391,12 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
 
   return (
     <div className="h-[100dvh] w-full flex flex-col bg-[#ECE8E0] dark:bg-[#0F0E0D] overflow-hidden select-none transition-colors">
+      {saveFailed && (
+        <div role="alert" className="fixed top-20 left-1/2 -translate-x-1/2 z-[100] flex items-center gap-3 rounded-xl bg-red-900 text-white px-4 py-2 shadow-lg">
+          Save failed · Keep this page open
+          <button className="underline min-h-11" onClick={() => void handleSaveProject()}>Retry</button>
+        </div>
+      )}
       {/* Studio Top Bar (Hidden in Focus Mode) */}
       {!focusMode && (
         <header className="h-14 sm:h-16 bg-[#FAF9F7] dark:bg-[#181715] border-b border-[#DFDBD2] dark:border-[#2C2926] px-2 sm:px-5 flex items-center justify-between gap-1 sm:gap-2 shrink-0 z-40 transition-colors">
@@ -2550,8 +2542,8 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
           {/* Right: Theme Toggle, Focus Mode, Save, Mood, Finish & Palette Drawer Toggle */}
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {saveNotice && (
-              <span className="hidden xl:inline-flex items-center gap-1 text-xs font-medium text-[#1E4D3B] dark:text-[#74C6A3] mr-1 whitespace-nowrap">
-                <Check className="w-3.5 h-3.5" />
+              <span role="status" className="pointer-events-none fixed top-20 left-1/2 -translate-x-1/2 bg-white dark:bg-stone-900 rounded-xl p-2 xl:static xl:translate-x-0 inline-flex items-center gap-1 text-xs font-medium text-[#1E4D3B] dark:text-[#74C6A3] mr-1 whitespace-nowrap">
+                {saveNotice.startsWith('Saved') && <Check className="w-3.5 h-3.5" />}
                 {saveNotice}
               </span>
             )}
@@ -2643,7 +2635,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
             <button
               type="button"
               onClick={() => void handleSaveProject()}
-              disabled={saving}
+              disabled={saving || pageLoading}
               className="min-h-[42px] min-w-[42px] px-2.5 sm:px-3.5 py-2 rounded-xl border border-[#DFDBD2] dark:border-[#322F2B] bg-white dark:bg-[#22201E] text-[#1F1D1B] dark:text-[#F3F0EA] text-xs font-semibold hover:bg-[#F3F0EA] dark:hover:bg-[#2B2926] transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
               <Save className="w-4 h-4 text-[#1E4D3B] dark:text-[#74C6A3]" />
@@ -3395,7 +3387,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
             {pageLoading && (
               <div className="absolute inset-0 bg-[#FAF9F7]/90 dark:bg-[#1B1A18]/90 flex items-center justify-center">
                 <span className="text-sm font-medium text-[#1E4D3B] dark:text-[#74C6A3]">
-                  Preparing your coloring page…
+                  {loadFailed ? 'Could not open all layers. Go Back and retry. Your original is unchanged.' : 'Preparing your coloring page…'}
                 </span>
               </div>
             )}

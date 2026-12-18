@@ -200,10 +200,16 @@ export interface SavedProject {
   fxLayerJson?: string;
   createdAtMs: number;
   updatedAtMs: number;
+  localRevision?: string;
+  cloudBase?: string;
+  recovered?: boolean;
+  pendingDelete?: boolean;
   syncedToCloud: boolean;
 }
 
 export interface StudioSession {
+  localRevision?: string;
+  createdAtMs?: number;
   projectId?: string;
   title: string;
   category: string;

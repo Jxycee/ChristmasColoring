@@ -1,6 +1,7 @@
+import { capture, recover, digest } from './vault';
 import {
   collection,
-  deleteDoc,
+  runTransaction,
   doc,
   getDoc,
   onSnapshot,
@@ -16,7 +17,6 @@ import type { User } from 'firebase/auth';
 import { db, handleFirestoreError, OperationType } from './firebase';
 import type { LineStyle, SavedProject } from '../types';
 
-
 // Volumetric limits synchronized verbatim with firebase-blueprint.json & firestore.rules
 const MAX_TITLE_LEN = 120;
 const MAX_CATEGORY_LEN = 60;
@@ -27,7 +27,6 @@ const MAX_CUSTOM_LINE_ART_LEN = 260000;
 const MAX_FX_LAYER_LEN = 180000;
 const ID_REGEX = /^[a-zA-Z0-9_-]{1,128}$/;
 
-
 // Local IndexedDB store for instant offline iPad support, full-res artwork caching & undo/redo history
 const DB_NAME = 'hearth_and_hue_studio_db';
 const DB_VERSION = 2;
@@ -35,7 +34,6 @@ const STORE_PROJECTS = 'projects';
 const STORE_HISTORY = 'project_history';
 const MAX_LOCAL_UNDO_SNAPSHOTS = 10;
 const MAX_LOCAL_REDO_SNAPSHOTS = 10;
-
 
 import { isScratchSession } from './scratchMode';
 
@@ -48,7 +46,6 @@ export interface PersistedProjectHistory {
   redoFxSnapshots?: string[];
   updatedAtMs: number;
 }
-
 
 let cachedLocalDbPromise: Promise<IDBDatabase> | null = null;
 
@@ -67,8 +64,13 @@ function openLocalDb(): Promise<IDBDatabase> {
     };
     req.onsuccess = () => {
       const db = req.result;
-      db.onclose = () => { cachedLocalDbPromise = null; };
-      db.onversionchange = () => { db.close(); cachedLocalDbPromise = null; };
+      db.onclose = () => {
+        cachedLocalDbPromise = null;
+      };
+      db.onversionchange = () => {
+        db.close();
+        cachedLocalDbPromise = null;
+      };
       resolve(db);
     };
     req.onerror = () => {
@@ -79,134 +81,103 @@ function openLocalDb(): Promise<IDBDatabase> {
   return cachedLocalDbPromise;
 }
 
-
 export async function loadLocalProjects(): Promise<SavedProject[]> {
-  try {
-    const database = await openLocalDb();
-    return await new Promise<SavedProject[]>((resolve, reject) => {
-      const tx = database.transaction(STORE_PROJECTS, 'readonly');
-      const store = tx.objectStore(STORE_PROJECTS);
-      const req = store.getAll();
-      req.onsuccess = () => {
-        const rows = (req.result as SavedProject[]) || [];
-        rows.sort((a, b) => b.updatedAtMs - a.updatedAtMs);
-        resolve(rows);
-      };
-      req.onerror = () => reject(req.error);
-    });
-  } catch {
-    return [];
-  }
-}
-
-
-export async function saveLocalProject(project: SavedProject): Promise<void> {
-  if (isScratchSession()) return;
-  try {
-    const database = await openLocalDb();
-    await new Promise<void>((resolve, reject) => {
-      const tx = database.transaction(STORE_PROJECTS, 'readwrite');
-      tx.objectStore(STORE_PROJECTS).put(project);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-    });
-  } catch (err) {
-    console.warn('Local IndexedDB write skipped:', err);
-  }
-}
-
-
-export async function deleteLocalProject(projectId: string): Promise<void> {
-  if (isScratchSession()) return;
-  try {
-    const database = await openLocalDb();
-    await new Promise<void>((resolve, reject) => {
-      const stores = database.objectStoreNames.contains(STORE_HISTORY)
-        ? [STORE_PROJECTS, STORE_HISTORY]
-        : [STORE_PROJECTS];
-      const tx = database.transaction(stores, 'readwrite');
-      tx.objectStore(STORE_PROJECTS).delete(projectId);
-      if (database.objectStoreNames.contains(STORE_HISTORY)) {
-        tx.objectStore(STORE_HISTORY).delete(projectId);
-      }
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-    });
-  } catch (err) {
-    console.warn('Local IndexedDB delete skipped:', err);
-  }
-}
-
-
-export async function saveLocalProjectHistory(
-  projectId: string,
-  undoSnapshots: string[],
-  redoSnapshots: string[],
-  undoFxSnapshots: string[] = [],
-  redoFxSnapshots: string[] = []
-): Promise<void> {
-  if (!projectId || isScratchSession()) return;
-  try {
-    const database = await openLocalDb();
-    const record: PersistedProjectHistory = {
-      projectId,
-      undoSnapshots: undoSnapshots.filter(Boolean).slice(-MAX_LOCAL_UNDO_SNAPSHOTS),
-      redoSnapshots: redoSnapshots.filter(Boolean).slice(0, MAX_LOCAL_REDO_SNAPSHOTS),
-      undoFxSnapshots: undoFxSnapshots.slice(-MAX_LOCAL_UNDO_SNAPSHOTS),
-      redoFxSnapshots: redoFxSnapshots.slice(0, MAX_LOCAL_REDO_SNAPSHOTS),
-      updatedAtMs: Date.now(),
+  const database = await openLocalDb();
+  return await new Promise<SavedProject[]>((resolve, reject) => {
+    const tx = database.transaction(STORE_PROJECTS, 'readonly');
+    const store = tx.objectStore(STORE_PROJECTS);
+    const req = store.getAll();
+    req.onsuccess = () => {
+      const rows = (req.result as SavedProject[]) || [];
+      rows.sort((a, b) => b.updatedAtMs - a.updatedAtMs);
+      resolve(rows);
     };
-    await new Promise<void>((resolve, reject) => {
-      const tx = database.transaction(STORE_HISTORY, 'readwrite');
-      tx.objectStore(STORE_HISTORY).put(record);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-    });
-  } catch (err) {
-    console.warn('Local IndexedDB history write skipped:', err);
-  }
+    req.onerror = () => reject(req.error);
+  });
 }
 
+type HistoryWindow = Omit<PersistedProjectHistory, 'projectId' | 'updatedAtMs'>;
+
+// Serialize the compare and both writes across tabs.
+async function changeLocal(
+  id: string,
+  apply: (prior: SavedProject | undefined, projects: IDBObjectStore, history: IDBObjectStore) => void,
+) {
+  const database = await openLocalDb();
+  await new Promise<void>((resolve, reject) => {
+    const tx = database.transaction([STORE_PROJECTS, STORE_HISTORY], 'readwrite');
+    const store = tx.objectStore(STORE_PROJECTS);
+    const read = store.get(id);
+    tx.oncomplete = () => resolve();
+    tx.onabort = () => reject(tx.error ?? Error('Local save aborted'));
+    read.onsuccess = () => {
+      try {
+        apply(read.result, store, tx.objectStore(STORE_HISTORY));
+      } catch (error) {
+        reject(error);
+        tx.abort();
+      }
+    };
+  });
+}
+
+export async function saveLocalProject(
+  project: SavedProject,
+  history?: HistoryWindow,
+  expected?: string,
+) {
+  if (isScratchSession()) return;
+  await changeLocal(project.id, (prior, store, stack) => {
+    if (prior && prior.ownerId !== project.ownerId) throw Error('Different vault owner');
+    if (expected !== undefined && expected !== (prior?.localRevision ?? '')) {
+      // A second editor won the race. Keep the current canvas under its own ID.
+      project.id = generateSafeProjectId();
+      project.title = ('Copy · ' + project.title).slice(0, 120);
+      project.recovered = true;
+      store.add(project);
+    } else {
+      project.cloudBase = prior?.cloudBase;
+      project.recovered = prior?.recovered;
+      store.put(project);
+    }
+    if (history) stack.put({ ...history, projectId: project.id, updatedAtMs: project.updatedAtMs });
+  });
+}
 
 export async function loadLocalProjectHistory(
-  projectId: string
+  projectId: string,
 ): Promise<PersistedProjectHistory | null> {
   if (!projectId) return null;
-  try {
-    const database = await openLocalDb();
-    return await new Promise<PersistedProjectHistory | null>((resolve, reject) => {
-      const tx = database.transaction(STORE_HISTORY, 'readonly');
-      const req = tx.objectStore(STORE_HISTORY).get(projectId);
-      req.onsuccess = () => {
-        const rec = req.result as PersistedProjectHistory | undefined;
-        if (!rec) {
-          resolve(null);
-          return;
-        }
-        resolve({
-          projectId: rec.projectId,
-          undoSnapshots: Array.isArray(rec.undoSnapshots)
-            ? rec.undoSnapshots.slice(-MAX_LOCAL_UNDO_SNAPSHOTS)
-            : [],
-          redoSnapshots: Array.isArray(rec.redoSnapshots)
-            ? rec.redoSnapshots.slice(0, MAX_LOCAL_REDO_SNAPSHOTS)
-            : [],
-          undoFxSnapshots: Array.isArray(rec.undoFxSnapshots)
-            ? rec.undoFxSnapshots.slice(-MAX_LOCAL_UNDO_SNAPSHOTS)
-            : [],
-          redoFxSnapshots: Array.isArray(rec.redoFxSnapshots)
-            ? rec.redoFxSnapshots.slice(0, MAX_LOCAL_REDO_SNAPSHOTS)
-            : [],
-          updatedAtMs: typeof rec.updatedAtMs === 'number' ? rec.updatedAtMs : Date.now(),
-        });
-      };
-      req.onerror = () => reject(req.error);
-    });
-  } catch {
-    return null;
-  }
+  const database = await openLocalDb();
+  return await new Promise<PersistedProjectHistory | null>((resolve, reject) => {
+    const tx = database.transaction(STORE_HISTORY, 'readonly');
+    const req = tx.objectStore(STORE_HISTORY).get(projectId);
+    req.onsuccess = () => {
+      const rec = req.result as PersistedProjectHistory | undefined;
+      if (!rec) {
+        resolve(null);
+        return;
+      }
+      resolve({
+        projectId: rec.projectId,
+        undoSnapshots: Array.isArray(rec.undoSnapshots)
+          ? rec.undoSnapshots.slice(-MAX_LOCAL_UNDO_SNAPSHOTS)
+          : [],
+        redoSnapshots: Array.isArray(rec.redoSnapshots)
+          ? rec.redoSnapshots.slice(0, MAX_LOCAL_REDO_SNAPSHOTS)
+          : [],
+        undoFxSnapshots: Array.isArray(rec.undoFxSnapshots)
+          ? rec.undoFxSnapshots.slice(-MAX_LOCAL_UNDO_SNAPSHOTS)
+          : [],
+        redoFxSnapshots: Array.isArray(rec.redoFxSnapshots)
+          ? rec.redoFxSnapshots.slice(0, MAX_LOCAL_REDO_SNAPSHOTS)
+          : [],
+        updatedAtMs: typeof rec.updatedAtMs === 'number' ? rec.updatedAtMs : Date.now(),
+      });
+    };
+    req.onerror = () => reject(req.error);
+  });
 }
-
 
 export async function deleteLocalProjectHistory(projectId: string): Promise<void> {
   if (!projectId || isScratchSession()) return;
@@ -223,140 +194,21 @@ export async function deleteLocalProjectHistory(projectId: string): Promise<void
   }
 }
 
-
-/**
- * Exports all locally saved projects from IndexedDB as a portable JSON backup string.
- */
-export async function exportLocalVaultBackup(): Promise<string> {
-  const projects = await loadLocalProjects();
-  return JSON.stringify(
-    {
-      version: 1,
-      exportedAtMs: Date.now(),
-      projects,
-    },
-    null,
-    2
-  );
+export async function exportLocalVaultBackup(ownerId: string): Promise<string> {
+  if (isScratchSession()) throw Error('Practice session');
+  return capture(await openLocalDb(), ownerId);
 }
 
-
-/**
- * Safely merges/restores projects from a JSON vault backup into IndexedDB
- * without overwriting existing newer projects. Returns the number of restored projects.
- */
-export async function importLocalVaultBackup(jsonText: string): Promise<number> {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(jsonText);
-  } catch {
-    throw new Error('Invalid backup JSON: could not parse file contents.');
-  }
-
-
-  const rawItems: unknown[] | null = Array.isArray(parsed)
-    ? parsed
-    : parsed && typeof parsed === 'object' && Array.isArray((parsed as { projects?: unknown[] }).projects)
-      ? (parsed as { projects: unknown[] }).projects
-      : null;
-
-
-  if (!rawItems) {
-    throw new Error('Invalid backup format: expected a projects array.');
-  }
-
-
-  const existingProjects = await loadLocalProjects();
-  const existingById = new Map<string, SavedProject>();
-  for (const proj of existingProjects) {
-    existingById.set(proj.id, proj);
-  }
-
-
-  let restoredCount = 0;
-
-
-  for (const raw of rawItems) {
-    if (!raw || typeof raw !== 'object') continue;
-    const rec = raw as Record<string, unknown>;
-    const id = typeof rec.id === 'string' && ID_REGEX.test(rec.id) ? rec.id : '';
-    if (!id) continue;
-
-
-    const now = Date.now();
-    const createdAtMs =
-      typeof rec.createdAtMs === 'number' && Number.isFinite(rec.createdAtMs)
-        ? rec.createdAtMs
-        : now;
-    const updatedAtMs =
-      typeof rec.updatedAtMs === 'number' && Number.isFinite(rec.updatedAtMs)
-        ? rec.updatedAtMs
-        : createdAtMs;
-
-
-    const incomingPaint = typeof rec.paintLayerDataUrl === 'string' ? rec.paintLayerDataUrl : '';
-    const existing = existingById.get(id);
-
-
-    if (existing) {
-      const existingHasPaint = existing.paintLayerDataUrl.trim().length > 100;
-      const incomingHasPaint = incomingPaint.trim().length > 100;
-      // Never wipe a newer local project (unless existing is missing paint data and backup has it)
-      if (existing.updatedAtMs >= updatedAtMs && (existingHasPaint || !incomingHasPaint)) {
-        continue;
-      }
-      // Never replace an existing painted project with an empty paint layer from backup
-      if (existingHasPaint && !incomingHasPaint) {
-        continue;
-      }
-    }
-
-
-    const sourceType: SavedProject['sourceType'] =
-      rec.sourceType === 'custom' || rec.sourceType === 'blank' ? rec.sourceType : 'stock';
-    const lineStyle: LineStyle =
-      rec.lineStyle === 'fine' || rec.lineStyle === 'bold' ? rec.lineStyle : 'standard';
-
-
-    const sanitized: SavedProject = {
-      id,
-      ownerId: typeof rec.ownerId === 'string' && rec.ownerId ? rec.ownerId : 'local',
-      title: (typeof rec.title === 'string' && rec.title.trim() ? rec.title.trim() : 'Untitled Sketch').slice(
-        0,
-        MAX_TITLE_LEN
-      ),
-      category: (
-        typeof rec.category === 'string' && rec.category.trim() ? rec.category.trim() : 'Christmas'
-      ).slice(0, MAX_CATEGORY_LEN),
-      sourceType,
-      stockPageId: (typeof rec.stockPageId === 'string' ? rec.stockPageId : '').slice(0, MAX_STOCK_ID_LEN),
-      lineStyle,
-      thumbnailDataUrl: typeof rec.thumbnailDataUrl === 'string' ? rec.thumbnailDataUrl : '',
-      paintLayerDataUrl: incomingPaint,
-      customLineArtDataUrl: typeof rec.customLineArtDataUrl === 'string' ? rec.customLineArtDataUrl : '',
-      fxLayerJson: typeof rec.fxLayerJson === 'string' ? rec.fxLayerJson : '',
-      createdAtMs,
-      updatedAtMs,
-      syncedToCloud: Boolean(rec.syncedToCloud),
-    };
-
-
-    await saveLocalProject(sanitized);
-    existingById.set(id, sanitized);
-    restoredCount++;
-  }
-
-
-  return restoredCount;
+export async function importLocalVaultBackup(jsonText: string, ownerId: string): Promise<number> {
+  if (isScratchSession()) throw Error('Practice session');
+  return recover(await openLocalDb(), jsonText, ownerId);
 }
-
 
 export function generateSafeProjectId(): string {
   const rand = Math.random().toString(36).slice(2, 10);
   const id = `proj_${Date.now()}_${rand}`;
   return ID_REGEX.test(id) ? id : `proj_${Date.now()}`;
 }
-
 
 /**
  * Downscales a canvas data URL if needed so it strictly obeys Firestore document size rules.
@@ -365,10 +217,9 @@ export function generateSafeProjectId(): string {
 export async function fitDataUrlToLimit(
   dataUrl: string,
   maxBytes: number,
-  mime: 'image/webp' | 'image/jpeg' | 'image/png' = 'image/webp'
+  mime: 'image/webp' | 'image/jpeg' | 'image/png' = 'image/webp',
 ): Promise<string> {
   if (!dataUrl || dataUrl.length <= maxBytes) return dataUrl;
-
 
   return new Promise<string>((resolve) => {
     const img = new Image();
@@ -377,7 +228,6 @@ export async function fitDataUrlToLimit(
       const qualities = [0.85, 0.72, 0.58, 0.45, 0.32, 0.22];
       let smallestCandidate = '';
 
-
       const consider = (candidate: string): boolean => {
         if (!candidate) return false;
         if (!smallestCandidate || candidate.length < smallestCandidate.length) {
@@ -385,7 +235,6 @@ export async function fitDataUrlToLimit(
         }
         return candidate.length <= maxBytes;
       };
-
 
       let webpSupported: boolean | null = null;
       const supportsWebpCanvasEncode = (): boolean => {
@@ -410,7 +259,6 @@ export async function fitDataUrlToLimit(
           const ctx = canvas.getContext('2d');
           if (!ctx) break;
 
-
           if (targetMime === 'image/jpeg') {
             ctx.fillStyle = '#FFFFFF';
             ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -418,7 +266,6 @@ export async function fitDataUrlToLimit(
             ctx.clearRect(0, 0, canvas.width, canvas.height);
           }
           ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-
 
           if (targetMime === 'image/png') {
             const out = canvas.toDataURL('image/png');
@@ -433,14 +280,12 @@ export async function fitDataUrlToLimit(
         return null;
       };
 
-
       // Primary requested format
       const primary = tryFormat(mime);
       if (primary) {
         resolve(primary);
         return;
       }
-
 
       // If WebP still exceeds maxBytes, fall back to JPEG across the full scale/quality ladder
       if (mime === 'image/webp') {
@@ -463,7 +308,6 @@ export async function fitDataUrlToLimit(
         }
       }
 
-
       // Never return '' for a valid non-empty dataUrl: return the smallest encoded candidate or original
       resolve(smallestCandidate || dataUrl);
     };
@@ -472,29 +316,6 @@ export async function fitDataUrlToLimit(
   });
 }
 
-
-function isPermissionOrSchemaError(error: unknown): boolean {
-  const code =
-    error && typeof error === 'object' && 'code' in error
-      ? String((error as { code?: unknown }).code || '').toLowerCase()
-      : '';
-  if (
-    code.includes('permission-denied') ||
-    code.includes('invalid-argument') ||
-    code.includes('failed-precondition')
-  ) {
-    return true;
-  }
-  const msg = (error instanceof Error ? error.message : String(error)).toLowerCase();
-  return (
-    msg.includes('permission') ||
-    msg.includes('insufficient') ||
-    msg.includes('invalid') ||
-    msg.includes('schema')
-  );
-}
-
-
 export async function syncUserProfileToCloud(user: User): Promise<void> {
   if (!user.uid || !user.emailVerified) return;
   const path = `users/${user.uid}`;
@@ -502,7 +323,6 @@ export async function syncUserProfileToCloud(user: User): Promise<void> {
   const displayName = (user.displayName || 'Artist').slice(0, 120);
   const email = (user.email || '').slice(0, 254);
   const photoURL = (user.photoURL || '').slice(0, 500);
-
 
   try {
     const snap = await getDoc(ref);
@@ -528,56 +348,52 @@ export async function syncUserProfileToCloud(user: User): Promise<void> {
   }
 }
 
+function fromCloud(id: string, d: Record<string, unknown>): SavedProject {
+  const createdMs = d.createdAt instanceof Timestamp ? d.createdAt.toMillis() : Date.now();
+  const updatedMs = d.updatedAt instanceof Timestamp ? d.updatedAt.toMillis() : createdMs;
+  return {
+    id,
+    ownerId: String(d.ownerId),
+    title: String(d.title || 'Untitled Artwork'),
+    category: String(d.category || 'Christmas'),
+    sourceType: d.sourceType === 'custom' || d.sourceType === 'blank' ? d.sourceType : 'stock',
+    stockPageId: String(d.stockPageId || ''),
+    lineStyle: d.lineStyle === 'fine' || d.lineStyle === 'bold' ? d.lineStyle : 'standard',
+    thumbnailDataUrl: String(d.thumbnailDataUrl || ''),
+    paintLayerDataUrl: String(d.paintLayerDataUrl || ''),
+    customLineArtDataUrl: String(d.customLineArtDataUrl || ''),
+    fxLayerJson: typeof d.fxLayerJson === 'string' ? d.fxLayerJson : '',
+    createdAtMs: createdMs,
+    updatedAtMs: updatedMs,
+    syncedToCloud: true,
+    localRevision: crypto.randomUUID(),
+  };
+}
 
 export function subscribeUserCloudProjects(
   uid: string,
-  onProjects: (projects: SavedProject[]) => void
+  onProjects: (projects: SavedProject[]) => void,
 ): Unsubscribe {
   const path = 'projects';
   const q = query(collection(db, path), where('ownerId', '==', uid));
 
-
   return onSnapshot(
     q,
+    { includeMetadataChanges: true },
     (snapshot) => {
+      if (snapshot.metadata.hasPendingWrites || snapshot.metadata.fromCache) return;
       const items: SavedProject[] = snapshot.docs.map((docSnap) => {
         const d = docSnap.data();
-        const createdMs =
-          d.createdAt instanceof Timestamp ? d.createdAt.toMillis() : Date.now();
-        const updatedMs =
-          d.updatedAt instanceof Timestamp ? d.updatedAt.toMillis() : createdMs;
-        return {
-          id: docSnap.id,
-          ownerId: String(d.ownerId || uid),
-          title: String(d.title || 'Untitled Artwork'),
-          category: String(d.category || 'Christmas'),
-          sourceType:
-            d.sourceType === 'custom' || d.sourceType === 'blank'
-              ? d.sourceType
-              : 'stock',
-          stockPageId: String(d.stockPageId || ''),
-          lineStyle:
-            d.lineStyle === 'fine' || d.lineStyle === 'bold'
-              ? d.lineStyle
-              : 'standard',
-          thumbnailDataUrl: String(d.thumbnailDataUrl || ''),
-          paintLayerDataUrl: String(d.paintLayerDataUrl || ''),
-          customLineArtDataUrl: String(d.customLineArtDataUrl || ''),
-          fxLayerJson: typeof d.fxLayerJson === 'string' ? d.fxLayerJson : '',
-          createdAtMs: createdMs,
-          updatedAtMs: updatedMs,
-          syncedToCloud: true,
-        };
+        return fromCloud(docSnap.id, d);
       });
       items.sort((a, b) => b.updatedAtMs - a.updatedAtMs);
       onProjects(items);
     },
     (error) => {
       handleFirestoreError(error, OperationType.LIST, path);
-    }
+    },
   );
 }
-
 
 export interface SaveProjectInput {
   id?: string;
@@ -592,35 +408,18 @@ export interface SaveProjectInput {
   fxLayerJson?: string;
 }
 
-
-export interface SaveProjectOptions {
-  /** When false, saves immediately to local IndexedDB without writing to Firestore yet. Defaults to true. */
-  syncCloud?: boolean;
-  /** Optional original creation timestamp to preserve across autosaves. */
-  createdAtMs?: number;
-}
-
-
-export async function saveProjectHybrid(
+export async function commitStudioProject(
   input: SaveProjectInput,
   user: User | null,
-  options: SaveProjectOptions = {}
+  createdAtMs: number,
+  history: HistoryWindow,
+  expected?: string,
 ): Promise<SavedProject> {
-  const { syncCloud = true, createdAtMs } = options;
   const id = input.id && ID_REGEX.test(input.id) ? input.id : generateSafeProjectId();
   const title = (input.title.trim() || 'Untitled Sketch').slice(0, MAX_TITLE_LEN);
   const category = (input.category.trim() || 'Christmas').slice(0, MAX_CATEGORY_LEN);
   const stockPageId = (input.stockPageId || '').slice(0, MAX_STOCK_ID_LEN);
   const now = Date.now();
-  const canSyncCloud = Boolean(syncCloud && user && user.emailVerified);
-
-
-  const fxLayerSafe =
-    typeof input.fxLayerJson === 'string' && input.fxLayerJson.length <= MAX_FX_LAYER_LEN
-      ? input.fxLayerJson
-      : '';
-
-
   // Save full-fidelity version to local IndexedDB immediately
   const localProject: SavedProject = {
     id,
@@ -638,151 +437,162 @@ export async function saveProjectHybrid(
     updatedAtMs: now,
     syncedToCloud: false,
   };
-  await saveLocalProject(localProject);
-
-
-  // Sync compressed payload to Firestore if requested and signed in with verified Google account
-  if (canSyncCloud && user) {
-    const path = `projects/${id}`;
-    const ref = doc(db, 'projects', id);
-    const thumbSafe = await fitDataUrlToLimit(
-      input.thumbnailDataUrl,
-      MAX_THUMBNAIL_LEN,
-      'image/jpeg'
-    );
-    const paintSafe = await fitDataUrlToLimit(
-      input.paintLayerDataUrl,
-      MAX_PAINT_LAYER_LEN,
-      'image/webp'
-    );
-    const customLineSafe = await fitDataUrlToLimit(
-      input.customLineArtDataUrl,
-      MAX_CUSTOM_LINE_ART_LEN,
-      'image/png'
-    );
-
-
-    // Hard data-loss guard: never overwrite Firestore paintLayerDataUrl with an empty/oversized payload
-    const hasNonEmptyInputPaint =
-      typeof input.paintLayerDataUrl === 'string' && input.paintLayerDataUrl.length > 100;
-    if (hasNonEmptyInputPaint && (!paintSafe || paintSafe.length > MAX_PAINT_LAYER_LEN)) {
-      console.warn(
-        'Cloud sync skipped to prevent paint layer wipe: compressed paintLayerDataUrl was empty or exceeded limit. Local full-res copy preserved.'
-      );
-      return localProject;
-    }
-
-
-    const writeToCloud = async (includeFxLayer: boolean): Promise<void> => {
-      const existingSnap = await getDoc(ref);
-      if (!existingSnap.exists()) {
-        const createPayload: Record<string, unknown> = {
-          ownerId: user.uid,
-          title,
-          category,
-          sourceType: input.sourceType,
-          stockPageId,
-          lineStyle: input.lineStyle,
-          thumbnailDataUrl: thumbSafe,
-          paintLayerDataUrl: paintSafe,
-          customLineArtDataUrl: customLineSafe,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        };
-        if (includeFxLayer) {
-          createPayload.fxLayerJson = fxLayerSafe;
-        }
-        await setDoc(ref, createPayload);
-      } else {
-        const updatePayload: Record<string, unknown> = {
-          title,
-          category,
-          lineStyle: input.lineStyle,
-          thumbnailDataUrl: thumbSafe,
-          paintLayerDataUrl: paintSafe,
-          updatedAt: serverTimestamp(),
-        };
-        if (includeFxLayer) {
-          updatePayload.fxLayerJson = fxLayerSafe;
-        }
-        await updateDoc(ref, updatePayload);
-      }
-    };
-
-
-    try {
-      await writeToCloud(true);
-      localProject.syncedToCloud = true;
-      localProject.updatedAtMs = Date.now();
-      await saveLocalProject(localProject);
-    } catch (error) {
-      // If Firestore rules/schema haven't been redeployed for fxLayerJson yet, retry once without it
-      if (isPermissionOrSchemaError(error)) {
-        try {
-          await writeToCloud(false);
-          console.warn(
-            'Cloud sync succeeded after retrying without fxLayerJson (schema/rules compatibility fallback).'
-          );
-          localProject.syncedToCloud = true;
-          localProject.updatedAtMs = Date.now();
-          await saveLocalProject(localProject);
-          return localProject;
-        } catch (retryError) {
-          handleFirestoreError(retryError, OperationType.WRITE, path);
-        }
-      } else {
-        handleFirestoreError(error, OperationType.WRITE, path);
-      }
-    }
-  }
-
-
+  localProject.localRevision = crypto.randomUUID();
+  await saveLocalProject(localProject, history, expected);
   return localProject;
 }
 
+// Fingerprint editable content, independent of client clocks and thumbnail encoding.
+function fingerprint(p: Partial<SavedProject>) {
+  return digest([
+    p.ownerId,
+    p.title,
+    p.category,
+    p.sourceType,
+    p.stockPageId,
+    p.lineStyle,
+    p.paintLayerDataUrl,
+    p.customLineArtDataUrl,
+    p.fxLayerJson ?? '',
+  ]);
+}
 
-export async function renameProjectHybrid(
-  project: SavedProject,
-  newTitle: string,
-  user: User | null
-): Promise<void> {
-  const safeTitle = (newTitle.trim() || 'Untitled Sketch').slice(0, MAX_TITLE_LEN);
-  await saveLocalProject({
-    ...project,
-    title: safeTitle,
-    updatedAtMs: Date.now(),
+function sameRevision(a: SavedProject | undefined, b: SavedProject) {
+  return (
+    a &&
+    a.ownerId === b.ownerId &&
+    a.localRevision === b.localRevision &&
+    a.updatedAtMs === b.updatedAtMs
+  );
+}
+
+export async function uploadCommittedProject(input: SavedProject, user: User): Promise<boolean> {
+  if (!user.emailVerified || input.ownerId !== user.uid || input.recovered || isScratchSession())
+    return false;
+  const {
+    id,
+    ownerId,
+    title,
+    category,
+    sourceType,
+    stockPageId,
+    lineStyle,
+    paintLayerDataUrl,
+    customLineArtDataUrl,
+    fxLayerJson = '',
+  } = input;
+  const ref = doc(db, 'projects', id);
+  const thumbnailDataUrl = await fitDataUrlToLimit(
+    input.thumbnailDataUrl,
+    MAX_THUMBNAIL_LEN,
+    'image/jpeg',
+  );
+  const fields = { title, category, lineStyle, thumbnailDataUrl, paintLayerDataUrl, fxLayerJson };
+  const payload = { ...fields, ownerId, sourceType, stockPageId, customLineArtDataUrl };
+  if (
+    !input.pendingDelete &&
+    (fxLayerJson.length > MAX_FX_LAYER_LEN ||
+      paintLayerDataUrl.length > MAX_PAINT_LAYER_LEN ||
+      customLineArtDataUrl.length > MAX_CUSTOM_LINE_ART_LEN ||
+      new TextEncoder().encode(JSON.stringify(payload)).length > 1048576 - 2048)
+  )
+    return false;
+  let fresh = false;
+  await changeLocal(id, (prior) => {
+    fresh = !!sameRevision(prior, input);
+    if (fresh) input = { ...input, cloudBase: prior?.cloudBase };
   });
-
-
-  if (user && user.emailVerified && project.syncedToCloud) {
-    const path = `projects/${project.id}`;
-    try {
-      await updateDoc(doc(db, 'projects', project.id), {
-        title: safeTitle,
-        updatedAt: serverTimestamp(),
-      });
-    } catch (error) {
-      handleFirestoreError(error, OperationType.UPDATE, path);
+  if (!fresh) return false;
+  const sent = await fingerprint(input);
+  const outcome = await runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists()) {
+      if (input.pendingDelete) return 'deleted';
+      if (input.cloudBase) return 'conflict';
+      tx.set(ref, { ...payload, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+      return 'saved';
     }
+    const remote = fromCloud(id, snap.data());
+    const current = await fingerprint(remote);
+    remote.cloudBase = current;
+    if (input.pendingDelete) {
+      if (input.cloudBase !== current) return remote;
+      tx.delete(ref);
+      return 'deleted';
+    }
+    if (current === sent) return 'saved';
+    if (current !== input.cloudBase) return remote;
+    tx.update(ref, { ...fields, updatedAt: serverTimestamp() });
+    return 'saved';
+  });
+  let accepted = false;
+  await changeLocal(id, (local, store, history) => {
+    if (!local || !sameRevision(local, input)) return;
+    if (outcome === 'saved') {
+      store.put({ ...local, syncedToCloud: true, cloudBase: sent });
+      accepted = true;
+      return;
+    }
+    if (outcome === 'conflict' || typeof outcome === 'object') {
+      // Leave the remote ID to the remote version. Preserve this exact local
+      // revision and its undo stack as a distinct, device-only gallery card.
+      const copyId = generateSafeProjectId();
+      store.add({
+        ...local,
+        id: copyId,
+        title: ('Local copy · ' + title).slice(0, 120),
+        recovered: true,
+        pendingDelete: false,
+        syncedToCloud: false,
+        cloudBase: undefined,
+      });
+      const req = history.get(id);
+      req.onsuccess = () => {
+        if (req.result) history.add({ ...req.result, projectId: copyId });
+        history.delete(id);
+      };
+    } else {
+      history.delete(id);
+      accepted = true;
+    }
+    if (typeof outcome === 'object') store.put(outcome);
+    else store.delete(id);
+  });
+  return accepted;
+}
+
+async function queueMutation(project: SavedProject, user: User | null, remove: boolean, title: string) {
+  if (isScratchSession() || project.ownerId !== (user?.uid ?? 'local')) return;
+  const next = {
+    ...project,
+    title,
+    updatedAtMs: Date.now(),
+    localRevision: crypto.randomUUID(),
+    syncedToCloud: false,
+    pendingDelete: remove,
+  };
+  const deviceOnly = !user || project.recovered;
+  await changeLocal(project.id, (prior, store, history) => {
+    if (!sameRevision(prior, project)) throw Error('Artwork changed. Reopen before editing.');
+    next.cloudBase = prior?.cloudBase;
+    if (remove && deviceOnly) {
+      store.delete(project.id);
+      history.delete(project.id);
+    } else store.put(next);
+  });
+  if (!deviceOnly && user.emailVerified) {
+    await uploadCommittedProject(next, user).catch((error) =>
+      console.warn('Cloud change pending', error),
+    );
   }
 }
 
+export async function renameProjectHybrid(project: SavedProject, title: string, user: User | null) {
+  await queueMutation(project, user, false, (title.trim() || 'Untitled Sketch').slice(0, 120));
+}
 
-export async function deleteProjectHybrid(
-  project: SavedProject,
-  user: User | null
-): Promise<void> {
-  await deleteLocalProject(project.id);
-
-
-  if (user && user.emailVerified && project.syncedToCloud) {
-    const path = `projects/${project.id}`;
-    try {
-      await deleteDoc(doc(db, 'projects', project.id));
-    } catch (error) {
-      handleFirestoreError(error, OperationType.DELETE, path);
-    }
-  }
+export async function deleteProjectHybrid(project: SavedProject, user: User | null) {
+  await queueMutation(project, user, true, project.title);
 }
 
 export interface CloudSyncSummary {
@@ -792,61 +602,21 @@ export interface CloudSyncSummary {
 }
 
 /**
- * Automatically pushes every unsynced (or locally newer) IndexedDB drawing up to Firestore
- * when the user signs in, imports a vault backup, or taps "Sync to Cloud".
+ * Retry only this owner’s pending changes
+ * when the user signs in, reconnects, or taps "Sync to Cloud".
  */
-export async function syncAllLocalProjectsToCloud(
-  user: User,
-  existingCloudProjects: SavedProject[] = []
-): Promise<CloudSyncSummary> {
+export async function syncAllLocalProjectsToCloud(user: User): Promise<CloudSyncSummary> {
   if (!user || !user.emailVerified || isScratchSession()) {
     return { uploaded: 0, failed: 0, totalLocal: 0 };
   }
 
-  const localRows = await loadLocalProjects();
-  const cloudById = new Map<string, SavedProject>();
-  for (const cp of existingCloudProjects) {
-    cloudById.set(cp.id, cp);
-  }
-
+  const localRows = (await loadLocalProjects()).filter((p) => p.ownerId === user.uid);
   let uploaded = 0;
   let failed = 0;
-
   for (const proj of localRows) {
-    const cloudCopy = cloudById.get(proj.id);
-    const alreadyUpToDate =
-      Boolean(cloudCopy) &&
-      proj.syncedToCloud &&
-      cloudCopy!.updatedAtMs >= proj.updatedAtMs - 1500;
-    if (alreadyUpToDate) continue;
-
-    // Never overwrite a newer cloud copy that has paint data with an older empty local stub
-    const localHasPaint = proj.paintLayerDataUrl.trim().length > 100;
-    const cloudHasPaint = Boolean(cloudCopy && cloudCopy.paintLayerDataUrl.trim().length > 100);
-    if (cloudCopy && cloudHasPaint && !localHasPaint) continue;
-    if (cloudCopy && cloudCopy.updatedAtMs > proj.updatedAtMs + 1500) continue;
-
+    if (proj.syncedToCloud || proj.recovered) continue;
     try {
-      const saved = await saveProjectHybrid(
-        {
-          id: proj.id,
-          title: proj.title,
-          category: proj.category,
-          sourceType: proj.sourceType,
-          stockPageId: proj.stockPageId,
-          lineStyle: proj.lineStyle,
-          thumbnailDataUrl: proj.thumbnailDataUrl,
-          paintLayerDataUrl: proj.paintLayerDataUrl,
-          customLineArtDataUrl: proj.customLineArtDataUrl,
-          fxLayerJson: proj.fxLayerJson,
-        },
-        user,
-        {
-          syncCloud: true,
-          createdAtMs: proj.createdAtMs,
-        }
-      );
-      if (saved.syncedToCloud) {
+      if (await uploadCommittedProject(proj, user)) {
         uploaded++;
       } else {
         failed++;
@@ -860,40 +630,40 @@ export async function syncAllLocalProjectsToCloud(
   return { uploaded, failed, totalLocal: localRows.length };
 }
 
-/**
- * Mirrors cloud-synced drawings into local IndexedDB whenever missing or newer,
- * ensuring the iPad Home Screen app always has full offline access to all cloud artwork.
- */
-export async function cacheCloudProjectsLocally(
-  cloudProjects: SavedProject[]
-): Promise<boolean> {
-  if (isScratchSession() || cloudProjects.length === 0) return false;
-  const localRows = await loadLocalProjects();
-  const localById = new Map<string, SavedProject>();
-  for (const p of localRows) localById.set(p.id, p);
+// A matching ID or timestamp is never an acknowledgement of a local edit.
+export function preferCloud(local: SavedProject | undefined, cloud: SavedProject): boolean {
+  if (!local) return true;
+  if (local.ownerId !== cloud.ownerId || !local.syncedToCloud) return false;
+  if (local.paintLayerDataUrl && !cloud.paintLayerDataUrl) return false;
+  if (cloud.cloudBase && local.cloudBase === cloud.cloudBase) return false;
+  return cloud.updatedAtMs > local.updatedAtMs;
+}
 
-  let changed = false;
-  for (const cp of cloudProjects) {
-    const local = localById.get(cp.id);
-    const localHasPaint = Boolean(local && local.paintLayerDataUrl.trim().length > 100);
-    const cloudHasPaint = cp.paintLayerDataUrl.trim().length > 100;
-    const shouldWrite =
-      !local ||
-      (cp.updatedAtMs > local.updatedAtMs + 1500 && (cloudHasPaint || !localHasPaint)) ||
-      (!local.syncedToCloud && cp.updatedAtMs >= local.updatedAtMs - 1500 && cloudHasPaint);
-
-    if (shouldWrite) {
-      await saveLocalProject({
-        ...cp,
-        // Keep full-res local paint layer if timestamps match and local already had it
-        paintLayerDataUrl:
-          local && localHasPaint && local.updatedAtMs >= cp.updatedAtMs - 1500
-            ? local.paintLayerDataUrl
-            : cp.paintLayerDataUrl,
-        syncedToCloud: true,
-      });
-      changed = true;
+export async function cacheCloudProjectsLocally(cloudProjects: SavedProject[]): Promise<boolean> {
+  if (isScratchSession() || !cloudProjects.length) return false;
+  const database = await openLocalDb();
+  const prepared = await Promise.all(
+    cloudProjects.map(async (p) => ({
+      ...p,
+      cloudBase: await fingerprint(p),
+      localRevision: p.localRevision ?? crypto.randomUUID(),
+    })),
+  );
+  // Read and compare under the write lock, including when a second tab saves.
+  return new Promise<boolean>((resolve, reject) => {
+    const tx = database.transaction(STORE_PROJECTS, 'readwrite');
+    const store = tx.objectStore(STORE_PROJECTS);
+    let changed = false;
+    for (const cloud of prepared) {
+      const request = store.get(cloud.id);
+      request.onsuccess = () => {
+        if (preferCloud(request.result, cloud) && request.result?.cloudBase !== cloud.cloudBase) {
+          store.put(cloud);
+          changed = true;
+        }
+      };
     }
-  }
-  return changed;
+    tx.oncomplete = () => resolve(changed);
+    tx.onabort = () => reject(tx.error);
+  });
 }

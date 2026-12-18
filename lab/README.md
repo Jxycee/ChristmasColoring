@@ -1,0 +1,75 @@
+# Hearth & Hue local preservation lab
+
+Branch `codex/hearth-preservation` started at `61919be4d68787dd0cc12afc6887ccb042429500`. The workspace already contained an empty Git repository, so the checkout used fetch and switch. No recovered patch was applied. The two recovery deliverables matched SHA-256. The offline work at 3038f26 is absent here.
+
+## Reproduce on Windows
+
+Node 26.3.0, npm 11.17.0, Playwright 1.66.1 in the preparation folder, Chromium 161.0.8219.4 and WebKit 27.2. The original lock omitted vite-plugin-pwa and Vite rejected the old esbuild peer. The updated lock and esbuild range support npm ci. npm still warns about TypeScript peers in ESLint dependencies. Lint here is tsc --noEmit.
+
+Use a disposable checkout with no existing data, no accounts and no live endpoints. The lab build replaces Firebase config with demo-hearth and connects to loopback emulators. Tests block external app traffic and service workers. The storage drill bundles the real storage and FX modules against fake cloud functions. No emulator is required for those tests.
+
+```powershell
+$p = "$HOME\Downloads\HearthAndHue-Preparation"
+npm.cmd ci --no-audit --no-fund
+npm.cmd run lint
+$env:HH_CANDIDATE = '1'
+node lab/build.mjs
+node lab/drill.mjs $p
+python -m http.server 4211 --bind 127.0.0.1 --directory build
+```
+
+In a second PowerShell terminal at the same checkout, with the kit's Playwright and matching browsers installed, use fresh output paths each time.
+
+```powershell
+$p = "$HOME\Downloads\HearthAndHue-Preparation"
+$env:HH_BUILD = (Get-FileHash build/index.html).Hash
+foreach ($engine in 'chromium','webkit') {
+  node lab/save.mjs $p $engine
+  if ($engine -eq 'chromium') {
+    node "$p\visual\harness.mjs" --browser chromium --suite baseline --url http://127.0.0.1:4211 --out "$p\runs\repeat-chromium"
+  } else {
+    node lab/visual.mjs $p --browser webkit --suite baseline --url http://127.0.0.1:4211 --out "$p\runs\repeat-webkit"
+  }
+}
+python "$p\visual\compare.py" "$p\runs\A1\canvases" "$p\runs\repeat-chromium\canvases"
+```
+
+## Evidence and decisions
+
+- The initial storage-test.cjs resolved a failed database open. A cloud row 2 seconds newer replaced dirty local paint. A row 500 ms older marked local paint synced. gallery.cjs also marked three unmatched revisions synced. Function extraction no longer models the refactored transaction, so the lab now exercises the modules in a browser.
+- A1 and A2 each passed 9/9, with 28 matching Chromium canvas captures. Manual save alone misses the quota and Back failures. Synthetic shots, console logs and results are under the preparation folder's runs directory.
+- Original WebKit W1 passed 4/9. Supplying the fixture bytes directly fixed Windows file selection. W2 passed 7/9. Its marker retained 7,127 painted pixels but changed RGB on reopen. A 256 by 256 alpha ramp reproduced the rounding through drawImage. Native RGBA checkpoints now use fast-png and putImageData. Legacy scaled images retain the browser decoder. The mosaic test now targets the app's visible amber Find ring instead of guessing a bright tile. No color tolerance or assertion was relaxed.
+- The atomic transaction writes a local revision and paired history. A synchronous throw on history explicitly aborts the pending project write. Back waits for the newest local request, with visible Retry on failure. Cloud work runs separately. Large FX stays intact locally, including the 203,318-byte test. Upload never retries without FX.
+- Vault v2 captures owner-filtered projects and paired history in one read transaction. Guest exports include device puzzles because the existing puzzle keys have no account identity. Stock art stays external and must match its exported hash. The checksum detects accidental changes and provides no authentication. Restores use deterministic device-only IDs, preserve existing projects, and never replay pending deletes. V1 lacks history and asset hashes.
+- A transaction compares editable content with its last acknowledged digest. A conflict leaves the remote version intact and keeps a local copy with the original undo history. Renames and deletes persist intent before sync. Verified accounts can distinguish missing valid project IDs from inaccessible existing records, a disclosure to review before deploying the rule. List and existing owner checks remain in force.
+
+## Local Firestore verification
+
+Use an isolated directory outside the app. The test uses only a demo project, fake identities, synthetic records and an in-memory IndexedDB. Start a dedicated emulator with Java 25 on loopback. No Firebase login is needed.
+
+```powershell
+$lab = Join-Path $p 'firebase-lab'
+New-Item -ItemType Directory -Force $lab
+Push-Location $lab
+npm.cmd init -y
+npm.cmd install firebase-tools@16.0.1 @firebase/rules-unit-testing@6.0.0 firebase@13.4.0 fake-indexeddb@6.2.9
+.\node_modules\.bin\firebase.cmd setup:emulators:firestore
+Pop-Location
+java -jar "$HOME\.cache\firebase\emulators\cloud-firestore-emulator-v1.23.0.jar" --host 127.0.0.1 --port 8185 --project_id demo-hearth --rules firestore.rules
+```
+
+From another terminal in the repository, run `node lab/emulator.mjs $p`. The test loads this checkout's rules, including the verified missing-document read. A local TCP proxy disconnects the client during a transaction. A standalone SDK disableNetwork call did not reliably block transaction RPCs.
+
+## Recovery checkpoint
+
+Entry SHA-256 B1DABE81F6FADD89AC84E32DE115C2DFA37E85A0639E69302B2FB4EEA03E8622. Both browsers passed fresh-profile file restore and exact paint plus Undo checks, simultaneous tab edits, stock mismatch, malformed vault controls, staged abort, quota and retry. The emulator passed the repository Dirty Dozen and 16 additional denials, owner creation and rename, concurrent edits and deletes, disconnect and reconnect, scoped pending deletion and oversize refusal.
+
+## Release blockers and rollback
+
+No physical iPad, Pencil, production installation, real account or forced OS termination was exercised. A gesture interrupted before its transaction completes is not guaranteed recoverable. IndexedDB and localStorage do not share a transaction. Retry the same vault after an interruption. Do not use this branch on personal artwork. Roll back the synthetic lab by stopping the loopback services and using a clean checkout of the starting revision. Preserve existing installations and data.
+
+## Earlier visual baseline
+
+Build identifier (SHA-256 of the HTML entry referencing hashed chunks) is CEF18E42F85164A693A79D93D88EC5D7526BEDE24B274D04A9FD484C8EC9B99D. Both final-chromium and final-webkit passed 9/9. The ring-targeting adapter changed the chosen mosaic cell in Chromium, accounting for the only A1 difference (3,108 pixels). The original selector in final-original-mosaic reproduced the exact A1 PNG. For matching comparisons use the original harness in Chromium and lab/visual.mjs for WebKit.
+
+In retry-chromium.log and retry-webkit.log, Back completed 62 and 179 ms after the synthetic gesture returned. Both engines preserved the previous project and history on injected quota and abort, recovered through Retry, matched the final stroke, Undo and Redo after reload, and disabled Save on corrupt paint. These are individual desktop observations.

@@ -13,7 +13,7 @@ import {
 
 
 export const ANIMATED_FX_LOOP_SECONDS = 4.0;
-export const MAX_FX_LAYER_JSON_LEN = 180000;
+
 
 
 const ANIMATED_FX_SET: ReadonlySet<BrushType> = new Set<BrushType>([
@@ -927,21 +927,10 @@ export function cloneFxStrokes(strokes: FxStroke[]): FxStroke[] {
 }
 
 
-export function serializeFxStrokes(
-  strokes: FxStroke[],
-  maxChars: number = MAX_FX_LAYER_JSON_LEN
-): string {
-  if (!strokes || strokes.length === 0) return '';
-  let list = strokes;
-  let encoded = JSON.stringify(list);
-  // Gracefully thin oldest strokes only if approaching strict Firestore byte budget
-  while (encoded.length > maxChars && list.length > 1) {
-    list = list.slice(1);
-    encoded = JSON.stringify(list);
-  }
-  return encoded.length <= maxChars ? encoded : '';
+// The editable device master and history must retain even oversized FX.
+export function serializeFxStrokes(strokes: FxStroke[]): string {
+  return strokes.length ? JSON.stringify(strokes) : '';
 }
-
 
 export function parseFxStrokes(json?: string): FxStroke[] {
   if (!json || typeof json !== 'string' || !json.trim()) return [];

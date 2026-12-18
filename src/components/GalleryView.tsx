@@ -294,7 +294,13 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
                   role="menuitem"
                   onClick={async () => {
                     setShowVaultMenu(false);
-                    const json = await exportLocalVaultBackup();
+                    let json: string;
+                    try {
+                      json = await exportLocalVaultBackup(user?.uid ?? 'local');
+                    } catch {
+                      setVaultNotice('Vault unavailable. Check device storage and stock art access. No file was created.');
+                      return;
+                    }
                     const blob = new Blob([json], { type: 'application/json' });
                     const url = URL.createObjectURL(blob);
                     const a = document.createElement('a');
@@ -302,12 +308,12 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
                     a.download = `hearth-hue-vault-backup-${new Date().toISOString().slice(0, 10)}.json`;
                     a.click();
                     window.setTimeout(() => URL.revokeObjectURL(url), 4000);
-                    setVaultNotice('Vault backup downloaded safely.');
+                    setVaultNotice('Vault download requested. Includes local history. Device puzzles are included in guest exports.');
                   }}
                   className="w-full min-h-[44px] px-3 py-2 rounded-xl text-left text-xs font-semibold text-[#1F1D1B] dark:text-[#F3F0EA] hover:bg-[#EFECE5] dark:hover:bg-[#2B2926] inline-flex items-center gap-2 cursor-pointer"
                 >
                   <Download className="w-4 h-4 text-[#1E4D3B] dark:text-[#74C6A3]" />
-                  <span>Backup Vault (.json)</span>
+                  <span>Export vault (.json)</span>
                 </button>
                 <label
                   role="menuitem"
@@ -323,8 +329,9 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
                       setShowVaultMenu(false);
                       const file = e.target.files?.[0];
                       if (!file) return;
-                      const text = await file.text();
                       try {
+                        if (file.size > 256 * 1024 * 1024) throw Error('File too large');
+                        const text = await file.text();
                         const parsed = JSON.parse(text);
                         const list = Array.isArray(parsed?.projects) ? parsed.projects : Array.isArray(parsed) ? parsed : [];
                         setPendingRestore({ text, count: list.length });
@@ -345,7 +352,7 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
         <div className="mb-4 rounded-xl border border-[#C89132]/40 bg-[#FAF3E6] dark:bg-[#2E2416] px-4 py-3 text-xs text-[#5B3D24] dark:text-[#F3D8A8] flex flex-wrap items-center justify-between gap-3">
           <span>
             Ready to merge <strong>{pendingRestore.count}</strong> saved{' '}
-            {pendingRestore.count === 1 ? 'artwork' : 'artworks'} from your backup into this device? Existing newer drawings will never be overwritten.
+            {pendingRestore.count === 1 ? 'artwork' : 'artworks'} from your backup into this device? Recovered copies stay on this device. Existing drawings are preserved.
           </span>
           <div className="flex items-center gap-2">
             <button
@@ -360,11 +367,18 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
               onClick={async () => {
                 const payload = pendingRestore.text;
                 setPendingRestore(null);
-                const count = await importLocalVaultBackup(payload);
+                let count: number;
+                try {
+                  count = await importLocalVaultBackup(payload, user?.uid ?? 'local');
+                } catch {
+                  onVaultRestored?.();
+                  setVaultNotice('Recovery stopped. Check the file, owner, device progress and free space. Retry the same file to resume.');
+                  return;
+                }
                 setVaultNotice(
                   count > 0
                     ? `Restored ${count} artwork${count === 1 ? '' : 's'} into your book!`
-                    : 'All artworks in that backup are already up to date.'
+                    : 'Recovery complete. No new artwork copies were needed.'
                 );
                 onVaultRestored?.();
               }}
@@ -517,7 +531,7 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
                       <span className="tabular-nums">{formatDate(project.updatedAtMs)}</span>
                       <span aria-hidden="true">·</span>
                       <span className="inline-flex items-center gap-1">
-                        {project.syncedToCloud ? (
+                        {project.recovered ? 'Recovered copy' : project.syncedToCloud ? (
                           <>
                             <Cloud className="w-3 h-3 text-[#1E4D3B] dark:text-[#74C6A3]" />
                             Cloud
