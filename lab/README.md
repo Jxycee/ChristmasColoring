@@ -163,3 +163,18 @@ node lab/precision.mjs $p
 Chromium and WebKit passed the synthetic wall, ink, diagonal, doorway, fill, eraser, blender, release position, marker and pencil checks. The 150-preset harness reported zero bleed in its test scene. The final 100-segment timing run had zero Chromium and 16 WebKit entries over 16 ms. Counts vary across runs. These are desktop samples. The brush trials and one-pixel bridge are optional. Animated FX require freehand and locked erasing preserves vector effects.
 
 Both engines passed 16-bit PNG decoding, invalid map rejection, independent progress, interrupted Find, detail switching, Undo, completion and reload. A changed mosaic grid was refused without resampling progress. Existing legacy saves lack revision fingerprints. Synthetic checks do not certify the published puzzle library, physical Pencil behavior or personal preference. The guest save, input and offline regression suites passed on both engines.
+
+### Freehand FX and brush timing
+
+With the same demo preview and source server running, use the following checks.
+
+```powershell
+node lab/effects.mjs $p
+node lab/brush-timing.mjs $p
+```
+
+The FX test starts each fresh profile with the book lock enabled. The blank sketchpad ignores the preference and leaves it intact. A locked book refuses FX until the user selects Freehand. The test samples moving sparkles, checks Undo and Redo, draws the other nine effects, verifies all ten saved types after reload and reopens the project. The region suite also checks edge pixels, upload reuse and changing sides of a wall.
+
+The focused WebKit probe draws 100 segments per sample, includes readback and puts two colors under the blender. It reports the first stroke and median of seven repeats. To compare local sources, pass an optional Vite path such as `/.scratch-qa/base` containing the earlier revision's `src/lib` and `src/data`. In a paired desktop run against `6e84199`, Nose Sheen dropped from 11 to 2 ms and Blender from 7 to 5 ms in the repeated samples. Other differences were within 1 ms. Results vary by run.
+
+Keep the full sweep as a separate check. Chromium met the 16 ms target and three WebKit sweeps had 6, 5 and 5 misses. Nose Sheen, Blender, Chrome, Airbrush and Candy Wrap missed in all three. Both browsers reported zero bleed in the synthetic scene. Desktop timing does not establish iPad performance. Visual preference approval remains open.

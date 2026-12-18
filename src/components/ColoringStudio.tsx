@@ -394,13 +394,22 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
     }
     return session.customLineArtDataUrl || '';
   }, [session.sourceType, session.stockPageId, session.stockAsset, session.customLineArtDataUrl]);
-  const [stayInLines, setStayInLines] = useState<boolean>(() => {
+  const hasLines = session.sourceType !== 'blank';
+  const [lockPreference, setLockPreference] = useState<boolean>(() => {
     try {
       return localStorage.getItem('hh_stay_in_lines') === 'true';
     } catch {
       return false;
     }
   });
+  const stayInLines = hasLines && lockPreference;
+  const toggleLock = useCallback(() => {
+    if (!hasLines) return;
+    setLockPreference(!lockPreference);
+    try {
+      localStorage.setItem('hh_stay_in_lines', String(!lockPreference));
+    } catch {}
+  }, [hasLines, lockPreference]);
   const [recentBrushes, setRecentBrushes] = useState<BrushType[]>(() => {
     try {
       const raw = localStorage.getItem('hh_recent_brushes');
@@ -968,15 +977,9 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
         e.preventDefault();
         if (brush.type === 'eraser') selectBrushType(lastDrawBrushRef.current);
         else selectBrushType('eraser');
-      } else if (k === 'l') {
+      } else if (hasLines && k === 'l') {
         e.preventDefault();
-        setStayInLines((prev) => {
-          const next = !prev;
-          try {
-            localStorage.setItem('hh_stay_in_lines', String(next));
-          } catch {}
-          return next;
-        });
+        toggleLock();
       } else if (k === 'b') {
         e.preventDefault();
         selectBrushType(lastDrawBrushRef.current);
@@ -990,7 +993,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleUndo, handleRedo, showBrushLibrary, brush.type]);
+  }, [handleUndo, handleRedo, showBrushLibrary, brush.type, hasLines, toggleLock]);
 
   const clampPan = useCallback(
     (rawPan: { x: number; y: number }, targetZoom: number, targetRot: number) => {
@@ -1803,6 +1806,11 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
       return;
     }
 
+    if (stayInLines && isAnimatedFxBrush(brush.type)) {
+      showSaveFeedback('Turn off Lock to use this tool', 1800);
+      return;
+    }
+
     const needsRegion = stayInLines || brush.type === 'fill';
     const barriers = bridgeGaps ? bridgedRef.current : barrierCacheRef.current;
     const region = needsRegion ? selectRegion(barriers, pt.x, pt.y) : null;
@@ -1810,11 +1818,6 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
       showSaveFeedback('Start inside an outline', 1300);
       return;
     }
-    if (stayInLines && isAnimatedFxBrush(brush.type)) {
-      showSaveFeedback('Turn off Lock to use this tool', 1800);
-      return;
-    }
-
     // Tap-to-Fill Bucket tool (Solid + Magic Fills: Pillow 3D, Drag-Directed Fade, Metallic, Glitter)
     if (brush.type === 'fill' && region) {
       if (magicFillMode === 'fade') {
@@ -2931,31 +2934,25 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
               <span className="text-[9px] font-semibold uppercase tracking-[0.1em] leading-none mb-0.5 text-[#8A8378] dark:text-[#8E877D]">
                 Tools
               </span>
-              <button
-                type="button"
-                onClick={() =>
-                  setStayInLines((prev) => {
-                    const next = !prev;
-                    try {
-                      localStorage.setItem('hh_stay_in_lines', String(next));
-                    } catch {}
-                    return next;
-                  })
-                }
-                title="Color-Lock: Stay Inside the Lines (L)"
-                aria-label="Stay Inside the Lines Color-Lock"
-                aria-pressed={stayInLines}
-                className={`w-full min-h-[44px] rounded-xl px-1 py-1.5 flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${
-                  stayInLines
-                    ? 'bg-[#8F5B14] text-white shadow-sm'
-                    : 'text-[#5C574F] dark:text-[#B5AEA4] hover:bg-[#EFECE6] dark:hover:bg-[#282623] hover:text-[#1F1D1B] dark:hover:text-[#F3F0EA]'
-                }`}
-              >
-                <Lock className="w-4 h-4" />
-                <span className="text-[10px] font-medium leading-none tracking-tight whitespace-nowrap">
-                  {stayInLines ? 'Locked' : 'Freehand'}
-                </span>
-              </button>
+              {hasLines && (
+                <button
+                  type="button"
+                  onClick={toggleLock}
+                  title="Color-Lock: Stay Inside the Lines (L)"
+                  aria-label="Stay Inside the Lines Color-Lock"
+                  aria-pressed={stayInLines}
+                  className={`w-full min-h-[44px] rounded-xl px-1 py-1.5 flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${
+                    stayInLines
+                      ? 'bg-[#8F5B14] text-white shadow-sm'
+                      : 'text-[#5C574F] dark:text-[#B5AEA4] hover:bg-[#EFECE6] dark:hover:bg-[#282623] hover:text-[#1F1D1B] dark:hover:text-[#F3F0EA]'
+                  }`}
+                >
+                  <Lock className="w-4 h-4" />
+                  <span className="text-[10px] font-medium leading-none tracking-tight whitespace-nowrap">
+                    {stayInLines ? 'Locked' : 'Freehand'}
+                  </span>
+                </button>
+              )}
               {coreToolPresets.map((preset) => {
                 const Icon = BRUSH_ICONS[preset.id];
                 const active = brush.type === preset.id;
@@ -3232,6 +3229,15 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
                 </div>
               </button>
 
+              {stayInLines && isAnimatedFxBrush(brush.type) && (
+                <button
+                  type="button"
+                  className="shrink-0 rounded-full border px-3 py-2 text-xs"
+                  onClick={toggleLock}
+                >
+                  Use Freehand for FX
+                </button>
+              )}
               {(brush.type === 'pencil' || brush.type === 'marker') && (
                 <button type="button"
                   className="shrink-0 rounded-full border px-3 py-2 text-xs aria-pressed:bg-[#1E4D3B] aria-pressed:text-white"

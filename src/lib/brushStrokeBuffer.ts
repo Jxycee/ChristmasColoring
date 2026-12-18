@@ -206,10 +206,10 @@ export function computeColorLockRegionMask(
   if (pixelCount === 0) return null;
 
   // 1px anti-halo dilation strictly inside the tight bounding box onto anti-aliased edge ink
-  const dMinX = Math.max(1, minX - 1);
-  const dMaxX = Math.min(width - 2, maxX + 1);
-  const dMinY = Math.max(1, minY - 1);
-  const dMaxY = Math.min(height - 2, maxY + 1);
+  const dMinX = Math.max(0, minX - 1);
+  const dMaxX = Math.min(width - 1, maxX + 1);
+  const dMinY = Math.max(0, minY - 1);
+  const dMaxY = Math.min(height - 1, maxY + 1);
 
   for (let y = dMinY; y <= dMaxY; y++) {
     const row = y * width;
@@ -217,10 +217,10 @@ export function computeColorLockRegionMask(
       const idx = row + x;
       if (mask[idx] === 0 && edgeInk[idx] === 1) {
         if (
-          mask[idx - 1] === 1 ||
-          mask[idx + 1] === 1 ||
-          mask[idx - width] === 1 ||
-          mask[idx + width] === 1
+          (x > 0 && mask[idx - 1] === 1) ||
+          (x + 1 < width && mask[idx + 1] === 1) ||
+          (y > 0 && mask[idx - width] === 1) ||
+          (y + 1 < height && mask[idx + width] === 1)
         ) {
           mask[idx] = 2; // Mark dilated pixel without chaining further
           if (x < minX) minX = x;
@@ -247,6 +247,7 @@ export class PooledStrokeBuffer {
 
   private readonly maskCanvas: HTMLCanvasElement;
   private readonly maskCtx: CanvasRenderingContext2D;
+  private uploadedRegion: ColorLockRegion | null = null;
   private maskImageData: ImageData | null = null;
   private reusableMaskArray: Uint8Array | null = null;
 
@@ -304,6 +305,7 @@ export class PooledStrokeBuffer {
       this.canvas.height = height;
       this.maskCanvas.width = width;
       this.maskCanvas.height = height;
+      this.uploadedRegion = null;
       this.maskImageData = null;
       this.hasDirty = false;
     }
@@ -326,7 +328,12 @@ export class PooledStrokeBuffer {
     this.hasDirty = false;
 
     if (colorLock && colorLock.pixelCount > 0) {
-      this.uploadColorLockMask(colorLock);
+      if (this.uploadedRegion !== colorLock) {
+        this.uploadedRegion = null;
+        this.uploadColorLockMask(colorLock);
+        // QA and direct callers may recycle their mask arrays between strokes.
+        if (selectedRegions.has(colorLock)) this.uploadedRegion = colorLock;
+      }
     }
 
     return this.ctx;
@@ -348,20 +355,13 @@ export class PooledStrokeBuffer {
       this.maskImageData = this.maskCtx.createImageData(bw, bh);
     }
 
-    const out = this.maskImageData.data;
-    out.fill(0);
+    const out = new Uint32Array(this.maskImageData.data.buffer);
 
     for (let y = 0; y < bh; y++) {
       const srcRow = (minY + y) * width + minX;
       const dstRow = y * bw;
       for (let x = 0; x < bw; x++) {
-        if (mask[srcRow + x] > 0) {
-          const o = (dstRow + x) * 4;
-          out[o] = 255;
-          out[o + 1] = 255;
-          out[o + 2] = 255;
-          out[o + 3] = 255;
-        }
+        out[dstRow + x] = mask[srcRow + x] ? 0xffffffff : 0;
       }
     }
 
@@ -569,6 +569,7 @@ export class PooledStrokeBuffer {
     this.cancelStroke();
     this.canvas.width = 0;
     this.canvas.height = 0;
+    this.uploadedRegion = null;
     this.maskCanvas.width = 0;
     this.maskCanvas.height = 0;
     this.maskImageData = null;
@@ -610,12 +611,16 @@ export function bridgeHairlines(cache: LineArtBarrierCache): LineArtBarrierCache
 }
 
 // Retain only the most recent region per line layer. Never seed from fringe ink.
+const selectedRegions = new WeakSet<ColorLockRegion>();
 const lastRegion = new WeakMap<LineArtBarrierCache, ColorLockRegion>();
 export function selectRegion(cache: LineArtBarrierCache | null, x: number, y: number) {
   if (!cache || !(x >= 0 && x < cache.width && y >= 0 && y < cache.height)) return null;
   const prior = lastRegion.get(cache);
   if (prior?.mask[Math.floor(y) * cache.width + Math.floor(x)] === 1) return prior;
   const next = computeColorLockRegionMask(cache, x, y);
-  if (next) lastRegion.set(cache, next);
+  if (next) {
+    selectedRegions.add(next);
+    lastRegion.set(cache, next);
+  }
   return next;
 }

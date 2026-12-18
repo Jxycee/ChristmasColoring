@@ -81,6 +81,7 @@ for (const engine of ['chromium', 'webkit']) {
       const wall = make(),
         region = pick(wall, 20, 30);
       check(pick(wall, 63, 30) === region && !pick(wall, 160, 30) && !pick(null, 50, 60), 'cache');
+      check(region.mask[160] === 2 && region.mask[159 * 320 + 160] === 2, 'edge fringe');
       for (const mode of ['bucket', 'pillow', 'glitter', 'metallic', 'fade']) {
         clear();
         const ok =
@@ -124,6 +125,19 @@ for (const engine of ['chromium', 'webkit']) {
       }
       clear();
       const line = [point(10), point(100), point(250), point(310)];
+      let uploads = 0;
+      const upload = buf.maskCtx.putImageData.bind(buf.maskCtx);
+      buf.maskCtx.putImageData = (...args) => {
+        uploads++;
+        return upload(...args);
+      };
+      stroke(line);
+      stroke(line, cfg, pick(wall, 50, 30));
+      check(uploads === 1, 'repeat upload');
+      clear();
+      stroke(line, cfg, pick(wall, 280, 30));
+      check(uploads === 2 && !alpha(20, 80) && alpha(250, 80), 'stale region');
+      clear();
       stroke(line);
       check(alpha(20, 80) && alpha(159, 80) && !alpha(170, 80), 'earlier dab lost or leak');
       const single = alpha(60, 80);

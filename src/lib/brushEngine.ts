@@ -630,6 +630,8 @@ export function renderBufferedBrushSegment(
   }
 }
 
+let blendFalloff = new Float64Array(0);
+
 /**
  * True floating-point alpha-weighted Wet Color Blender / Smudge engine.
  * Gently carries and melts neighboring pigments into one another like alcohol markers or oil paints.
@@ -669,6 +671,11 @@ function renderBlenderSegment(
   const r = state.blendRadius;
   const diam = state.blendDiam;
   const rSq = r * r;
+  // Integer squared distances repeat across every stamp of the same size.
+  if (blendFalloff.length !== rSq + 1) {
+    blendFalloff = new Float64Array(rSq + 1);
+    for (let i = 0; i <= rSq; i++) blendFalloff[i] = Math.pow(1 - Math.sqrt(i) / r, 1.35);
+  }
   const bR = state.blendR;
   const bG = state.blendG;
   const bB = state.blendB;
@@ -774,6 +781,8 @@ function renderBlenderSegment(
       }
     }
 
+    // Neither tip nor paper contains depositable pigment.
+    if (!sumW) continue;
     const hasMean = sumW > 0.01;
     const meanR = hasMean ? sumR / sumW : 252;
     const meanG = hasMean ? sumG / sumW : 251;
@@ -793,8 +802,7 @@ function renderBlenderSegment(
         const dSq = dxc * dxc + dyc * dyc;
         if (dSq > rSq) continue;
 
-        const normDist = Math.sqrt(dSq) / r;
-        const falloff = Math.pow(1 - normDist, 1.35);
+        const falloff = blendFalloff[dSq];
         const w = falloff * depositScale;
         if (w <= 0.001) continue;
 

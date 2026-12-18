@@ -1,4 +1,3 @@
-import { dabSurface } from './dabSurface';
 import type { BrushSettings, Wave4BrushType } from '../types';
 
 export interface Wave4BrushPoint {
@@ -206,10 +205,10 @@ function getRadialSprite(c: RGB, mode: 'soft' | 'bloom' | 'glow' | 'rim'): HTMLC
   return canvas;
 }
 
-// Reusable pooled scratch canvas for seamless feathered 3D ribbons (glazes, icing, foil, bows)
+// Reuse one shaded tip across dabs with identical gradient stops.
+let tubeSprite: HTMLCanvasElement | undefined;
+let tubeKey = '';
 
-
-/** Shared helper for smooth, zero-caterpillar 3D cylindrical tubes (glazes, icing, leather, foil, wax) */
 function stampFeatheredTube(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -219,39 +218,38 @@ function stampFeatheredTube(
   stops: Array<[number, RGB]>,
   alpha: number
 ): void {
-  const pad = Math.ceil(r * 2.4);
-  const sc = dabSurface(pad);
-  if (!sc) return;
-  const sctx = sc.ctx;
-  const cx = pad / 2;
-  const cy = pad / 2;
-
-  const nx = -Math.sin(angle);
-  const ny = Math.cos(angle);
-  const flip = nx * -0.7 + ny * -0.7 < 0 ? -1 : 1;
-  const px = nx * flip * r;
-  const py = ny * flip * r;
-
-  sctx.save();
-  const g = sctx.createLinearGradient(cx - px, cy - py, cx + px, cy + py);
-  for (const [pos, col] of stops) {
-    g.addColorStop(pos, rgbaStr(col, 1));
+  // Rasterize once along the Y axis. The stroke tangent sets the lighting direction.
+  const key = stops.map(([pos, col]) => pos + ':' + rgbaStr(col, 1)).join('|');
+  const c = 16;
+  const radius = 14;
+  if (!tubeSprite) {
+    tubeSprite = document.createElement('canvas');
+    tubeSprite.width = tubeSprite.height = c * 2;
   }
-  sctx.fillStyle = g;
-  sctx.fillRect(0, 0, pad, pad);
-
-  sctx.globalCompositeOperation = 'destination-in';
-  const mask = sctx.createRadialGradient(cx, cy, r * 0.42, cx, cy, r);
-  mask.addColorStop(0, 'rgba(0,0,0,1)');
-  mask.addColorStop(0.84, 'rgba(0,0,0,0.88)');
-  mask.addColorStop(1, 'rgba(0,0,0,0)');
-  sctx.fillStyle = mask;
-  sctx.fillRect(0, 0, pad, pad);
-  sctx.restore();
-
+  if (tubeKey !== key) {
+    const sc = tubeSprite.getContext('2d');
+    if (!sc) return;
+    const g = sc.createLinearGradient(c, c - radius, c, c + radius);
+    for (const [pos, col] of stops) g.addColorStop(pos, rgbaStr(col, 1));
+    sc.save();
+    sc.fillStyle = g;
+    sc.fillRect(0, 0, c * 2, c * 2);
+    sc.globalCompositeOperation = 'destination-in';
+    const mask = sc.createRadialGradient(c, c, radius * 0.42, c, c, radius);
+    mask.addColorStop(0, 'rgba(0,0,0,1)');
+    mask.addColorStop(0.84, 'rgba(0,0,0,0.88)');
+    mask.addColorStop(1, 'rgba(0,0,0,0)');
+    sc.fillStyle = mask;
+    sc.fillRect(0, 0, c * 2, c * 2);
+    sc.restore();
+    tubeKey = key;
+  }
+  const extent = r * c / radius;
   ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle + (Math.cos(angle) > Math.sin(angle) ? Math.PI : 0));
   ctx.globalAlpha = clamp(alpha, 0.05, 1);
-  ctx.drawImage(sc.canvas, 0, 0, pad, pad, x - cx, y - cy, pad, pad);
+  ctx.drawImage(tubeSprite, -extent, -extent, extent * 2, extent * 2);
   ctx.restore();
 }
 
