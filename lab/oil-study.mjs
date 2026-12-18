@@ -1,5 +1,5 @@
 /** Synthetic study only. Each path has one continuous footprint and a shared bed of paint. */
-export function oilBed(ctx, style, refined = false) {
+export function oilBed(ctx, style, refined = false, matte = null) {
   const { width: w, height: h } = ctx.canvas;
   const img = ctx.createImageData(w, h),
     data = img.data;
@@ -69,6 +69,10 @@ export function oilBed(ctx, style, refined = false) {
           hair * Math.min(1.5, size * 0.12) +
           tooth * 0.74;
       distance[p] = Infinity;
+      if (matte) {
+        matte(data, p, rgb, opacity, edge, pressure, hair, tooth, t);
+        continue;
+      }
       const coverage = clamp(0.52 + edge / (glaze ? 1 + 2 * clamp(size / 25) : 1.15));
       if (!coverage) continue;
       let a =
@@ -99,14 +103,15 @@ export function oilBed(ctx, style, refined = false) {
     }
   }
   function finish() {
-    for (let p = w + 1; p < depth.length - w - 1; p++) {
-      const slope = depth[p + w] - depth[p - w] + 0.54 * (depth[p + 1] - depth[p - 1]);
-      const light =
-        (refined ? 10 : glaze ? 2 : heavy ? 39 : 12) * slope +
-        (heavy ? 75 : 12) * Math.max(0, slope - 0.22) ** 2;
-      for (let c = 0; c < 3; c++)
-        data[p * 4 + c] += light + (refined ? (10 * weave[p]) / (1 + depth[p]) : 0);
-    }
+    if (!matte)
+      for (let p = w + 1; p < depth.length - w - 1; p++) {
+        const slope = depth[p + w] - depth[p - w] + 0.54 * (depth[p + 1] - depth[p - 1]);
+        const light =
+          (refined ? 10 : glaze ? 2 : heavy ? 39 : 12) * slope +
+          (heavy ? 75 : 12) * Math.max(0, slope - 0.22) ** 2;
+        for (let c = 0; c < 3; c++)
+          data[p * 4 + c] += light + (refined ? (10 * weave[p]) / (1 + depth[p]) : 0);
+      }
     ctx.putImageData(img, 0, 0);
   }
   return { stroke, finish };

@@ -178,3 +178,9 @@ The FX test starts each fresh profile with the book lock enabled. The blank sket
 The focused WebKit probe draws 100 segments per sample, includes readback and puts two colors under the blender. It reports the first stroke and median of seven repeats. To compare local sources, pass an optional Vite path such as `/.scratch-qa/base` containing the earlier revision's `src/lib` and `src/data`. In a paired desktop run against `6e84199`, Nose Sheen dropped from 11 to 2 ms and Blender from 7 to 5 ms in the repeated samples. Other differences were within 1 ms. Results vary by run.
 
 Keep the full sweep as a separate check. Chromium met the 16 ms target and three WebKit sweeps had 6, 5 and 5 misses. Nose Sheen, Blender, Chrome, Airbrush and Candy Wrap missed in all three. Both browsers reported zero bleed in the synthetic scene. Desktop timing does not establish iPad performance. Visual preference approval remains open.
+
+### Material review and oil paint
+
+Oil Paint uses Classic Oils by default, the approved B2 Glaze and Impasto. Studio strokes use the buffered renderer. Repeated coverage reduces the canvas texture, pickup follows the stroke within the active region, ridge lighting follows the nib and dark glazes use an optical density approximation. Pickup treats existing paint as available regardless of age. Saved pixels carry the appearance, with no separate depth or wetness channel.
+
+With the lab module server on 4213, run `node lab/oil-check.mjs $p webkit` and repeat with chromium for contact, accumulation, directional pickup, mask, relief and mixing checks. The timing probe measures renderer calls only. Use `node lab/material-proof.mjs $p webkit studio` for the studio renderer and replace studio with gouache for the unapproved matte study. With the local guest build on 4211, `node lab/oil.mjs $p` exercises the style picker, undo, redo, save and preferences on both engines. Here $p is the preparation directory.

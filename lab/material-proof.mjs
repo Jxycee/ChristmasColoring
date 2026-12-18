@@ -19,7 +19,11 @@ try {
     const { wetPass, organicPass } = await import('/lab/ink-study.mjs');
     const { inkLine, botanical } = await import('/lab/pen-study.mjs');
     const { oilBed } = await import('/lab/oil-study.mjs');
+    const { OilStroke } = await import('/src/lib/oilStroke.ts');
+    const { gouacheBed } = await import('/lab/gouache-study.mjs');
     const labels = {
+      studio: ['A    Classic Oils', 'B2    Glaze', 'C    Impasto'],
+      gouache: ['A    Creamy Gouache', 'B    Flat Gouache', 'C    Dry Brush'],
       glaze: ['B1    Original Glaze', 'B2    Refined Glaze'],
       oil: ['A    Classic Oils', 'B    Glaze', 'C    Impasto'],
       pen: ['A    Fineliner', 'B    Dip Pen', 'C    Brush Pen'],
@@ -49,14 +53,35 @@ try {
         pigment: family === 'pastel' ? new Uint8ClampedArray(500 * 290 * 4) : undefined,
         waxBed: family === 'crayon' ? new Uint8Array(500 * 290) : undefined,
       };
+      const layer = document.createElement('canvas');
+      layer.width = 500;
+      layer.height = 290;
+      const ink = layer.getContext('2d');
       const bed =
-        family === 'glaze' ? oilBed(ctx, 1, i === 1) : family === 'oil' ? oilBed(ctx, i) : null;
+        family === 'gouache'
+          ? gouacheBed(ctx, i)
+          : family === 'glaze'
+            ? oilBed(ctx, 1, i === 1)
+            : family === 'oil'
+              ? oilBed(ctx, i, i === 1)
+              : null;
       let count = 0;
       sunset(
         (pts, size, opacity, color) => {
           count++;
           const options = { ...cfg, size, opacity, color };
-          if (bed) bed.stroke(pts, size, opacity, color);
+          if (family === 'studio') {
+            ink.clearRect(0, 0, 500, 290);
+            const brush = new OilStroke(ctx.getImageData(0, 0, 500, 290));
+            for (let j = 1; j < pts.length; j++)
+              brush.draw(ink, pts[j - 1], pts[j], {
+                ...options,
+                oilStyle: ['classic', 'glaze', 'impasto'][i],
+              });
+            ctx.globalAlpha = opacity;
+            ctx.drawImage(layer, 0, 0);
+            ctx.globalAlpha = 1;
+          } else if (bed) bed.stroke(pts, size, opacity, color);
           else if (family === 'pen') inkLine(ctx, pts, options, i);
           else if (family === 'marker') wetPass(ctx, [pts], options, ['alcohol', 'felt', 'chisel'][i]);
           else if (family === 'watercolor') {
@@ -85,7 +110,7 @@ try {
     });
     if (new Set(counts).size !== 1) throw Error('Mismatched brush paths');
     const url = sheet.toDataURL();
-    if (family === 'oil' || family === 'glaze') {
+    if (['oil', 'studio', 'glaze', 'gouache'].includes(family)) {
       for (let i = 0; i < labels.length; i++)
         g.drawImage(sheet, 500 * i + 230, 174, 160, 93, 500 * i, 54, 500, 290);
       return { url, count: counts[0], detail: sheet.toDataURL() };

@@ -331,14 +331,18 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
   );
   const [brush, setBrush] = useState<BrushSettings>(() => {
     let penStyle: BrushSettings['penStyle'] = 'fine';
+    let oilStyle: BrushSettings['oilStyle'] = 'classic';
     let inkLoad = 50;
     try {
+      const oil = localStorage.getItem('hh_oil_style');
+      if (oil === 'impasto' || oil === 'glaze') oilStyle = oil;
       const nib = localStorage.getItem('hh_pen_style');
       if (nib === 'dip' || nib === 'brush') penStyle = nib;
       const value = Number(localStorage.getItem('hh_ink_load') ?? 50);
       if (Number.isInteger(value) && value >= 0 && value <= 100) inkLoad = value;
     } catch {}
     return {
+      oilStyle,
       penStyle,
       inkLoad,
       type: 'marker',
@@ -351,12 +355,15 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
     };
   });
   useEffect(() => {
+    if (brush.type === 'oil') {
+      try { localStorage.setItem('hh_oil_style', brush.oilStyle ?? 'classic'); } catch {}
+    }
     if (brush.type !== 'pen') return;
     try {
       localStorage.setItem('hh_pen_style', brush.penStyle ?? 'fine');
       localStorage.setItem('hh_ink_load', String(brush.inkLoad ?? 50));
     } catch {}
-  }, [brush.type, brush.penStyle, brush.inkLoad]);
+  }, [brush.type, brush.penStyle, brush.inkLoad, brush.oilStyle]);
   const [activePaletteId, setActivePaletteId] = useState(COLOR_PALETTES[0].id);
   const [shadeAnchorColor, setShadeAnchorColor] = useState<string>('#9E2A3B');
   const [recentColors, setRecentColors] = useState<string[]>([
@@ -1924,7 +1931,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
         const buf = getPooledStrokeBuffer();
         buf.beginStroke(CANVAS_W, CANVAS_H, region);
         bufferedActiveRef.current = true;
-        renderBufferedBrushSegment(buf, startPt, startPt, brush, engineStateRef.current);
+        renderBufferedBrushSegment(buf, startPt, startPt, brush, engineStateRef.current, ctx);
         const pCtx = strokePreviewCanvasRef.current?.getContext('2d');
         if (pCtx) {
           pCtx.clearRect(0, 0, CANVAS_W, CANVAS_H);
@@ -3250,6 +3257,21 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
                 </div>
               </button>
 
+              {brush.type === 'oil' && (
+                <select
+                  aria-label="Oil style"
+                  className="shrink-0 rounded-xl border border-[#DFDBD2] bg-transparent px-2 py-2 text-xs font-semibold dark:border-[#34302C] dark:bg-[#1B1A18]"
+                  value={brush.oilStyle ?? 'classic'}
+                  onChange={(e) => {
+                    const oilStyle = e.currentTarget.value as BrushSettings['oilStyle'];
+                    setBrush((b) => ({ ...b, oilStyle }));
+                  }}
+                >
+                  <option value="classic">Classic Oils</option>
+                  <option value="glaze">Glaze</option>
+                  <option value="impasto">Impasto</option>
+                </select>
+              )}
               {brush.type === 'pen' && (
                 <>
                   <select

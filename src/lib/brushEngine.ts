@@ -1,3 +1,4 @@
+import { OilStroke } from './oilStroke';
 import { depositInk, PenStroke } from './penInk';
 import type { BrushSettings } from '../types';
 import { isLightFxBrush, renderLightFxSegment } from './fxBrushes';
@@ -76,6 +77,7 @@ export interface BrushEngineState {
   oilG: number;
   oilB: number;
   oilInitialized: boolean;
+  oil?: OilStroke;
   pen?: PenStroke;
   /** Accurate stroke-distance accumulator for Specialty & Light FX stamps */
   pencilNext: number;
@@ -127,6 +129,7 @@ export function resetBrushStrokeState(state: BrushEngineState): void {
   state.blendInitialized = false;
   state.blendMask = undefined;
   state.oilInitialized = false;
+  state.oil = undefined;
   state.pen = undefined;
   state.pencilNext = 0;
   state.fxDistCarry = 0;
@@ -611,7 +614,8 @@ export function renderBufferedBrushSegment(
   from: StrokePoint,
   to: StrokePoint,
   settings: BrushSettings,
-  state: BrushEngineState
+  state: BrushEngineState,
+  paint?: CanvasRenderingContext2D
 ): void {
   if (!buffer.isActive) return;
 
@@ -623,7 +627,19 @@ export function renderBufferedBrushSegment(
       ? { ...settings, opacity: 1 }
       : settings;
 
-  if (settings.type === 'pen') {
+  if (settings.type === 'oil') {
+    const { effFrom, effTo } = applyFingerVelocityTaper(
+      from, to, Math.hypot(to.x - from.x, to.y - from.y), settings.pressureSensitivity, state
+    );
+    state.oil ??= new OilStroke(paint?.getImageData(0, 0, paint.canvas.width, paint.canvas.height));
+    state.oil.draw(
+      buffer.ctx,
+      { ...effFrom, pressure: resolvePressure(effFrom, settings.pressureSensitivity) },
+      { ...effTo, pressure: resolvePressure(effTo, settings.pressureSensitivity) },
+      settings,
+      buffer.colorLockRegion?.mask
+    );
+  } else if (settings.type === 'pen') {
     const { effFrom, effTo } = applyFingerVelocityTaper(
       from, to, Math.hypot(to.x - from.x, to.y - from.y), settings.pressureSensitivity, state
     );

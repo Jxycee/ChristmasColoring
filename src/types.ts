@@ -139,6 +139,7 @@ export interface BrushPreset {
 export interface BrushSettings {
   spacedPencil?: boolean;
   evenMarker?: boolean;
+  oilStyle?: 'classic' | 'glaze' | 'impasto';
   penStyle?: 'fine' | 'dip' | 'brush';
   inkLoad?: number;
   bloomAmount?: number; // 0–100, 50 preserves the original pigment rim

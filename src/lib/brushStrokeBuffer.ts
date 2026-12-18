@@ -8,6 +8,7 @@ import type { BrushType } from '../types';
 const BUFFERED_GLAZE_BRUSHES: ReadonlySet<BrushType> = new Set<BrushType>([
   'marker',
   'pen',
+  'oil',
   'watercolor',
   'wetbloom',
   'watercolorbloom',
