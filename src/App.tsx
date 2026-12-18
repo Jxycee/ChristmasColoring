@@ -1,3 +1,4 @@
+import {pendingPuzzles} from './lib/scratchMode';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { auth, signInWithGoogle, signOutUser } from './lib/firebase';
@@ -203,11 +204,19 @@ function StudioAppShell() {
   }, []);
 
   const handleOpenCbnPage = useCallback((page: ColorByNumberGalleryItem) => {
+    if (pendingPuzzles().some(k => k.endsWith('_'+page.id) || k.endsWith('_'+page.id+'__mp'))) {
+      setSyncNotice('Finish restoring this puzzle from the original vault in Saved Projects.');
+      return;
+    }
     setActiveCbnPage(page);
     setView('numbers-studio');
   }, []);
 
   const handleOpenMosaic = useCallback((item: MysteryMosaicItem) => {
+    if (pendingPuzzles().some(k => k.endsWith('_'+item.id))) {
+      setSyncNotice('Finish restoring this puzzle from the original vault in Saved Projects.');
+      return;
+    }
     setActiveMosaic(item);
     setView('mystery-studio');
   }, []);
@@ -541,6 +550,11 @@ function StudioAppShell() {
         onSignOut={() => void handleSignOut()}
       />
 
+      {pendingPuzzles().length > 0 && (
+        <div role="alert" className="mx-auto max-w-4xl px-4 py-3 text-sm text-amber-900 dark:text-amber-200">
+          Puzzle recovery was interrupted. In Saved Projects, open Vault and restore the same guest file to finish.
+        </div>
+      )}
       {authMessage && (
         <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 pt-4">
           <div className="rounded-xl border border-[#B5384B]/30 dark:border-[#E57384]/35 bg-[#B5384B]/5 dark:bg-[#B5384B]/15 px-4 py-3 text-xs text-[#B5384B] dark:text-[#F4A5B0] flex items-center justify-between">

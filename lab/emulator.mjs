@@ -207,6 +207,48 @@ try {
   assert.equal(await s.uploadCommittedProject(huge, user), false);
   assert.equal((await getDocFromServer(ref)).exists(), false);
   console.log('PASS scoped pending delete, oversize guard');
+  // Independent IndexedDB stores, independent Firestore clients, one account.
+  globalThis.demoDatabase = client(user.uid);
+  globalThis.indexedDB = new (require('fake-indexeddb').IDBFactory)();
+  const peer = { exports: {} };
+  new Function('module', 'require', result.outputFiles[0].text)(peer, require);
+  const second = peer.exports;
+  const raceId = 'race_' + crypto.randomUUID();
+  const raceRef = doc(db, 'projects', raceId);
+  const original = await s.commitStudioProject(
+    { ...base, id: raceId, title: 'Initial' },
+    user,
+    1,
+    history,
+  );
+  assert(await s.uploadCommittedProject(original, user));
+  const shared = (await s.loadLocalProjects()).find((p) => p.id === raceId);
+  await second.cacheCloudProjectsLocally([shared]);
+  const devices = [s, second];
+  const attempts = await Promise.all(
+    devices.map(async (device, i) => {
+      const row = await device.commitStudioProject(
+        { ...base, id: raceId, title: 'Device ' + i },
+        user,
+        1,
+        history,
+      );
+      return device.uploadCommittedProject(row, user);
+    }),
+  );
+  assert.equal(attempts.filter(Boolean).length, 1);
+  const winner = attempts.indexOf(true);
+  assert.equal((await getDocFromServer(raceRef)).data().title, 'Device ' + winner);
+  const loser = 1 - winner;
+  const retained = (await devices[loser].loadLocalProjects()).find(
+    (p) => p.title === 'Local copy · Device ' + loser,
+  );
+  assert(retained?.recovered);
+  assert.deepEqual((await devices[loser].loadLocalProjectHistory(retained.id)).undoSnapshots, [
+    'before',
+  ]);
+  console.log('PASS concurrent Firestore clients, both edits retained');
+
   console.log(
     'PASS concurrent local revisions, edit conflict, paired history, delete conflict, clean delete',
   );

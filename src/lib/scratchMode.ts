@@ -46,6 +46,22 @@ export function getScratchKeyCount(): number {
   return scratchStore.size;
 }
 
+// Only absent puzzle keys are staged. Removing this small marker publishes
+// the complete set to readers, including after closing a tab mid-restore.
+export const PUZZLE_RESTORE = 'hh_pending_puzzle_restore_v2';
+
+export function pendingPuzzles(): string[] {
+  if (isScratchSession()) return [];
+  try {
+    const raw = localStorage.getItem(PUZZLE_RESTORE);
+    if (!raw) return [];
+    const { keys } = JSON.parse(raw);
+    return Array.isArray(keys) ? keys.filter(k => typeof k === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
 /**
  * Drop-in `localStorage.getItem` replacement that isolates scratch sessions in RAM.
  */
@@ -55,6 +71,7 @@ export function safeReadLocalStorage(key: string): string | null {
   }
   if (typeof window === 'undefined') return null;
   try {
+    if (/^(cbn|mosaic)_/.test(key) && pendingPuzzles().includes(key)) return null;
     return window.localStorage.getItem(key);
   } catch {
     return null;

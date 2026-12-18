@@ -73,3 +73,11 @@ No physical iPad, Pencil, production installation, real account or forced OS ter
 Build identifier (SHA-256 of the HTML entry referencing hashed chunks) is CEF18E42F85164A693A79D93D88EC5D7526BEDE24B274D04A9FD484C8EC9B99D. Both final-chromium and final-webkit passed 9/9. The ring-targeting adapter changed the chosen mosaic cell in Chromium, accounting for the only A1 difference (3,108 pixels). The original selector in final-original-mosaic reproduced the exact A1 PNG. For matching comparisons use the original harness in Chromium and lab/visual.mjs for WebKit.
 
 In retry-chromium.log and retry-webkit.log, Back completed 62 and 179 ms after the synthetic gesture returned. Both engines preserved the previous project and history on injected quota and abort, recovered through Retry, matched the final stroke, Undo and Redo after reload, and disabled Save on corrupt paint. These are individual desktop observations.
+
+## Interrupted recovery and two-client follow-up
+
+Entry SHA-256 5F57FC01F5A576C477A5F5DEBE2286595F63BAECAE5EF07687F31714513D48F7. A Web Lock serializes imports. Before committing projects, a small localStorage marker records the file digest and missing puzzle keys. Readers hide staged keys until the marker clears. Retry the same guest file in Saved Projects → Vault if interrupted. Keep the original file. Recovery needs Web Locks, room for both copies and access to matching stock assets. The marker cannot recreate the backup. Existing puzzle values that differ stop the import.
+
+The isolated browser bundle pauses after one puzzle write. An observer in the same profile checks that the key is physically present and hidden from application readers. The writer tab closes without cleanup. A fresh document resumes from the same file, with both projects intact and six progress entries visible. Chromium and WebKit passed, including restored pixel and history checks. This simulates a killed tab at a chosen point and does not certify device power loss.
+
+The emulator test also races two independent client contexts backed by different fake IndexedDB instances. Exactly one edit commits remotely, with the other preserved as a local copy alongside its undo stack. The test does not exercise production authentication, deployments, mixed installed versions or physical devices.

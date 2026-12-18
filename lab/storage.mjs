@@ -4,7 +4,8 @@ import { build } from 'esbuild';
 export async function storageBundle() {
   const result = await build({
     stdin: {
-      contents: "export * from './src/lib/storage'; export * from './src/lib/animatedFx'",
+      contents:
+        "export * from './src/lib/storage'; export * from './src/lib/animatedFx'; export * from './src/lib/scratchMode'",
       resolveDir: process.cwd(),
     },
     bundle: true,

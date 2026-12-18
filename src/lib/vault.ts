@@ -1,3 +1,4 @@
+import { PUZZLE_RESTORE } from './scratchMode';
 import { findStockPageById, getStockPagePreviewUrl } from '../data/stockPages';
 import type { SavedProject } from '../types';
 import type { PersistedProjectHistory } from './storage';
@@ -30,6 +31,7 @@ async function stockRevisions(projects: SavedProject[]) {
 
 const puzzle = /^(?:cbn_(?:order|filled|meta)|mosaic_(?:order|meta|preview))_[a-zA-Z0-9_-]{1,160}$/;
 function progress() {
+  requireValid(!localStorage.getItem(PUZZLE_RESTORE));
   return Object.fromEntries(
     Object.keys(localStorage)
       .filter((k) => puzzle.test(k))
@@ -104,6 +106,10 @@ function fx(json: string) {
 // Verify the entire file before opening a write transaction. Imported records
 // never inherit cloud capabilities, pending operations or live project IDs.
 export async function recover(db: IDBDatabase, text: string, owner: string) {
+  return navigator.locks.request('hearth-vault-restore', () => restoreLocked(db, text, owner));
+}
+
+async function restoreLocked(db: IDBDatabase, text: string, owner: string) {
   requireValid(owner && text.length <= 256 * 1024 * 1024);
   const parsed = JSON.parse(text);
   const { sha256, ...body } = Array.isArray(parsed) ? { version: 1, projects: parsed } : parsed;
@@ -207,10 +213,26 @@ export async function recover(db: IDBDatabase, text: string, owner: string) {
     const prior = localStorage.getItem(key);
     requireValid(prior === null || prior === value);
   }
+  const keys = Object.keys(puzzles);
+  const pending = keys.length ? localStorage.getItem(PUZZLE_RESTORE) : null;
+  if (pending) requireValid(JSON.parse(pending).sha256 === sha256);
+  const missing = keys.filter((key) => localStorage.getItem(key) === null);
   // IndexedDB provides atomic staging. Deterministic keys make a retry after
   // interruption safe, even between the IDB commit and device puzzle writes.
   const tx = db.transaction(['projects', 'project_history'], 'readwrite');
   const done = finished(tx);
+  // Record the intent before the first project can commit. Never overwrite
+  // the marker of an interrupted attempt with a shorter list of keys.
+  const starting = !pending && missing.length > 0;
+  if (starting) {
+    try {
+      localStorage.setItem(PUZZLE_RESTORE, JSON.stringify({ sha256, keys: missing }));
+    } catch (error) {
+      tx.abort();
+      await done.catch(() => {});
+      throw error;
+    }
+  }
   const store = tx.objectStore('projects');
   let added = 0;
   copies.forEach((copy, i) => {
@@ -231,7 +253,12 @@ export async function recover(db: IDBDatabase, text: string, owner: string) {
       added++;
     };
   });
-  await done;
+  try {
+    await done;
+  } catch (error) {
+    if (starting) localStorage.removeItem(PUZZLE_RESTORE);
+    throw error;
+  }
   const inserted: string[] = [];
   try {
     for (const [key, value] of Object.entries(puzzles)) {
@@ -245,7 +272,9 @@ export async function recover(db: IDBDatabase, text: string, owner: string) {
     for (const key of inserted) {
       if (localStorage.getItem(key) === puzzles[key]) localStorage.removeItem(key);
     }
+    if (starting) localStorage.removeItem(PUZZLE_RESTORE);
     throw error;
   }
+  if (pending || starting) localStorage.removeItem(PUZZLE_RESTORE);
   return added;
 }
