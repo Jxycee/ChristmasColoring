@@ -12,13 +12,23 @@ try {
         : r.abort(),
   );
   await page.goto(origin);
-  const crayon = process.argv[4] === 'crayon';
-  const urls = await page.evaluate(async (crayon) => {
+  const family = process.argv[4] || 'pencil';
+  const urls = await page.evaluate(async (family) => {
+    const crayon = family === 'crayon',
+      pastel = family === 'pastel';
     const b = await import('/src/lib/brushEngine.ts');
     const { drawPencil } = await import('/lab/pencil-study.mjs');
-    const labels = crayon
-      ? ['A    Classic wax', 'B    Broad side', 'C    Creamy wax', 'Current crayon']
-      : ['A    Fine lead', 'B    Dry shading', 'C    Soft wax', 'Current pencil'];
+    const labels = pastel
+      ? [
+          'A    Soft pastel',
+          'B    Chalk pastel',
+          'C    Oil pastel',
+          'Current soft pastel',
+          'Current chalk pastel',
+        ]
+      : crayon
+        ? ['A    Classic wax', 'B    Broad side', 'C    Creamy wax', 'Current crayon']
+        : ['A    Fine lead', 'B    Dry shading', 'C    Soft wax', 'Current pencil'];
     const render = (label, i, second = false) => {
       const c = document.createElement('canvas');
       c.width = 500;
@@ -37,7 +47,7 @@ try {
       const ctx = paint.getContext('2d');
       const cfg = {
         waxBed: second ? new Uint8Array(500 * 440) : undefined,
-        type: crayon ? 'crayon' : 'pencil',
+        type: pastel && i === 4 ? 'chalkpastel' : family,
         color: '#9e3142',
         opacity: 0.79,
         flow: 0.94,
@@ -51,7 +61,7 @@ try {
           const [x, y] = fn(j / n);
           return { x, y, pressure: 0.5, pointerType: 'touch', tiltX: 0, tiltY: 0, timestamp: j * 9 };
         });
-        if (i === 3)
+        if (i >= 3)
           points.forEach((pt, j) =>
             b.renderBrushSegment(ctx, points[Math.max(j - 1, 0)], pt, cfg, state),
           );
@@ -97,7 +107,7 @@ try {
       g.font = '15px Segoe UI';
       g.fillStyle = '#5c5046';
       g.fillText('Two layers on the left, one on the right', 108, 416);
-      if (second) {
+      if (second || (pastel && i < 3)) {
         const layers = document.createElement('canvas');
         layers.width = 500;
         layers.height = 294;
@@ -108,7 +118,7 @@ try {
         panel.font = '15px Segoe UI';
         panel.fillStyle = '#5c5046';
         ctx.clearRect(0, 0, 500, 440);
-        cfg.waxBed.fill(0);
+        cfg.waxBed?.fill(0);
         let last = 0;
         for (let pass = 1; pass <= 4; pass++) {
           for (let j = 0; j < 3; j++)
@@ -144,6 +154,14 @@ try {
       return c.toDataURL();
     }
     const urls = [sheet(3, false), sheet(3, true), sheet(4, false)];
+    if (pastel) {
+      const c = document.createElement('canvas');
+      c.width = 1500;
+      c.height = 294;
+      const g = c.getContext('2d');
+      panels.slice(0, 3).forEach((p, i) => g.drawImage(p.layers, 500 * i, 0));
+      return [urls[0], urls[1], sheet(2, false, panels.slice(3)), c.toDataURL()];
+    }
     if (crayon) {
       const c = document.createElement('canvas');
       c.width = 1500;
@@ -163,16 +181,18 @@ try {
       urls.push(c.toDataURL());
     }
     return urls;
-  }, crayon);
+  }, family);
   const engine = process.argv[3] || 'webkit';
   urls.forEach((u, i) =>
     writeFileSync(
       '.scratch-qa/' +
-        (crayon ? 'crayon' : 'pencil') +
+        family +
         '-' +
         engine +
         '-' +
-        ['leads', 'detail', 'baseline', 'compare', 'wax-detail', 'wax', 'layers'][i] +
+        (family === 'pastel'
+          ? ['styles', 'detail', 'current', 'layers']
+          : ['leads', 'detail', 'baseline', 'compare', 'wax-detail', 'wax', 'layers'])[i] +
         '.png',
       Buffer.from(u.split(',')[1], 'base64'),
     ),

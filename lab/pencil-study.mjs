@@ -42,16 +42,47 @@ function smooth(u, v) {
   );
 }
 
+// Dry media share the swept tip. The tooth stays fixed to the sheet while
+// broken pigment follows the moving pastel stick.
+const pastels = [
+  [1.42, 1.7, 0.39, 0.1, 0.78],
+  [1.08, 0.53, 0.79, 0.38, 0.88],
+  [1.02, 0.26, 0.22, 0.48, 1],
+];
+function pastelTransfer(model, x, y, grain, across, travel, seed, force, streak, falloff) {
+  const cotton = smooth((x + 0.34 * y) / 3.4, (y - 0.24 * x) / 2.1);
+  const tooth = 0.85 * grain + 0.85 * cotton;
+  const trace = smooth(across / 2.4 + seed, travel / 14);
+  const pressure = force - 0.72;
+  if (model === 0) {
+    // Loose pigment feathers away from the center of pressure.
+    const dust = 0.21 * smooth(x / 9, y / 8) + 0.17 * trace;
+    return clamp(0.73 + pressure * 0.55 + dust + tooth * (0.38 + 0.35 * falloff));
+  }
+  if (model === 1) {
+    // A chalk edge catches the high fibers and skips the paper valleys.
+    const ridge = smooth((x + y * 0.47) / 5, (y - x * 0.42) / 1.25);
+    const load = 0.64 + pressure * 0.73 + 0.56 * tooth + 0.45 * ridge + 0.44 * trace + 0.23 * streak;
+    return 0.045 + 0.955 * clamp(load) * clamp(3.5 * load - 0.36);
+  }
+  // Oil binds the fine particles into heavier directional ribbons.
+  const scuff = smooth(across * 1.25 + seed, travel / 26);
+  return clamp(0.91 + 0.46 * pressure + 0.22 * tooth + 0.52 * scuff + 0.26 * trace + 0.15 * streak);
+}
+
 export function drawPencil(ctx, points, cfg, model) {
   const wax = cfg.type === 'crayon';
   const waxBed = wax && cfg.waxBed;
-  const [width, edge, tooth, striation, pigment] = wax
-    ? [
-        [1, 0.32, 0.66, 0.28, 1],
-        [1.55, 0.16, 0.68, 0.53, 0.93],
-        [1.08, 0.24, 0.4, 0.18, 1],
-      ][model]
-    : leads[model];
+  const pastel = cfg.type === 'pastel';
+  const [width, edge, tooth, striation, pigment] = pastel
+    ? pastels[model]
+    : wax
+      ? [
+          [1, 0.32, 0.66, 0.28, 1],
+          [1.55, 0.16, 0.68, 0.53, 0.93],
+          [1.08, 0.24, 0.4, 0.18, 1],
+        ][model]
+      : leads[model];
   const rgb = parseInt(cfg.color.slice(1), 16);
   const radius = cfg.size * width * 0.5;
   const segments = [];
@@ -130,7 +161,20 @@ export function drawPencil(ctx, points, cfg, model) {
             let transfer = clamp(
               0.74 + tooth * grain + fiber + striation * streak + 0.42 * (force - 0.75),
             );
-            if (waxBed) {
+            if (pastel) {
+              transfer = pastelTransfer(
+                model,
+                x,
+                y,
+                grain,
+                across,
+                arc + length * t,
+                seed,
+                force,
+                streak,
+                d2,
+              );
+            } else if (waxBed) {
               if (x < 0 || y < 0 || x >= ctx.canvas.width || y >= ctx.canvas.height) continue;
               const index = (y - top) * 128 + x - left;
               const prior = waxBed[y * ctx.canvas.width + x] / 255;
