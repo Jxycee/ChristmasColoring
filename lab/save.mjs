@@ -1,26 +1,6 @@
+import { h } from './browser.mjs';
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync, unlinkSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
-
-// Reuse the preparation kit input adapter and loopback-only network guard.
-const folder = resolve(process.argv[2], 'visual');
-const helper = resolve(folder, 'save-helpers-' + process.pid + '.mjs');
-const source = readFileSync(resolve(folder, 'harness.mjs'), 'utf8');
-const end = source.indexOf('async function runBaselineSuite');
-assert(end > 0);
-writeFileSync(
-  helper,
-  source
-    .slice(0, end)
-    .replace(
-      'setInputFiles(FIXTURE_PNG)',
-      "setInputFiles({name:'fixture.png', mimeType:'image/png', buffer:readFileSync(FIXTURE_PNG)})",
-    ) +
-    'export {chromium,webkit,createFreshContext,parseArgs,openSyntheticFixtureStudio,selectBrush,setColorLock,dispatchSyntheticPointerStroke,inspectStudioCanvases,navigateTop}',
-  { flag: 'wx' },
-);
-const h = await import(pathToFileURL(helper)).finally(() => unlinkSync(helper));
+import { readFileSync } from 'node:fs';
 const browser = await h[process.argv[3] || 'chromium'].launch();
 try {
   const opts = h.parseArgs(['node', 'save', '--url', 'http://127.0.0.1:4211']);

@@ -87,3 +87,17 @@ The emulator test also races two independent client contexts backed by different
 Run the emulator suite with Git history including 61919be. It bundles that revision's storage client and exercises it alongside the candidate with separate synthetic databases. Under the original protocol the older client replaced newer paint. The candidate rules allow legacy saves until a document is upgraded. After upgrade, each write must name the previous server timestamp. Older clients can read the project but their writes and deletes fail. Keep their local copies and upgrade before editing across devices. Legacy-only documents remain vulnerable to competing legacy edits.
 
 A candidate delete writes a private timestamp receipt in the same transaction. This costs an additional write and permanently retires that ID. The emulator rejected stale updates, unpaired deletes and receipts, receipt reads and recreation. The 12 repository cases and 16 additional denial checks passed. Original rules rejected the new save format, leaving the local revision pending until the candidate rules were restored. Plan rules rollout before client rollout. No rules were deployed.
+
+## P1 studio input and repeated sessions
+
+Demo HTML SHA-256 BBB927EA5280E0880EAE7DFFBAF550AA2D995F6AEE1A5B4A07EBA5D9FAD70107. With the local preview running, use the same preparation directory as above.
+
+```powershell
+node lab/input.mjs $p chromium
+node lab/input.mjs $p webkit
+node lab/input.mjs $p chromium 20
+```
+
+Before the fix Chromium showed a lingering hover ring and 3,114 marker preview pixels after pinch or blur. Chromium and WebKit now clear the preview on pinch, blur, pointer cancellation and lost capture. The next stroke and Undo passed. Both engines also passed the save and vault drills.
+
+The 20-cycle run opens synthetic art, draws and exits in one document. After forced collection at cycles 1, 5, 10, 15 and 20, Chromium reported 540 nodes, 288 listeners and zero on-page canvases each time. Earlier apparent growth included detached elements held by DevTools. The harness now waits through locators and transfers the fixture inside the page. The 5% post-warmup tolerance flags DOM growth for review. These counters cannot establish GPU memory use or physical iPad and Pencil behavior.

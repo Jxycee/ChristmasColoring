@@ -995,8 +995,21 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
     setRotation(0);
   }, []);
 
-  const cancelActiveTouchStroke = useCallback(() => {
+  const hideHover = useCallback(() => {
+    setHoverRing(prev => prev.visible ? { ...prev, visible: false } : prev);
+  }, []);
+
+  const cancelActiveStroke = useCallback(() => {
+    hideHover();
+    const pointer = drawingPointerIdRef.current ?? fadeDragRef.current?.pointerId;
     const hadDrawing = drawingPointerIdRef.current !== null || activeFxStrokeRef.current !== null;
+    fadeDragRef.current = null;
+    setFadeDragGuide(null);
+    if (bufferedActiveRef.current) {
+      bufferedActiveRef.current = false;
+      getPooledStrokeBuffer().cancelStroke();
+      strokePreviewCanvasRef.current?.getContext('2d')?.clearRect(0, 0, CANVAS_W, CANVAS_H);
+    }
     drawingPointerIdRef.current = null;
     lastStrokePointRef.current = null;
     strokeStartMetaRef.current = null;
@@ -1004,6 +1017,9 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
     resetBrushStrokeState(engineStateRef.current);
     setLivePressure(0);
 
+    if (pointer != null && viewportRef.current?.hasPointerCapture(pointer)) {
+      viewportRef.current.releasePointerCapture(pointer);
+    }
     if (hadDrawing) {
       const { entries, index } = historyStackRef.current;
       if (index >= 0 && index < entries.length) {
@@ -1012,7 +1028,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
         drawFxCanvasNow(fxTimeSecRef.current);
       }
     }
-  }, [applyHistoryEntry, drawFxCanvasNow]);
+  }, [applyHistoryEntry, drawFxCanvasNow, hideHover]);
 
   const rollbackRecentShortTouchDots = useCallback(
     (maxAgeMs: number) => {
@@ -1055,12 +1071,12 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
   const handleUndoRef = useRef(handleUndo);
   const handleRedoRef = useRef(handleRedo);
   const handleResetViewRef = useRef(handleResetView);
-  const cancelActiveTouchStrokeRef = useRef(cancelActiveTouchStroke);
+  const cancelActiveStrokeRef = useRef(cancelActiveStroke);
   const rollbackRecentShortTouchDotsRef = useRef(rollbackRecentShortTouchDots);
   handleUndoRef.current = handleUndo;
   handleRedoRef.current = handleRedo;
   handleResetViewRef.current = handleResetView;
-  cancelActiveTouchStrokeRef.current = cancelActiveTouchStroke;
+  cancelActiveStrokeRef.current = cancelActiveStroke;
   rollbackRecentShortTouchDotsRef.current = rollbackRecentShortTouchDots;
 
   // Standard trackpad & mouse wheel: Pinch/Ctrl+Scroll zooms up to 1200%; regular scroll pans smoothly
@@ -1193,7 +1209,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
         lastSingleTapRef.current = null;
 
         // Cancel any in-flight 1st-finger drawing and roll back any accidental dot from the last 140ms
-        cancelActiveTouchStrokeRef.current();
+        cancelActiveStrokeRef.current();
         rollbackRecentShortTouchDotsRef.current(140);
 
         anchorTwoFingerGesture(e.touches[0], e.touches[1]);
@@ -1206,6 +1222,12 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
       }
 
       if (e.touches.length === 1) {
+        // Safari also reports the Pencil as a stylus touch. The pen pointer
+        // already owns this stroke, so it must not start a finger pan.
+        if ((e.touches[0] as Touch & {touchType?: string}).touchType === 'stylus') {
+          singleTouchRef.current = null;
+          return;
+        }
         if (isMultiTouchActiveRef.current || Date.now() < multiTouchCooldownUntilRef.current) {
           e.preventDefault();
           return;
@@ -1321,6 +1343,11 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
     };
 
     const onTouchEndOrCancel = (e: TouchEvent) => {
+      if (e.type === 'touchcancel') {
+        multiTapRef.current = null;
+        singleTouchRef.current = null;
+        cancelActiveStrokeRef.current();
+      }
       if (isMultiTouchActiveRef.current) {
         if (e.touches.length >= 2) {
           // Re-anchor cleanly when going e.g. 3 fingers -> 2 fingers
@@ -1386,7 +1413,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
 
             if (allowDoubleTapReset) {
               lastSingleTapRef.current = null;
-              cancelActiveTouchStrokeRef.current();
+              cancelActiveStrokeRef.current();
               rollbackRecentShortTouchDotsRef.current(420);
               handleResetViewRef.current();
               return;
@@ -1404,9 +1431,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
       touchGestureRef.current = null;
       singleTouchRef.current = null;
       multiTapRef.current = null;
-      drawingPointerIdRef.current = null;
-      lastStrokePointRef.current = null;
-      strokeStartMetaRef.current = null;
+      cancelActiveStrokeRef.current();
     };
 
     vp.addEventListener('gesturestart', onSafariGesture, { passive: false });
@@ -1433,6 +1458,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
   // Flush pending autosave / cloud sync if Safari hides or closes the tab
   useEffect(() => {
     const flushIfPending = () => {
+      cancelActiveStrokeRef.current();
       if (titleAutosaveTimerRef.current !== null) {
         window.clearTimeout(titleAutosaveTimerRef.current);
         titleAutosaveTimerRef.current = null;
@@ -1849,7 +1875,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
         renderBrushSegment(ctx, startPt, startPt, brush, engineStateRef.current);
       }
     }
-    setHoverRing((prev) => (prev.visible ? { ...prev, visible: false } : prev));
+    hideHover();
   };
 
   const handleViewportPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -1992,29 +2018,35 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
   };
 
   const handleViewportPointerUpOrCancel = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.type !== 'pointerup' || isMultiTouchActiveRef.current) {
+      if (drawingPointerIdRef.current === e.pointerId || fadeDragRef.current?.pointerId === e.pointerId) {
+        cancelActiveStroke();
+      } else if (e.pointerType === 'pen') {
+        hideHover();
+      }
+      return;
+    }
     if (fadeDragRef.current && fadeDragRef.current.pointerId === e.pointerId) {
       const drag = fadeDragRef.current;
       fadeDragRef.current = null;
       setFadeDragGuide(null);
-      if (e.type !== 'pointercancel' && !isMultiTouchActiveRef.current) {
-        const canvas = paintCanvasRef.current;
-        const lineCanvas = lineArtCanvasRef.current;
-        const pCtx = canvas?.getContext('2d', { willReadFrequently: true });
-        if (pCtx && lineCanvas) {
-          const dist = Math.hypot(drag.endX - drag.startX, drag.endY - drag.startY);
-          const filled = applyMagicRegionFill({
-            paintCtx: pCtx,
-            lineArtCanvas: lineCanvas,
-            startX: drag.startX,
-            startY: drag.startY,
-            endX: dist >= 8 ? drag.endX : undefined,
-            endY: dist >= 8 ? drag.endY : undefined,
-            primaryHex: brush.color,
-            opacity: brush.opacity,
-            mode: 'fade',
-          });
-          if (filled) pushHistorySnapshot();
-        }
+      const canvas = paintCanvasRef.current;
+      const lineCanvas = lineArtCanvasRef.current;
+      const pCtx = canvas?.getContext('2d', { willReadFrequently: true });
+      if (pCtx && lineCanvas) {
+        const dist = Math.hypot(drag.endX - drag.startX, drag.endY - drag.startY);
+        const filled = applyMagicRegionFill({
+          paintCtx: pCtx,
+          lineArtCanvas: lineCanvas,
+          startX: drag.startX,
+          startY: drag.startY,
+          endX: dist >= 8 ? drag.endX : undefined,
+          endY: dist >= 8 ? drag.endY : undefined,
+          primaryHex: brush.color,
+          opacity: brush.opacity,
+          mode: 'fade',
+        });
+        if (filled) pushHistorySnapshot();
       }
       return;
     }
@@ -2030,22 +2062,6 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
     const previewClearCtx = strokePreviewCanvasRef.current?.getContext('2d');
     if (previewClearCtx) {
       previewClearCtx.clearRect(0, 0, CANVAS_W, CANVAS_H);
-    }
-
-    // If cancelled (e.g. Safari cancelled touch as 2nd finger landed), roll back stroke cleanly
-    if (e.type === 'pointercancel' || isMultiTouchActiveRef.current) {
-      if (bufferedActiveRef.current) {
-        bufferedActiveRef.current = false;
-        getPooledStrokeBuffer().cancelStroke();
-      }
-      activeFxStrokeRef.current = null;
-      const { entries, index } = historyStackRef.current;
-      if (index >= 0 && index < entries.length) {
-        applyHistoryEntry(entries[index]);
-      } else {
-        drawFxCanvasNow(fxTimeSecRef.current);
-      }
-      return;
     }
 
     if (bufferedActiveRef.current) {
@@ -2966,6 +2982,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
           ref={viewportRef}
           onPointerDown={handleViewportPointerDown}
           onPointerMove={handleViewportPointerMove}
+          onPointerLeave={hideHover}
           onPointerUp={handleViewportPointerUpOrCancel}
           onPointerCancel={handleViewportPointerUpOrCancel}
           onLostPointerCapture={handleViewportPointerUpOrCancel}
