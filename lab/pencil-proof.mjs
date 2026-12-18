@@ -29,7 +29,7 @@ try {
       : crayon
         ? ['A    Classic wax', 'B    Broad side', 'C    Creamy wax', 'Current crayon']
         : ['A    Fine lead', 'B    Dry shading', 'C    Soft wax', 'Current pencil'];
-    const render = (label, i, second = false) => {
+    const render = (label, i, second = false, material = family) => {
       const c = document.createElement('canvas');
       c.width = 500;
       c.height = 440;
@@ -46,8 +46,9 @@ try {
       paint.height = 440;
       const ctx = paint.getContext('2d');
       const cfg = {
+        pigment: pastel && i < 3 ? new Uint8ClampedArray(500 * 440 * 4) : undefined,
         waxBed: second ? new Uint8Array(500 * 440) : undefined,
-        type: pastel && i === 4 ? 'chalkpastel' : family,
+        type: pastel && i === 4 ? 'chalkpastel' : material,
         color: '#9e3142',
         opacity: 0.79,
         flow: 0.94,
@@ -90,6 +91,7 @@ try {
       g.drawImage(paint, 0, 0, 500, 140, 0, 0, 500, 140);
       ctx.clearRect(0, 0, 500, 440);
       cfg.waxBed?.fill(0);
+      cfg.pigment?.fill(0);
       for (let j = 0; j < 22; j++)
         stroke(54, (t) => [108 + j * 10 + 9 * Math.sin(t * Math.PI), 182 + 202 * t]);
       for (let j = 0; j < 9; j++) stroke(55, (t) => [105 + j * 6 + 37 * t * t, 182 + 202 * t]);
@@ -119,6 +121,7 @@ try {
         panel.fillStyle = '#5c5046';
         ctx.clearRect(0, 0, 500, 440);
         cfg.waxBed?.fill(0);
+        cfg.pigment?.fill(0);
         let last = 0;
         for (let pass = 1; pass <= 4; pass++) {
           for (let j = 0; j < 3; j++)
@@ -134,6 +137,32 @@ try {
           panel.fillText(pass === 1 ? '1 pass' : pass + ' passes', 36, y + 39);
         }
         c.layers = layers;
+        if (material === 'pastel') {
+          ctx.clearRect(0, 0, 500, 440);
+          cfg.pigment.fill(0);
+          for (let j = 0; j < 5; j++)
+            stroke(64, (t) => [56 + t * 232, 40 + 11 * j + 7 * Math.sin(t * 4)]);
+          cfg.color = '#20588c';
+          for (let j = 0; j < 5; j++)
+            stroke(64, (t) => [200 + t * 236, 40 + 11 * j - 7 * Math.sin(t * 4)]);
+          c.mix = document.createElement('canvas');
+          c.mix.width = 500;
+          c.mix.height = 128;
+          c.mix.getContext('2d').drawImage(paint, 0, 0);
+          if (i !== 1) {
+            // Measure red carried beyond the end of a red patch by a blue pass.
+            const pickup = (reverse) => {
+              cfg.pigment.fill(0);
+              ctx.clearRect(0, 0, 500, 440);
+              cfg.color = '#9e3142';
+              stroke(60, (t) => [60 + t * 150, 160]);
+              cfg.color = '#20588c';
+              stroke(80, (t) => [120 + 220 * (reverse ? 1 - t : t), 160]);
+              return ctx.getImageData(222, 160, 1, 1).data[0];
+            };
+            if (pickup(false) <= pickup(true)) throw Error('Missing directional pickup: ' + label);
+          }
+        }
       }
       return c;
     };
@@ -160,7 +189,21 @@ try {
       c.height = 294;
       const g = c.getContext('2d');
       panels.slice(0, 3).forEach((p, i) => g.drawImage(p.layers, 500 * i, 0));
-      return [urls[0], urls[1], sheet(2, false, panels.slice(3)), c.toDataURL()];
+      const layers = c.toDataURL();
+      c.height = 186;
+      g.fillStyle = '#fdf8ef';
+      g.fillRect(0, 0, c.width, c.height);
+      panels.slice(0, 3).forEach((p, i) => {
+        g.drawImage(p, 0, 0, 500, 55, 500 * i, 0, 500, 55);
+        g.drawImage(p.mix, i * 500, 55);
+      });
+      const mix = c.toDataURL();
+      c.height = 880;
+      ['Classic wax', 'Broad side', 'Creamy wax'].forEach((name, i) => {
+        g.drawImage(render('Crayon / ' + name, i, true, 'crayon'), i * 500, 0);
+        g.drawImage(panels[i], i * 500, 440);
+      });
+      return [urls[0], urls[1], sheet(2, false, panels.slice(3)), layers, mix, c.toDataURL()];
     }
     if (crayon) {
       const c = document.createElement('canvas');
@@ -191,7 +234,7 @@ try {
         engine +
         '-' +
         (family === 'pastel'
-          ? ['styles', 'detail', 'current', 'layers']
+          ? ['styles', 'detail', 'current', 'layers', 'mix', 'vs-wax']
           : ['leads', 'detail', 'baseline', 'compare', 'wax-detail', 'wax', 'layers'])[i] +
         '.png',
       Buffer.from(u.split(',')[1], 'base64'),

@@ -42,32 +42,99 @@ function smooth(u, v) {
   );
 }
 
-// Dry media share the swept tip. The tooth stays fixed to the sheet while
-// broken pigment follows the moving pastel stick.
-const pastels = [
-  [1.42, 1.7, 0.39, 0.1, 0.78],
-  [1.08, 0.53, 0.79, 0.38, 0.88],
-  [1.02, 0.26, 0.22, 0.48, 1],
-];
-function pastelTransfer(model, x, y, grain, across, travel, seed, force, streak, falloff) {
-  const cotton = smooth((x + 0.34 * y) / 3.4, (y - 0.24 * x) / 2.1);
-  const tooth = 0.85 * grain + 0.85 * cotton;
-  const trace = smooth(across / 2.4 + seed, travel / 14);
-  const pressure = force - 0.72;
-  if (model === 0) {
-    // Loose pigment feathers away from the center of pressure.
-    const dust = 0.21 * smooth(x / 9, y / 8) + 0.17 * trace;
-    return clamp(0.73 + pressure * 0.55 + dust + tooth * (0.38 + 0.35 * falloff));
+// The synthetic sheet retains deposited pigment so a later pass can drag it.
+// No canvas readback. Sample only the surface that existed before the stroke.
+function pastelStroke(ctx, segments, cfg, model, box) {
+  const { width, height } = ctx.canvas;
+  const bed = cfg.pigment;
+  const [left, top, right, bottom] = box;
+  const w = right - left,
+    h = bottom - top;
+  if (w <= 0 || h <= 0) return;
+  const patch = ctx.createImageData(w, h),
+    out = patch.data;
+  const weight = new Float32Array(w * h);
+  const rgb = parseInt(cfg.color.slice(1), 16);
+  const channels = [rgb >> 16, (rgb >> 8) & 255, rgb & 255];
+  const soft = model === 0,
+    chalk = model === 1;
+  for (const { a, dx, dy, length, r, p0, p, arc, x0, x1, y0, y1 } of segments) {
+    const ux = length ? dx / length : 1,
+      uy = length ? dy / length : 0;
+    for (let y = Math.max(top, y0); y < Math.min(bottom, y1); y++)
+      for (let x = Math.max(left, x0); x < Math.min(right, x1); x++) {
+        const u = x + 0.5 - a.x,
+          v = y + 0.5 - a.y;
+        const t = length ? clamp((u * ux + v * uy) / length) : 0;
+        const force = p0 + (p - p0) * t;
+        const ex = u - dx * t,
+          ey = v - dy * t;
+        const d = Math.sqrt(ex * ex + ey * ey) / (r * (0.59 + 0.41 * force));
+        if (d >= 1) continue;
+        const i = (y - top) * w + x - left;
+        const j = (y * width + x) * 4;
+        const across = v * ux - u * uy,
+          travel = arc + t * length;
+        const grain = paper[(y & 255) * 256 + (x & 255)];
+        const fiber = smooth((x + 0.36 * y) / 4, (y - 0.28 * x) / 1.7);
+        const drag = smooth(across / 2.4, travel / 23);
+        const broken = smooth(x / 7, y / 6);
+        let load;
+        if (soft) {
+          // A diffuse powder mantle. Extra contact gently levels the tooth.
+          const powder = 0.62 + 0.13 * grain + 0.15 * fiber + 0.12 * broken;
+          load = powder * (1 - d * d) ** 2.7;
+        } else if (chalk) {
+          // A stick edge leaves discontinuous hatching over a thin underlayer.
+          const hatch = smooth(across * 1.1, travel / 9);
+          const tooth = 0.46 * grain + 0.52 * fiber + 0.52 * drag + 0.64 * hatch + 0.28 * broken;
+          load = (0.14 + 0.86 * clamp(0.59 + tooth)) * clamp((1 - d) * 5 + tooth);
+        } else {
+          // Compressed oil pigment has a flatter center and a broken lip.
+          const lip = clamp((1 - d ** 2.6) * 1.14 + 0.28 * broken + 0.18 * grain);
+          load = lip * clamp(0.93 + 0.08 * grain + 0.26 * drag + 0.19 * broken);
+        }
+        const amount = clamp(load * cfg.flow * cfg.opacity * (0.4 + 0.8 * force));
+        if (amount <= weight[i]) continue;
+        weight[i] = amount;
+        const old = bed[j + 3] / 255;
+        const alpha = old + (1 - old) * amount;
+        const reach = soft ? 1.3 : chalk ? 0.08 : 2.7 + drag * 1.4;
+        let pickup = 0,
+          red = 0,
+          green = 0,
+          blue = 0;
+        for (let k = 0; k < 4; k++) {
+          const offset = Math.min(travel, (reach * r * k) / 3);
+          const sx = Math.round(x - offset * ux),
+            sy = Math.round(y - offset * uy);
+          if (sx < 0 || sy < 0 || sx >= width || sy >= height) continue;
+          const q = 4 * (sy * width + sx),
+            m = bed[q + 3] / 255;
+          pickup += m;
+          red += bed[q] * m;
+          green += bed[q + 1] * m;
+          blue += bed[q + 2] * m;
+        }
+        const carry = pickup * (soft ? 0.145 : chalk ? 0.018 : 0.075);
+        for (let c = 0; c < 3; c++) {
+          const lifted = c === 0 ? red : c === 1 ? green : blue;
+          const pigment = channels[c] * (1 - carry) + (pickup ? (lifted * carry) / pickup : 0);
+          out[i * 4 + c] = (bed[j + c] * old * (1 - amount) + pigment * amount) / alpha;
+        }
+        out[i * 4 + 3] = 255 * alpha;
+      }
   }
-  if (model === 1) {
-    // A chalk edge catches the high fibers and skips the paper valleys.
-    const ridge = smooth((x + y * 0.47) / 5, (y - x * 0.42) / 1.25);
-    const load = 0.64 + pressure * 0.73 + 0.56 * tooth + 0.45 * ridge + 0.44 * trace + 0.23 * streak;
-    return 0.045 + 0.955 * clamp(load) * clamp(3.5 * load - 0.36);
+  for (let row = 0; row < h; row++) {
+    const offset = ((top + row) * width + left) * 4;
+    for (let x = 0; x < w; x++) {
+      const i = row * w + x,
+        k = offset + x * 4;
+      if (!weight[i]) for (let c = 0; c < 4; c++) out[i * 4 + c] = bed[k + c];
+    }
+    bed.set(out.subarray(row * w * 4, (row + 1) * w * 4), offset);
   }
-  // Oil binds the fine particles into heavier directional ribbons.
-  const scuff = smooth(across * 1.25 + seed, travel / 26);
-  return clamp(0.91 + 0.46 * pressure + 0.22 * tooth + 0.52 * scuff + 0.26 * trace + 0.15 * streak);
+  ctx.putImageData(patch, left, top);
 }
 
 export function drawPencil(ctx, points, cfg, model) {
@@ -75,7 +142,7 @@ export function drawPencil(ctx, points, cfg, model) {
   const waxBed = wax && cfg.waxBed;
   const pastel = cfg.type === 'pastel';
   const [width, edge, tooth, striation, pigment] = pastel
-    ? pastels[model]
+    ? [[1.95], [0.89], [1.21]][model]
     : wax
       ? [
           [1, 0.32, 0.66, 0.28, 1],
@@ -117,6 +184,13 @@ export function drawPencil(ctx, points, cfg, model) {
     arc += length;
     pressure = p;
   }
+  if (pastel)
+    return pastelStroke(ctx, segments, cfg, model, [
+      Math.max(0, minX),
+      Math.max(0, minY),
+      Math.min(ctx.canvas.width, maxX),
+      Math.min(ctx.canvas.height, maxY),
+    ]);
   const seed = Math.round(points[0].x * 7 + points[0].y * 13);
   const data = patch.data;
   for (let top = minY; top < maxY; top += 128)
@@ -161,20 +235,7 @@ export function drawPencil(ctx, points, cfg, model) {
             let transfer = clamp(
               0.74 + tooth * grain + fiber + striation * streak + 0.42 * (force - 0.75),
             );
-            if (pastel) {
-              transfer = pastelTransfer(
-                model,
-                x,
-                y,
-                grain,
-                across,
-                arc + length * t,
-                seed,
-                force,
-                streak,
-                d2,
-              );
-            } else if (waxBed) {
+            if (waxBed) {
               if (x < 0 || y < 0 || x >= ctx.canvas.width || y >= ctx.canvas.height) continue;
               const index = (y - top) * 128 + x - left;
               const prior = waxBed[y * ctx.canvas.width + x] / 255;
