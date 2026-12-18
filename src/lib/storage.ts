@@ -4,6 +4,7 @@ import {
   runTransaction,
   doc,
   getDoc,
+  getDocFromServer,
   onSnapshot,
   query,
   serverTimestamp,
@@ -504,12 +505,19 @@ export async function uploadCommittedProject(input: SavedProject, user: User): P
   });
   if (!fresh) return false;
   const sent = await fingerprint(input);
+  let checkedExisting = false;
   const outcome = await runTransaction(db, async (tx) => {
     const snap = await tx.get(ref);
+    checkedExisting = snap.exists();
     if (!snap.exists()) {
       if (input.pendingDelete) return 'deleted';
       if (input.cloudBase) return 'conflict';
-      tx.set(ref, { ...payload, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+      tx.set(ref, {
+        ...payload,
+        previousUpdatedAt: null,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
       return 'saved';
     }
     const remote = fromCloud(id, snap.data());
@@ -517,13 +525,32 @@ export async function uploadCommittedProject(input: SavedProject, user: User): P
     remote.cloudBase = current;
     if (input.pendingDelete) {
       if (input.cloudBase !== current) return remote;
+      tx.set(doc(db, 'projectDeletes', id), {
+        previousUpdatedAt: snap.data().updatedAt,
+        deletedAt: serverTimestamp(),
+      });
       tx.delete(ref);
       return 'deleted';
     }
     if (current === sent) return 'saved';
     if (current !== input.cloudBase) return remote;
-    tx.update(ref, { ...fields, updatedAt: serverTimestamp() });
+    tx.update(ref, {
+      ...fields,
+      previousUpdatedAt: snap.data().updatedAt,
+      updatedAt: serverTimestamp(),
+    });
     return 'saved';
+  }).catch(async (error: unknown) => {
+    // A competing commit can make the rules reject our old precondition
+    // before Firestore reports an aborted transaction. Read once, never
+    // repeat the rejected write or infer success from the error.
+    if (!checkedExisting || (error as { code?: string })?.code !== 'permission-denied') throw error;
+    const latest = await getDocFromServer(ref);
+    if (!latest.exists()) return 'conflict';
+    const remote = fromCloud(id, latest.data());
+    remote.cloudBase = await fingerprint(remote);
+    if (remote.cloudBase === input.cloudBase) throw error;
+    return remote;
   });
   let accepted = false;
   await changeLocal(id, (local, store, history) => {

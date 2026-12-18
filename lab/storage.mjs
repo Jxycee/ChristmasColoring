@@ -30,6 +30,7 @@ export async function storageBundle() {
             contents: `
         export const db={}, OperationType={}, doc=()=>({}), serverTimestamp=()=>1
         export const getDoc=async()=>({exists:()=>false})
+        export const getDocFromServer=getDoc
         export async function runTransaction(db,fn){
           const result=await fn({get:getDoc,set:()=>{}})
           await window.onUpload()

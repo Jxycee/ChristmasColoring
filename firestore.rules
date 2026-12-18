@@ -74,6 +74,7 @@ service cloud.firestore {
           'paintLayerDataUrl',
           'customLineArtDataUrl',
           'fxLayerJson',
+          'previousUpdatedAt',
           'createdAt',
           'updatedAt'
         ])
@@ -129,6 +130,17 @@ service cloud.firestore {
         && isOwner(userId);
     }
 
+    // A delete and its timestamp-only receipt must commit together. No art,
+    // profile or readable list is stored here. Retire IDs to prevent replay.
+    match /projectDeletes/{projectId} {
+      allow create: if isVerified() && isValidId(projectId)
+        && incoming().keys().hasOnly(['previousUpdatedAt', 'deletedAt'])
+        && incoming().deletedAt == request.time
+        && get(/databases/$(database)/documents/projects/$(projectId)).data.ownerId == request.auth.uid
+        && incoming().previousUpdatedAt == get(/databases/$(database)/documents/projects/$(projectId)).data.updatedAt
+        && !existsAfter(/databases/$(database)/documents/projects/$(projectId));
+    }
+
     // Collection 2: Saved coloring projects (strict owner isolation + action-based updates)
     match /projects/{projectId} {
       allow get: if isSignedIn()
@@ -141,6 +153,8 @@ service cloud.firestore {
       allow create: if isVerified()
         && isValidId(projectId)
         && isValidProject(incoming())
+        && !exists(/databases/$(database)/documents/projectDeletes/$(projectId))
+        && incoming().get('previousUpdatedAt', null) == null
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
 
@@ -154,25 +168,21 @@ service cloud.firestore {
         && incoming().customLineArtDataUrl == existing().customLineArtDataUrl
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && (
-          // Action 1: Rename project
-          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'updatedAt'])
-          ||
-          // Action 2: Save canvas artwork progress (paint + optional animated FX layer)
-          incoming().diff(existing()).affectedKeys().hasOnly([
-            'title',
-            'category',
-            'lineStyle',
-            'thumbnailDataUrl',
-            'paintLayerDataUrl',
-            'fxLayerJson',
-            'updatedAt'
-          ])
-        );
+        // Untouched legacy documents still accept legacy updates. Once
+        // upgraded, a missing, removed, or stale precondition cannot pass.
+        && ((!('previousUpdatedAt' in existing()) && !('previousUpdatedAt' in incoming()))
+          || (incoming().get('previousUpdatedAt', null) == existing().updatedAt
+            && request.time > existing().updatedAt))
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'category', 'lineStyle', 'thumbnailDataUrl',
+          'paintLayerDataUrl', 'fxLayerJson', 'updatedAt', 'previousUpdatedAt'
+        ]);
 
       allow delete: if isVerified()
         && isValidId(projectId)
-        && existing().ownerId == request.auth.uid;
+        && existing().ownerId == request.auth.uid
+        && (!('previousUpdatedAt' in existing())
+          || getAfter(/databases/$(database)/documents/projectDeletes/$(projectId)).data.deletedAt == request.time);
     }
   }
 }

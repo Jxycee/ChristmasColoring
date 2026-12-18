@@ -80,4 +80,10 @@ Entry SHA-256 5F57FC01F5A576C477A5F5DEBE2286595F63BAECAE5EF07687F31714513D48F7. 
 
 The isolated browser bundle pauses after one puzzle write. An observer in the same profile checks that the key is physically present and hidden from application readers. The writer tab closes without cleanup. A fresh document resumes from the same file, with both projects intact and six progress entries visible. Chromium and WebKit passed, including restored pixel and history checks. This simulates a killed tab at a chosen point and does not certify device power loss.
 
-The emulator test also races two independent client contexts backed by different fake IndexedDB instances. Exactly one edit commits remotely, with the other preserved as a local copy alongside its undo stack. The test does not exercise production authentication, deployments, mixed installed versions or physical devices.
+The emulator test also races two independent client contexts backed by different fake IndexedDB instances. Exactly one edit commits remotely, with the other preserved as a local copy alongside its undo stack. The test does not exercise production authentication, deployments, physical devices or installed app upgrades.
+
+## Mixed clients and rules
+
+Run the emulator suite with Git history including 61919be. It bundles that revision's storage client and exercises it alongside the candidate with separate synthetic databases. Under the original protocol the older client replaced newer paint. The candidate rules allow legacy saves until a document is upgraded. After upgrade, each write must name the previous server timestamp. Older clients can read the project but their writes and deletes fail. Keep their local copies and upgrade before editing across devices. Legacy-only documents remain vulnerable to competing legacy edits.
+
+A candidate delete writes a private timestamp receipt in the same transaction. This costs an additional write and permanently retires that ID. The emulator rejected stale updates, unpaired deletes and receipts, receipt reads and recreation. The 12 repository cases and 16 additional denial checks passed. Original rules rejected the new save format, leaving the local revision pending until the candidate rules were restored. Plan rules rollout before client rollout. No rules were deployed.
