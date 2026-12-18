@@ -154,6 +154,7 @@ async function runLiveVisualAndBench() {
 
     const evalResult = await page.evaluate(async () => {
       const engine = await import('/src/lib/brushEngine.ts');
+      const fx = await import('/src/lib/animatedFx.ts');
       const palettes = await import('/src/data/palettes.ts');
       const presets = palettes.BRUSH_PRESETS || [];
 
@@ -244,7 +245,29 @@ async function runLiveVisualAndBench() {
         sctx.beginPath();
         sctx.rect(ox + 2, oy + 2, cellW - 4, cellH - 22);
         sctx.clip();
-        if (preset.id !== 'fill' && preset.id !== 'eyedropper') {
+        if (fx.isAnimatedFxBrush(preset.id)) {
+          // Preview the real vector layer against a contrasting sky.
+          const stroke = fx.createFxStroke(preset.id, color, preset.defaultSize, settings.opacity);
+          stroke.seed = 1701;
+          const recorder = fx.createFxRecorderState();
+          const y = preset.id === 'steam' ? 56 : 35;
+          let prev = { x: 16, y, pressure: 0.5 };
+          for (let k = 0; k <= 26; k++) {
+            const next = { x: 16 + k * 4.4, y: y + 6 * Math.sin(k * Math.PI / 13), pressure: 0.5 };
+            fx.appendFxStrokeSegment(stroke, prev, next, recorder);
+            prev = next;
+          }
+          const tile = document.createElement('canvas');
+          tile.width = cellW;
+          tile.height = cellH - 20;
+          const layer = tile.getContext('2d');
+          fx.renderAnimatedFxLayer(layer, [stroke], 1.25, 1);
+          const pixels = layer.getImageData(0, 0, tile.width, tile.height).data;
+          if (!pixels.some((v, j) => j % 4 === 3 && v > 10)) throw Error('Empty FX preview ' + preset.id);
+          sctx.fillStyle = '#203049';
+          sctx.fillRect(ox, oy, cellW, cellH);
+          sctx.drawImage(tile, ox, oy);
+        } else if (preset.id !== 'fill' && preset.id !== 'eyedropper') {
           const cellState = engine.createBrushEngineState();
           let p0 = { x: ox + 16, y: oy + 36, pressure: 0.5, tiltX: 0, tiltY: 0, pointerType: 'touch', timestamp: 0 };
           for (let k = 1; k <= 26; k++) {
@@ -269,7 +292,7 @@ async function runLiveVisualAndBench() {
         sctx.fillText(`${preset.shortLabel || preset.id}`.slice(0, 14), ox + 6, oy + cellH - 6);
         sctx.fillStyle = '#78716C';
         sctx.textAlign = 'right';
-        sctx.fillText(`${elapsedMs}ms`, ox + cellW - 6, oy + cellH - 6);
+        sctx.fillText(fx.isAnimatedFxBrush(preset.id) ? "FX" : `${elapsedMs}ms`, ox + cellW - 6, oy + cellH - 6);
         sctx.textAlign = 'left';
       }
 
