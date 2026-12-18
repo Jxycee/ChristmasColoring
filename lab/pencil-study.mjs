@@ -109,7 +109,8 @@ function pastelStroke(ctx, segments, cfg, model, box) {
         const fiber = smooth((x + 0.36 * y) / 4, (y - 0.28 * x) / 1.7);
         const drag = smooth(across / 2.4, travel / 23);
         const broken = smooth(x / 7, y / 6);
-        let load;
+        let load,
+          relief = 0;
         if (soft) {
           // A diffuse powder mantle. Extra contact gently levels the tooth.
           const powder = 0.62 + 0.13 * grain + 0.15 * fiber + 0.12 * broken;
@@ -120,9 +121,22 @@ function pastelStroke(ctx, segments, cfg, model, box) {
           const tooth = 0.46 * grain + 0.52 * fiber + 0.52 * drag + 0.64 * hatch + 0.28 * broken;
           load = (0.14 + 0.86 * clamp(0.59 + tooth)) * clamp((1 - d) * 5 + tooth);
         } else {
-          // Compressed oil pigment has a flatter center and a broken lip.
-          const lip = clamp((1 - d ** 2.6) * 1.14 + 0.28 * broken + 0.18 * grain);
-          load = lip * clamp(0.93 + 0.08 * grain + 0.26 * drag + 0.19 * broken);
+          if (cfg.oilStudy) {
+            // A worn face leaves long broken flutes in the direction of travel.
+            // Fixed paper pits interrupt the flutes, even under a second pass.
+            const track = across + 0.72 * broken + 0.42 * Math.sin(travel * 0.09);
+            const flute = smooth(track * 0.84, travel / 17);
+            const ridge = smooth(track * 1.6, travel / 8);
+            const contact = 0.26 * grain + 0.24 * fiber + 0.14 * broken;
+            const lip = clamp((1 - d) * 4.2 + contact + 0.9 * drag);
+            const bite = clamp(0.88 + contact + 0.55 * flute + 0.39 * drag);
+            load = lip * (0.13 + 0.87 * bite) * clamp(1.14 + contact * 1.28);
+            relief = (flute * 31 + ridge * 13 + grain * 7 + drag * 20) * lip;
+          } else {
+            // Compressed oil pigment has a flatter center and a broken lip.
+            const lip = clamp((1 - d ** 2.6) * 1.14 + 0.28 * broken + 0.18 * grain);
+            load = lip * clamp(0.93 + 0.08 * grain + 0.26 * drag + 0.19 * broken);
+          }
         }
         const amount = clamp(load * cfg.flow * cfg.opacity * (0.4 + 0.8 * force));
         if (amount <= weight[i]) continue;
@@ -133,7 +147,7 @@ function pastelStroke(ctx, segments, cfg, model, box) {
         const local = old * (soft ? 0.19 : chalk ? 0.02 : clamp(0.19 + drag * 0.34));
         for (let c = 0; c < 3; c++) {
           const deposited = start[c] + t * (tip[c] - start[c]);
-          const pigment = deposited + (bed[j + c] - deposited) * local;
+          const pigment = deposited + (bed[j + c] - deposited) * local + relief;
           out[i * 4 + c] = (bed[j + c] * old * (1 - amount) + pigment * amount) / alpha;
         }
         out[i * 4 + 3] = 255 * alpha;
@@ -351,7 +365,9 @@ export function smudge(ctx, cfg, model, x, y, w, h, vertical = false) {
         b = Math.min(length, k + span + 1) * 4;
       const total = sums[b + 3] - sums[a + 3];
       if (!total || !bed[i + 3]) continue;
-      const strength = clamp(Math.min(k, length - k - 1) / span) * [0.96, 0.44, 0.83][model];
+      const strength =
+        clamp(Math.min(k, length - k - 1) / span) *
+        (cfg.oilStudy ? 0.32 + 0.18 * drag : [0.96, 0.44, 0.83][model]);
       for (let c = 0; c < 3; c++) {
         const avg = (sums[b + c] - sums[a + c]) / total;
         img.data[dst + c] = bed[i + c] + strength * (avg - bed[i + c]);
