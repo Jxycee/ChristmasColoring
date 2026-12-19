@@ -23,7 +23,11 @@ try {
     const { airbrushBed } = await import('/lab/airbrush-study.mjs');
     const { gouacheBed } = await import('/lab/gouache-study.mjs');
     const { calligraphyBed, giftTag } = await import('/lab/calligraphy-study.mjs');
+    const pair = ['italic', 'broad', 'pointed'].indexOf(family);
     const labels = {
+      italic: ['A1    Original Soft Italic', 'A2    Refined Soft Italic'],
+      broad: ['B1    Original Broad Edge', 'B2    Refined Broad Edge'],
+      pointed: ['C1    Original Pointed Pen', 'C2    Refined Pointed Pen'],
       calligraphy: ['A    Soft Italic', 'B    Broad Edge', 'C    Pointed Pen'],
       studio: ['A    Classic Oils', 'B2    Glaze', 'C    Impasto'],
       velvet: ['A1    Original Velvet', 'A2    Refined Velvet'],
@@ -65,21 +69,23 @@ try {
       layer.height = 290;
       const ink = layer.getContext('2d');
       const bed =
-        family === 'calligraphy'
-          ? calligraphyBed(ctx, i)
-          : family === 'velvet' || family === 'focused'
-            ? airbrushBed(ctx, family === 'focused', i === 1)
-            : family === 'airbrush'
-              ? airbrushBed(ctx, i === 1)
-              : family === 'dry'
-                ? gouacheBed(ctx, i + 2)
-                : family === 'gouache'
-                  ? gouacheBed(ctx, i)
-                  : family === 'glaze'
-                    ? oilBed(ctx, 1, i === 1)
-                    : family === 'oil'
-                      ? oilBed(ctx, i, i === 1)
-                      : null;
+        pair >= 0
+          ? calligraphyBed(ctx, pair, i === 1)
+          : family === 'calligraphy'
+            ? calligraphyBed(ctx, i)
+            : family === 'velvet' || family === 'focused'
+              ? airbrushBed(ctx, family === 'focused', i === 1)
+              : family === 'airbrush'
+                ? airbrushBed(ctx, i === 1)
+                : family === 'dry'
+                  ? gouacheBed(ctx, i + 2)
+                  : family === 'gouache'
+                    ? gouacheBed(ctx, i)
+                    : family === 'glaze'
+                      ? oilBed(ctx, 1, i === 1)
+                      : family === 'oil'
+                        ? oilBed(ctx, i, i === 1)
+                        : null;
       let count = 0;
       sunset(
         (pts, size, opacity, color) => {
@@ -129,6 +135,21 @@ try {
       for (let i = 0; i < labels.length; i++)
         g.drawImage(sheet, 500 * i + 230, 174, 160, 93, 500 * i, 54, 500, 290);
       return { url, count: counts[0], detail: sheet.toDataURL() };
+    }
+    if (pair >= 0) {
+      const sheetPair = document.createElement('canvas');
+      sheetPair.width = 1000;
+      sheetPair.height = 634;
+      const out = sheetPair.getContext('2d');
+      out.fillStyle = '#fdf8ef';
+      out.fillRect(0, 0, 1000, 634);
+      out.drawImage(sheet, 0, 0, 1000, 54, 0, 0, 1000, 54);
+      out.drawImage(sheet, 0, 54, 1000, 290, 0, 344, 1000, 290);
+      labels.forEach((_, i) => {
+        giftTag(ctx, pair, i === 1);
+        out.drawImage(c, i * 500, 54);
+      });
+      return { url, count: counts[0], detail: sheetPair.toDataURL() };
     }
     if (family === 'calligraphy') {
       g.fillStyle = '#fdf8ef';

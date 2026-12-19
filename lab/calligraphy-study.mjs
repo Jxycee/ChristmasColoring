@@ -1,6 +1,6 @@
 // Sweep the nib in its own coordinate system. Repeated coverage within one stroke
 // deposits ink once, including where a flourish crosses itself.
-export function calligraphyBed(ctx, style) {
+export function calligraphyBed(ctx, style, refined = false) {
   const { width: w, height: h } = ctx.canvas,
     img = ctx.createImageData(w, h);
   const pixels = img.data,
@@ -9,20 +9,49 @@ export function calligraphyBed(ctx, style) {
   const angle = style === 1 ? -0.62 : -0.42,
     cos = Math.cos(angle),
     sin = Math.sin(angle);
-  const aspect = [0.42, 0.14, 1][style];
+  const aspect = refined ? [0.49, 0.18, 1][style] : [0.42, 0.14, 1][style];
+  const ink = refined ? new Float32Array(w * h) : null;
   const grain = Float32Array.from(
     coverage,
     (_, p) => (Math.imul(p ^ (p >>> 7), 1597334677) >>> 0) / 4294967296 - 0.5,
   );
+  if (refined) {
+    // Paper fibers stay fixed across overlapping strokes.
+    for (let p = 0; p < grain.length; p++) {
+      let n = Math.imul(p % w, 1597334677) ^ Math.imul(Math.floor(p / w), 3812015801);
+      n = Math.imul(n ^ (n >>> 16), 2246822519);
+      grain[p] = ((n ^ (n >>> 13)) >>> 0) / 4294967296 - 0.5;
+    }
+  }
   function stroke(pts, size, opacity, color) {
     const rgb = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
     let count = 0;
-    const pad = size * 0.6 + 2;
+    const pad = size * 0.71 + 2;
+    let filtered = pts[0].pressure;
+    let prevX = 0,
+      prevY = 0;
+    let pool = 0;
+
     for (let k = 1; k < pts.length; k++) {
       const a = pts[k - 1],
         b = pts[k],
         dx = b.x - a.x,
         dy = b.y - a.y;
+      const length = Math.hypot(dx, dy);
+      const startPressure = filtered;
+      const startPool = pool;
+      if (refined && length) {
+        // Smooth changes over distance so the pressure response scales with nib size.
+        const response = 1 - Math.exp(-length / Math.max(0.8, size * 0.125));
+        filtered += (b.pressure - filtered) * response;
+        const turn = 1 - Math.max(-1, Math.min(1, (prevX * dx + prevY * dy) / length));
+        // The lettering curves are sampled at a fixed synthetic cadence.
+        const speed = length / Math.max(1, (b.timestamp ?? k * 10) - (a.timestamp ?? (k - 1) * 10));
+        const dwell = Math.max(0, 1 - speed / 0.29);
+        pool += ((0.25 + 0.75 * Math.min(1, turn * 10)) * dwell - pool) * response;
+        prevX = dx / length;
+        prevY = dy / length;
+      }
       const u = dx * cos + dy * sin,
         v = (dy * cos - dx * sin) / aspect;
       const len = u * u + v * v;
@@ -35,23 +64,42 @@ export function calligraphyBed(ctx, style) {
             X = rx * cos + ry * sin,
             Y = (ry * cos - rx * sin) / aspect;
           const t = len ? Math.max(0, Math.min(1, (X * u + Y * v) / len)) : 0;
-          const pressure = a.pressure + (b.pressure - a.pressure) * t;
+          const raw = a.pressure + (b.pressure - a.pressure) * t;
+          const pressure = refined
+            ? 0.35 * raw + 0.65 * (startPressure + (filtered - startPressure) * t)
+            : raw;
+          const wet = refined ? startPool + (pool - startPool) * t : 0;
           const width =
             style === 0
               ? 0.34 + 0.66 * pressure
               : style === 1
                 ? 0.78 + 0.22 * pressure
                 : 0.07 + 0.96 * pressure * pressure;
-          const r = Math.max(0.7, width * size * 0.56),
-            ax = X - u * t,
+          // A lifted pen tapers. Keep the square face of the broad nib.
+          const lift = Math.min(1, raw / 0.32);
+          const shape =
+            style === 0
+              ? 0.18 + 0.85 * pressure
+              : style === 1
+                ? 0.75 + 0.27 * pressure
+                : 0.055 + 0.99 * pressure ** 1.72;
+          const taper = style === 1 ? 0.92 + 0.08 * lift : 0.34 + 0.66 * lift;
+          const r = refined
+            ? Math.max(0.48, shape * taper * size * 0.56 + wet * 0.85)
+            : Math.max(0.7, width * size * 0.56);
+          const ax = X - u * t,
             ay = Y - v * t;
           const d = Math.sqrt(ax * ax + ay * ay);
           const p = y * w + x;
           const edge = (r - d) * (d ? d / Math.sqrt(ax * ax + (ay * ay) / (aspect * aspect)) : 1);
-          const alpha = Math.min(1, 0.5 + edge + 0.32 * grain[p]);
+          const fiber = refined
+            ? (0.27 + 0.3 * Math.min(1, (r * aspect) / 3)) * (grain[p] + 0.43 * grain[p - (x ? 1 : 0)])
+            : 0.32 * grain[p];
+          const alpha = Math.min(1, 0.5 + edge + fiber);
           if (alpha <= coverage[p]) continue;
           if (!coverage[p]) touched[count++] = p;
           coverage[p] = alpha;
+          if (ink) ink[p] = wet * 25 + Math.max(0, 1 - Math.abs(edge - 0.65)) * 8 - 5 * (1 - pressure);
         }
     }
     for (let i = 0; i < count; i++) {
@@ -62,7 +110,7 @@ export function calligraphyBed(ctx, style) {
       coverage[p] = 0;
       if (!alpha) continue;
       for (let c = 0; c < 3; c++)
-        pixels[j + c] += ((rgb[c] + grain[p] * 10 - pixels[j + c]) * a) / alpha;
+        pixels[j + c] += ((rgb[c] + grain[p] * 10 - (ink?.[p] ?? 0) - pixels[j + c]) * a) / alpha;
       pixels[j + 3] = 255 * alpha;
     }
   }
@@ -70,8 +118,8 @@ export function calligraphyBed(ctx, style) {
 }
 
 // Original lettering paths. Pressure follows the pen descending and lifting.
-export function giftTag(ctx, style) {
-  const bed = calligraphyBed(ctx, style);
+export function giftTag(ctx, style, refined = false) {
+  const bed = calligraphyBed(ctx, style, refined);
   function line(start, curves, size = 18, color = '#194c43') {
     let [x, y] = start;
     const pts = [];
