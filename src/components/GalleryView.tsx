@@ -1,3 +1,4 @@
+import { edition } from '../data/edition';
 import { drawPaper, paperOrDefault } from '../lib/paper';
 import { parseFxStrokes, renderAnimatedFxLayer } from '../lib/animatedFx';
 import { resolveProject } from '../lib/storage';
@@ -437,7 +438,7 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
           </h2>
           <p className="text-sm text-[#5C574F] dark:text-[#A39C92] max-w-md mx-auto mb-6">
             {projects.length === 0
-              ? `Open any coloring page from our ${STOCK_COLORING_PAGES.length}-page Jaycee & Liz library or upload your own coloring image, then tap Save inside the studio.`
+              ? `Open any coloring page from our ${STOCK_COLORING_PAGES.length}-page ${edition.collection} library or upload your own coloring image, then tap Save inside the studio.`
               : 'Try a different search term to locate your saved coloring page.'}
           </p>
           <button

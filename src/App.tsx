@@ -1,3 +1,4 @@
+import { edition } from './data/edition';
 import {pendingPuzzles} from './lib/scratchMode';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
@@ -677,7 +678,7 @@ function StudioAppShell() {
 
       <footer className="border-t border-[#ECE8E0] dark:border-[#2C2926] py-6 px-4 sm:px-6 lg:px-8 mt-10">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#7A746B] dark:text-[#9E978C]">
-          <span>Hearth &amp; Hue Coloring Studio · Jaycee &amp; Liz Collection</span>
+          <span>Hearth &amp; Hue Coloring Studio · {edition.collection} Collection</span>
           <span>
             Apple Pencil Pressure &amp; Tilt Supported · {STOCK_COLORING_PAGES.length} Hand-Inked
             Pages · {COLOR_BY_NUMBER_PAGES.length} Color-by-Number · {MYSTERY_MOSAIC_ITEMS.length}{' '}

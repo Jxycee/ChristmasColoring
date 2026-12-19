@@ -6,15 +6,23 @@ import path from 'path';
 import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
 
-export default defineConfig(() => {
+import {edition} from './src/data/edition';
+import {preview, syntheticEdition} from './lab/syntheticEdition';
+
+export default defineConfig(({mode, command}) => {
+  const synthetic = mode === 'synthetic';
+  if (synthetic && command !== 'build') throw Error('Synthetic editions require an isolated build.');
+  const selected = synthetic ? preview : edition;
   let outputDir = 'dist';
   return {
+    publicDir: synthetic ? false : 'public',
     plugins: [
+      synthetic && syntheticEdition(),
       {
         name: 'immutable-artwork',
         apply: 'build',
         transform(source, id) {
-          if (!/\/data\/(stockPages|colorByNumberPages)\.ts$/.test(id)) return;
+          if (!/\/data\/(stockCatalog|colorByNumberPages)\.ts$/.test(id)) return;
           const files = new Map<string, string>();
           return source.replace(/(['"])(\/(?:src\/assets\/images|assets\/cbn)\/[^'"]+)\1/g,
             (_, quote, url: string) => {
@@ -35,18 +43,18 @@ export default defineConfig(() => {
       VitePWA({
         registerType: 'prompt',
         manifestFilename: 'manifest.webmanifest',
-        includeAssets: ['favicon.ico', 'apple-touch-icon.png'],
+        includeAssets: synthetic ? [] : ['favicon.ico', 'apple-touch-icon.png'],
         manifest: {
-          id: '/',
-          name: 'Hearth & Hue Coloring Studio',
-          short_name: 'Hearth & Hue',
+          id: selected.pwaId,
+          name: selected.appName + ' Coloring Studio',
+          short_name: selected.appName,
           description:
             'Cozy iPad & Apple Pencil coloring studio with hand-inked pages, Color by Number, Mystery Mosaics, and cloud sync.',
           start_url: '/',
           scope: '/',
           display: 'standalone',
           background_color: '#FAF9F7',
-          theme_color: '#FAF9F7',
+          theme_color: selected.theme,
           icons: [
             {
               src: '/pwa-192x192.png',
@@ -131,7 +139,7 @@ export default defineConfig(() => {
         apply: 'build',
         configResolved(config) { outputDir = config.build.outDir; },
         closeBundle(error?: Error): void {
-          if (error) {
+          if (error || synthetic) {
             return;
           }
           const distDir = path.resolve(import.meta.dirname, outputDir);

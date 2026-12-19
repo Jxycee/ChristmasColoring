@@ -1,3 +1,4 @@
+import { edition } from '../data/edition';
 import React, { useMemo, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
@@ -29,7 +30,6 @@ import {
 import { MYSTERY_MOSAIC_ITEMS } from '../lib/mysteryMosaic';
 import type { ColorByNumberGalleryItem } from './ColorByNumberView';
 
-const ATELIER_HERO_IMAGE = '/src/assets/images/hero_atelier_spread_1796418614599.jpg';
 
 interface HomeViewProps {
   user: User | null;
@@ -103,12 +103,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   // Curated CBN showcase trio featuring diverse masterpieces including refreshed Jumping Spiders
   const cbnSpotlightTrio = useMemo(() => {
-    const preferredIds = [
-      'cbn-spider-dewy-leaf',
-      'cbn-gingerbread-bakery-scene',
-      'cbn-spider-mossy-twig',
-    ];
-    const picked = preferredIds
+    const picked = edition.spotlights
       .map((id) => COLOR_BY_NUMBER_PAGES.find((p) => p.id === id))
       .filter((p): p is ColorByNumberPageDef => Boolean(p));
     return picked.length === 3 ? picked : COLOR_BY_NUMBER_PAGES.slice(0, 3);
@@ -143,12 +138,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   const topThreeRecents = recentProjects.slice(0, 3);
   const starterSuggestions = useMemo(() => {
-    const firstCouple = STOCK_COLORING_PAGES.find((p) => p.category === 'Cute Couples');
-    const firstWeenie = STOCK_COLORING_PAGES.find((p) => p.category === 'Weenie Dogs');
-    const firstFall = STOCK_COLORING_PAGES.find((p) => p.category === '2000s Fall');
-    const picked = [firstCouple, firstWeenie, firstFall].filter(
-      (p): p is StockColoringPage => Boolean(p)
-    );
+    const picked = edition.starters
+      .map(category => STOCK_COLORING_PAGES.find(page => page.category === category))
+      .filter((page): page is StockColoringPage => Boolean(page));
     return picked.length === 3 ? picked : STOCK_COLORING_PAGES.slice(0, 3);
   }, []);
 
@@ -169,7 +161,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           <div className="lg:col-span-6 flex flex-col justify-between py-1">
             <div>
               <p className="text-xs sm:text-sm font-medium text-[#1E4D3B] dark:text-[#74C6A3] tracking-wide mb-4">
-                Jaycee &amp; Liz’s Studio · Freehand &amp; Color by Number
+                {edition.dedication} · Freehand &amp; Color by Number
               </p>
 
               <h1 className="font-display text-4xl sm:text-5xl lg:text-[54px] font-semibold text-[#1F1D1B] dark:text-[#F3F0EA] tracking-tight leading-[1.06] [text-wrap:balance] mb-5">
@@ -253,7 +245,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             <div className="relative w-full min-h-[300px] sm:min-h-[380px] lg:h-full rounded-2xl overflow-hidden border border-[#E2DDD4] dark:border-white/20 bg-[#231F1B] shadow-[0_18px_46px_rgba(31,29,27,0.12)] dark:shadow-[0_0_32px_rgba(255,255,255,0.08),0_22px_50px_rgba(0,0,0,0.6)]">
               {!heroImgFailed ? (
                 <img
-                  src={ATELIER_HERO_IMAGE}
+                  src={edition.hero}
                   alt="Open linen coloring book on a walnut desk with winter botanical pages, Apple Pencil, ceramic watercolor wells, and tea"
                   referrerPolicy="no-referrer"
                   onError={() => setHeroImgFailed(true)}
@@ -441,7 +433,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   <span>03. Mystery Mosaics · Zero Spoilers</span>
                 </p>
                 <h3 className="font-display text-xl sm:text-2xl font-semibold text-white">
-                  100 Hidden Pixel Mysteries — Squares, Dots &amp; Diamonds
+                  {MYSTERY_MOSAIC_ITEMS.length} Hidden Pixel Mysteries — Squares, Dots &amp; Diamonds
                 </h3>
                 <p className="text-sm text-[#B7B2A8] mt-2 leading-relaxed">
                   Inspired by black-background mosaic coloring books. Only the category shows before

@@ -194,3 +194,9 @@ Use `airbrush` for the next comparison. Velvet spreads a lighter dose over a lar
 C2 is the approved Dry Brush design alongside Creamy and Flat Gouache. The original sheet remains the baseline. Use `velvet` and `focused` for the paired Airbrush studies and `node lab/airbrush-check.mjs` for pressure, overspray, repeatability, pass buildup and sampling checks.
 
 Airbrush A2 Velvet and B2 Focused are the approved designs for one family with Velvet as the default. Integration is pending. For the next review use `calligraphy` to render the shared synthetic sunset and hand-drawn Noël lettering. All three nibs receive the same curves and pressure sequence. The study supplies pressure from the lettering path for comparison. It does not test live finger input.
+
+## P3 edition checkpoint
+
+Run `node lab/build.mjs --synthetic` and serve `.scratch-qa/edition` only at http://127.0.0.1:4214 with a fresh profile. This preview uses generated art and demo-lantern. The default edition keeps the existing IDs and origin. The preview is for local testing only.
+
+Open checks include browser navigation, daily picks, offline cache isolation, automated output allowlisting and separate emulator account boundaries. Do not release a second edition from this checkpoint.
