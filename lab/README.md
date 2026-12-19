@@ -192,3 +192,5 @@ Creamy Gouache is the approved design default. Flat Gouache remains unchanged. U
 Use `airbrush` for the next comparison. Velvet spreads a lighter dose over a larger area. Focused concentrates the spray for tighter edges. Both are lab studies.
 
 C2 is the approved Dry Brush design alongside Creamy and Flat Gouache. The original sheet remains the baseline. Use `velvet` and `focused` for the paired Airbrush studies and `node lab/airbrush-check.mjs` for pressure, overspray, repeatability, pass buildup and sampling checks.
+
+Airbrush A2 Velvet and B2 Focused are the approved designs for one family with Velvet as the default. Integration is pending. For the next review use `calligraphy` to render the shared synthetic sunset and hand-drawn Noël lettering. All three nibs receive the same curves and pressure sequence. The study supplies pressure from the lettering path for comparison. It does not test live finger input.
