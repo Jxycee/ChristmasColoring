@@ -1,3 +1,4 @@
+import { materialStyles } from '../lib/materialStroke';
 import { drawPaper, paperOrDefault, paperBackground, papers } from '../lib/paper';
 import { capturePaint, restoreFrame, type PaintFrame, type PaintRows } from '../lib/paintHistory';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -333,8 +334,13 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
   const [brush, setBrush] = useState<BrushSettings>(() => {
     let penStyle: BrushSettings['penStyle'] = 'fine';
     let oilStyle: BrushSettings['oilStyle'] = 'classic';
+    const styles: NonNullable<BrushSettings['styles']> = {};
     let inkLoad = 50;
     try {
+      for (const type of Object.keys(materialStyles) as BrushSettings['type'][]) {
+        const index = Number(localStorage.getItem('hh_style_' + type));
+        if (materialStyles[type]?.[index]) styles[type] = index;
+      }
       const oil = localStorage.getItem('hh_oil_style');
       if (oil === 'impasto' || oil === 'glaze') oilStyle = oil;
       const nib = localStorage.getItem('hh_pen_style');
@@ -343,6 +349,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
       if (Number.isInteger(value) && value >= 0 && value <= 100) inkLoad = value;
     } catch {}
     return {
+      styles,
       oilStyle,
       penStyle,
       inkLoad,
@@ -531,6 +538,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
     [brush.type]
   );
 
+  const styles = materialStyles[brush.type];
   const activePalette = useMemo(
     () => COLOR_PALETTES.find((p) => p.id === activePaletteId) || COLOR_PALETTES[0],
     [activePaletteId]
@@ -1935,7 +1943,8 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
         const buf = getPooledStrokeBuffer();
         buf.beginStroke(CANVAS_W, CANVAS_H, region);
         bufferedActiveRef.current = true;
-        renderBufferedBrushSegment(buf, startPt, startPt, brush, engineStateRef.current, ctx);
+        const {entries,index}=historyStackRef.current;
+        renderBufferedBrushSegment(buf, startPt, startPt, brush, engineStateRef.current, ctx, entries[index]?.imageData);
         const pCtx = strokePreviewCanvasRef.current?.getContext('2d');
         if (pCtx) {
           pCtx.clearRect(0, 0, CANVAS_W, CANVAS_H);
@@ -3257,6 +3266,20 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
                 </div>
               </button>
 
+              {styles && (
+                <select
+                  aria-label={activePreset.label + ' style'}
+                  className="shrink-0 rounded-xl border border-[#DFDBD2] bg-transparent px-2 py-2 text-xs font-semibold dark:border-[#34302C] dark:bg-[#1B1A18]"
+                  value={brush.styles?.[brush.type] ?? 0}
+                  onChange={(e) => {
+                    const index = Number(e.currentTarget.value);
+                    try { localStorage.setItem('hh_style_' + brush.type, String(index)); } catch {}
+                    setBrush((b) => ({ ...b, styles: { ...b.styles, [b.type]: index } }));
+                  }}
+                >
+                  {styles.map((name, index) => <option key={name} value={index}>{name}</option>)}
+                </select>
+              )}
               {brush.type === 'oil' && (
                 <select
                   aria-label="Oil style"
@@ -3352,7 +3375,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
                     </span>
                   </div>
 
-                  {(brush.type === 'wetbloom' || brush.type === 'watercolorbloom') && (
+                  {(brush.type === 'wetbloom' || brush.type === 'watercolorbloom' || (brush.type === 'watercolor' && !!brush.styles?.watercolor)) && (
                     <label className="flex items-center gap-2.5 shrink-0 text-[11px] font-medium">
                       Bloom
                       <input

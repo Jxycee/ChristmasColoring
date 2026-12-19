@@ -139,6 +139,7 @@ export interface BrushPreset {
 export interface BrushSettings {
   spacedPencil?: boolean;
   evenMarker?: boolean;
+  styles?: Partial<Record<BrushType, number>>;
   oilStyle?: 'classic' | 'glaze' | 'impasto';
   penStyle?: 'fine' | 'dip' | 'brush';
   inkLoad?: number;

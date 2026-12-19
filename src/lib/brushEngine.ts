@@ -1,3 +1,5 @@
+import type { PaintFrame } from './paintHistory';
+import { MaterialStroke, sweptMedia } from './materialStroke';
 import { OilStroke } from './oilStroke';
 import { depositInk, PenStroke } from './penInk';
 import type { BrushSettings } from '../types';
@@ -77,6 +79,7 @@ export interface BrushEngineState {
   oilG: number;
   oilB: number;
   oilInitialized: boolean;
+  material?: MaterialStroke;
   oil?: OilStroke;
   pen?: PenStroke;
   /** Accurate stroke-distance accumulator for Specialty & Light FX stamps */
@@ -129,6 +132,7 @@ export function resetBrushStrokeState(state: BrushEngineState): void {
   state.blendInitialized = false;
   state.blendMask = undefined;
   state.oilInitialized = false;
+  state.material = undefined;
   state.oil = undefined;
   state.pen = undefined;
   state.pencilNext = 0;
@@ -307,7 +311,8 @@ export function renderBrushSegment(
       settings.flow,
       settings.color,
       settings.pressureSensitivity,
-      state.extraState
+      state.extraState,
+      settings.styles?.airbrush === 1
     );
     return;
   }
@@ -615,7 +620,8 @@ export function renderBufferedBrushSegment(
   to: StrokePoint,
   settings: BrushSettings,
   state: BrushEngineState,
-  paint?: CanvasRenderingContext2D
+  paint?: CanvasRenderingContext2D,
+  previous?: PaintFrame
 ): void {
   if (!buffer.isActive) return;
 
@@ -627,7 +633,18 @@ export function renderBufferedBrushSegment(
       ? { ...settings, opacity: 1 }
       : settings;
 
-  if (settings.type === 'oil') {
+  if (sweptMedia.has(settings.type)) {
+    const { effFrom, effTo } = applyFingerVelocityTaper(
+      from, to, Math.hypot(to.x - from.x, to.y - from.y), settings.pressureSensitivity, state
+    );
+    state.material ??= new MaterialStroke(from, previous);
+    state.material.draw(
+      buffer.ctx,
+      { ...effFrom, pressure: resolvePressure(effFrom, settings.pressureSensitivity) },
+      { ...effTo, pressure: resolvePressure(effTo, settings.pressureSensitivity) },
+      settings, buffer.colorLockRegion?.mask
+    );
+  } else if (settings.type === 'oil') {
     const { effFrom, effTo } = applyFingerVelocityTaper(
       from, to, Math.hypot(to.x - from.x, to.y - from.y), settings.pressureSensitivity, state
     );

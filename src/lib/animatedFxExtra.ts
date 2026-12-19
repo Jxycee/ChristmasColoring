@@ -775,6 +775,22 @@ function renderSteamStroke(
     const pressure = clamp(node.p || 0.7, 0.25, 1);
 
 
+    // Root a faint continuous trail at the painted surface. The expanding
+    // particles follow it upward, so a pause never leaves disconnected fog.
+    const drift = normPhase + hash(node.s, 4.5) * TWO_PI;
+    const reach = baseRadius * (2.65 + .63 * pressure);
+    const sway = baseRadius * .44;
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = rgba(steamTint, strokeAlpha * .16);
+    ctx.lineWidth = Math.max(.8, baseRadius * .105);
+    ctx.beginPath();
+    ctx.moveTo(node.x, node.y);
+    for(let k=1;k<=12;k++){
+      const t=k/12;
+      ctx.lineTo(node.x+sway*Math.sin(t*7.8-drift)*t, node.y-reach*t);
+    }
+    ctx.stroke();
+
     // 2 staggered rising wisp puffs per node for a continuous silky curl
     for (let wIdx = 0; wIdx < 2; wIdx++) {
       const salt = wIdx * 13.7;
@@ -803,7 +819,7 @@ function renderSteamStroke(
 
 
       // Subtle expansion as steam rises and disperses
-      const expand = 0.58 + u * 0.96;
+      const expand = 0.38 + u * 0.94;
       const wispR = baseRadius * expand * (0.85 + pressure * 0.42);
 
 
@@ -943,9 +959,9 @@ function renderAuroraStroke(
 
     // Harmoniously cycle ribbon color band along the stroke and over phaseRad
     const bandValue = 0.5 + 0.5 * Math.sin(normPhase + i * 0.26 + strokePhase);
-    const ribbonIdx = bandValue < 0.34 ? 0 : bandValue < 0.68 ? 1 : 2;
-    const sprite = ribbons[ribbonIdx];
-    if (!sprite) continue;
+    // Blend neighboring bands continuously to avoid a sudden color switch.
+    const band = Math.min(1, Math.floor(bandValue * 2));
+    const blend = bandValue * 2 - band;
 
 
     const ribbonW = baseRadius * (1.75 + pressure * 0.65);
@@ -964,9 +980,12 @@ function renderAuroraStroke(
     ctx.save();
     ctx.translate(ax, ay);
     ctx.rotate(tilt);
-    ctx.globalAlpha = alpha;
-    // Anchor bottom 22% of curtain on the painted stroke line so aurora rises into the sky
-    ctx.drawImage(sprite, -ribbonW * 0.5, -ribbonH * 0.78, ribbonW, ribbonH);
+    for (let offset = 0; offset <= 1; offset++) {
+      const sprite = ribbons[band + offset];
+      if (!sprite) continue;
+      ctx.globalAlpha = alpha * (offset ? blend : 1 - blend);
+      ctx.drawImage(sprite, -ribbonW * 0.5, -ribbonH * 0.78, ribbonW, ribbonH);
+    }
     ctx.restore();
   }
 

@@ -595,6 +595,12 @@ function stampEucalyptus(
   ctx.fill();
   ctx.stroke();
 
+  ctx.strokeStyle = rgbaStr(stemWood, alpha * .54);
+  ctx.lineWidth = Math.max(.5, coinR*.09);
+  ctx.beginPath();
+  ctx.moveTo(0,0);
+  ctx.quadraticCurveTo(lx-coinR*.23,ly,lx+coinR*.22,ly+side*coinR*.76);
+  ctx.stroke();
   // Soft powdery inner highlight
   ctx.fillStyle = rgbaStr(frostyDust, alpha * 0.34);
   ctx.beginPath();
@@ -614,7 +620,7 @@ function stampFrostedGlass(
   alpha: number
 ): void {
   // World-space locked crystalline ice facets (pressure scales footprint, never tile pitch)
-  const cell = Math.max(10, Math.round(baseRadius * 0.85));
+  const cell = Math.max(5, Math.round(baseRadius * 0.42));
   const minCx = Math.floor((x - r) / cell);
   const maxCx = Math.floor((x + r) / cell);
   const minCy = Math.floor((y - r) / cell);
@@ -644,6 +650,19 @@ function stampFrostedGlass(
       }
       ctx.closePath();
 
+      const frost = hash2(cx+15,cy+12);
+      if(frost>.58){
+        ctx.strokeStyle=rgbaStr(iceTint, alpha*.55*falloff);
+        ctx.lineWidth=.7;
+        ctx.beginPath();
+        for(let branch=0;branch<6;branch++){
+          const angle=branch*Math.PI/3+frost;
+          ctx.moveTo(px,py);
+          ctx.lineTo(px+Math.cos(angle)*facetR*1.7,py+Math.sin(angle)*facetR*1.7);
+        }
+        ctx.stroke();
+        continue;
+      }
       ctx.fillStyle = bright
         ? rgbaStr(mixRgb(iceTint, { r: 255, g: 255, b: 255 }, 0.45), alpha * 0.24 * falloff)
         : rgbaStr(iceTint, alpha * 0.2 * falloff);

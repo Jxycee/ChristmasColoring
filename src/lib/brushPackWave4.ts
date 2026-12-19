@@ -280,8 +280,9 @@ function getSpacing(type: Wave4BrushType, radius: number): number {
     case 'skinvelvet':
     case 'jackoglow':
     case 'lantern':
-    case 'marshmallow':
       return Math.max(2.0, radius * 0.25);
+    case 'marshmallow':
+      return Math.max(6, radius * 1.85);
     // Textured dry media, fur & fabric weaves
     case 'drybrush':
     case 'chalkpastel':
@@ -314,16 +315,21 @@ function getSpacing(type: Wave4BrushType, radius: number): number {
     case 'haynest':
     case 'gelglitter':
     case 'vhssparkle':
-    case 'icicles':
       return Math.max(3.4, radius * 0.48);
+    case 'icicles':
+      return Math.max(4, radius * 0.81);
     // Botanical & charm accents
     case 'peppermintswirl':
+    case 'snowflake':
+      return Math.max(8, radius * 1.85);
     case 'eyeshine':
     case 'pawprints':
-    case 'pinecone':
     case 'poinsettia':
+      return Math.max(10, radius * 2.22);
+    case 'pinecone':
+      return Math.max(4, radius * .61);
     case 'sleighbells':
-    case 'snowflake':
+      return Math.max(8, radius * 1.52);
     case 'starstickers':
     case 'witchhat':
     case 'autumnacorn':
@@ -806,12 +812,16 @@ function stampWave4(
       const rim: RGB = { r: 162, g: 146, b: 136 };
       ctx.save();
       ctx.translate(x, y);
-      ctx.rotate(angle);
+      ctx.rotate(angle+(hash1(seed+idx)-.5)*.86);
       ctx.fillStyle = rgbaStr(rim, alpha * 0.34);
       ctx.beginPath();
       ctx.roundRect(-r * 0.78, -r * 0.62 + 1, r * 1.56, r * 1.24, r * 0.48);
       ctx.fill();
-      ctx.fillStyle = rgbaStr(pillow, alpha * 0.95);
+      const foam=ctx.createLinearGradient(0,-r*.6,0,r*.6);
+      foam.addColorStop(0,rgbaStr(WHITE,alpha));
+      foam.addColorStop(.64,rgbaStr(pillow,alpha));
+      foam.addColorStop(1,rgbaStr(mixRgb(pillow,rim,.27),alpha));
+      ctx.fillStyle=foam;
       ctx.beginPath();
       ctx.roundRect(-r * 0.76, -r * 0.62, r * 1.52, r * 1.2, r * 0.46);
       ctx.fill();
@@ -1099,7 +1109,9 @@ function stampWave4(
       // Adorable tiny toe-bean paw print trail along stroke direction
       ctx.save();
       ctx.translate(x, y);
-      ctx.rotate(angle + Math.PI / 2);
+      ctx.rotate(angle);
+      ctx.translate(0, (idx%2 ? 1 : -1)*r*.46);
+      ctx.rotate(Math.PI/2 + (hash1(seed+idx)-.5)*.28);
       ctx.fillStyle = rgbaStr(rgb, alpha * 0.9);
       // Main pad
       ctx.beginPath();
@@ -1213,17 +1225,26 @@ function stampWave4(
       ctx.translate(x, y);
       ctx.rotate(angle);
       for (let row = -1; row <= 1; row++) {
-        ctx.fillStyle = rgbaStr(bark, alpha * 0.94);
-        ctx.strokeStyle = rgbaStr(barkDeep, alpha * 0.72);
-        ctx.lineWidth = Math.max(0.8, r * 0.08);
+        ctx.save();
+        ctx.translate(-Math.abs(row)*r*.32,row*r*.41);
+        ctx.rotate(row*.28);
+        const length=r*(.86+.3*hash1(seed+idx*7+row));
+        ctx.fillStyle=rgbaStr(barkDeep,alpha);
         ctx.beginPath();
-        ctx.ellipse(row * r * 0.25, (row % 2) * r * 0.18, r * 0.42, r * 0.34, 0, 0, Math.PI * 2);
+        ctx.moveTo(-length*.65,0);
+        ctx.quadraticCurveTo(length*.14,-r*.65,length*.68,-r*.2);
+        ctx.quadraticCurveTo(length*.9,r*.42,-length*.65,0);
         ctx.fill();
+        ctx.fillStyle=rgbaStr(bark,alpha);
+        ctx.beginPath();
+        ctx.ellipse(length*.29,-r*.08,length*.42,r*.24,-.1,0,Math.PI*2);
+        ctx.fill();
+        ctx.strokeStyle=rgbaStr(barkTip,alpha*.86);
+        ctx.lineWidth=Math.max(.7,r*.075);
+        ctx.beginPath();ctx.moveTo(length*.08,-r*.25);
+        ctx.quadraticCurveTo(length*.55,-r*.45,length*.65,-r*.14);
         ctx.stroke();
-        ctx.fillStyle = rgbaStr(barkTip, alpha * 0.65);
-        ctx.beginPath();
-        ctx.arc(row * r * 0.25 + r * 0.18, (row % 2) * r * 0.18, r * 0.1, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.restore();
       }
       ctx.restore();
       break;
@@ -1235,16 +1256,19 @@ function stampWave4(
       ctx.save();
       ctx.translate(x, y);
       ctx.rotate(hash1(seed + idx * 5.7) * Math.PI * 2);
-      for (let k = 0; k < 6; k++) {
+      for(let k=0;k<11;k++){
         ctx.save();
-        ctx.rotate((k / 6) * Math.PI * 2);
-        ctx.fillStyle = rgbaStr(k % 2 === 0 ? petalCol : mixRgb(petalCol, WARM_DARK, 0.2), alpha * 0.92);
-        ctx.beginPath();
-        ctx.moveTo(0, 0);
-        ctx.quadraticCurveTo(r * 0.45, -r * 0.3, r * 0.92, 0);
-        ctx.quadraticCurveTo(r * 0.45, r * 0.3, 0, 0);
+        const layer=k<6?1:.63;
+        ctx.rotate(k*2.4+hash1(seed+idx*13+k)*.22);
+        const tip=r*layer*(.86+hash1(seed+idx+k)*.29);
+        ctx.fillStyle=rgbaStr(mixRgb(petalCol,k<6?WARM_DARK:CREAM,k<6?.34:.12),alpha);
+        ctx.beginPath();ctx.moveTo(0,0);
+        ctx.bezierCurveTo(tip*.3,-tip*.41,tip*.65,-tip*.17,tip,0);
+        ctx.quadraticCurveTo(tip*.5,tip*.41,0,0);
         ctx.fill();
-        ctx.restore();
+        ctx.strokeStyle=rgbaStr(creamHi,alpha*.46);
+        ctx.lineWidth=.6;ctx.beginPath();ctx.moveTo(0,0);
+        ctx.lineTo(tip*.84,0);ctx.stroke();ctx.restore();
       }
       ctx.fillStyle = rgbaStr({ r: 238, g: 192, b: 64 }, alpha * 0.96);
       for (let b = 0; b < 3; b++) {
@@ -1263,11 +1287,20 @@ function stampWave4(
       const brassDark = mixRgb(brass, WARM_DARK, 0.55);
       ctx.save();
       ctx.translate(x, y);
+      ctx.rotate((hash1(seed+idx)-.5)*.65);
+      ctx.strokeStyle=rgbaStr(brassDark,alpha);
+      ctx.lineWidth=Math.max(1,r*.12);
+      ctx.beginPath();ctx.ellipse(0,-r*.55,r*.15,r*.21,0,0,Math.PI*2);ctx.stroke();
       ctx.fillStyle = rgbaStr(brassDark, alpha * 0.5);
       ctx.beginPath();
       ctx.arc(1, 1.2, r * 0.56, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = rgbaStr(brass, alpha * 0.96);
+      const shine=ctx.createRadialGradient(-r*.2,-r*.24,0,0,0,r*.55);
+      shine.addColorStop(0,rgbaStr(CREAM,alpha));
+      shine.addColorStop(.45,rgbaStr(brass,alpha));
+      shine.addColorStop(.88,rgbaStr(brassDark,alpha));
+      shine.addColorStop(1,rgbaStr(brass,alpha));
+      ctx.fillStyle=shine;
       ctx.beginPath();
       ctx.arc(0, 0, r * 0.54, 0, Math.PI * 2);
       ctx.fill();
@@ -1276,7 +1309,8 @@ function stampWave4(
       ctx.lineWidth = Math.max(1, r * 0.11);
       ctx.beginPath();
       ctx.moveTo(-r * 0.28, r * 0.12);
-      ctx.lineTo(r * 0.28, r * 0.12);
+      ctx.quadraticCurveTo(0,r*.25,r*.28,r*.12);
+      ctx.moveTo(0,r*.18);ctx.lineTo(0,r*.52);
       ctx.stroke();
       ctx.fillStyle = rgbaStr(WHITE, alpha * 0.88);
       ctx.beginPath();
@@ -1310,17 +1344,26 @@ function stampWave4(
     case 'icicles': {
       // Hanging crystalline icicle drips with cool slate contrast rim for cream paper
       const ice = mixRgb(rgb, { r: 186, g: 226, b: 248 }, 0.58);
-      const len = r * (1.2 + hash1(seed + idx * 7.1) * 1.1);
-      const w = Math.max(2, r * 0.34);
+      const len = r * (.68 + hash1(seed + idx * 7.1) * 1.57);
+      const w = Math.max(1.6, r * (.18+.25*hash1(seed+idx*33)));
       ctx.save();
       ctx.translate(x, y);
-      ctx.fillStyle = rgbaStr(ice, alpha * 0.82);
+      const frost = ctx.createLinearGradient(-w,0,w,0);
+      frost.addColorStop(0, rgbaStr(COOL_SLATE,alpha*.65));
+      frost.addColorStop(.32, rgbaStr(WHITE,alpha*.98));
+      frost.addColorStop(.6, rgbaStr(ice,alpha*.72));
+      frost.addColorStop(1, rgbaStr(COOL_SLATE,alpha*.6));
+      ctx.fillStyle = frost;
+      ctx.beginPath();
+      ctx.ellipse(0,0,r*.6,r*.14,angle,0,Math.PI*2);
+      ctx.fill();
       ctx.strokeStyle = rgbaStr(COOL_SLATE, alpha * 0.42);
       ctx.lineWidth = 0.85;
       ctx.beginPath();
       ctx.moveTo(-w, 0);
       ctx.lineTo(w, 0);
-      ctx.lineTo(0, len);
+      ctx.quadraticCurveTo(w*.29,len*.38,w*.09,len);
+      ctx.quadraticCurveTo(-w*.32,len*.34,-w,0);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();

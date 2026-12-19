@@ -876,11 +876,11 @@ function stampSoftClouds(
     const r3 = hash(seed, l * 7 + 3);
     const lx = x + (r1 - 0.5) * radius * 0.95;
     const ly = y + (r2 - 0.5) * radius * 0.65;
-    const lr = radius * (0.48 + r3 * 0.42);
+    const lr = radius * (0.52 + r3 * 0.82);
 
 
     const grad = ctx.createRadialGradient(lx - lr * 0.15, ly - lr * 0.28, lr * 0.08, lx, ly + lr * 0.1, lr);
-    grad.addColorStop(0, rgba(sunlit, opacity * 0.42));
+    grad.addColorStop(0, rgba(sunlit, opacity * 0.29));
     grad.addColorStop(0.55, rgba(baseRgb, opacity * 0.26));
     grad.addColorStop(0.82, rgba(shadow, opacity * 0.12));
     grad.addColorStop(1, rgba(shadow, 0));
@@ -913,19 +913,18 @@ function stampFoliage(
   ctx.save();
   ctx.globalCompositeOperation = 'source-over';
   const leaves = clamp(Math.round(radius * 0.28), 4, 8);
-  for (let i = 0; i < leaves; i++) {
-    const r1 = hash(seed, i * 11 + 1);
-    const r2 = hash(seed, i * 11 + 2);
-    const r3 = hash(seed, i * 11 + 3);
-    const a = r1 * Math.PI * 2;
-    const dist = Math.sqrt(r2) * radius * 0.72;
-    const lx = x + Math.cos(a) * dist;
-    const ly = y + Math.sin(a) * dist;
-    const len = radius * (0.38 + r3 * 0.36);
-    const wid = len * (0.34 + r1 * 0.2);
-    const leafRot = angle + (r2 - 0.5) * 2.4;
-
-
+  const ux=Math.cos(angle),uy=Math.sin(angle);
+  ctx.strokeStyle=rgba(deepLeaf,opacity*.86);
+  ctx.lineWidth=Math.max(.8,radius*.09);
+  ctx.beginPath();ctx.moveTo(x-ux*radius*.59,y-uy*radius*.59);
+  ctx.lineTo(x+ux*radius*.59,y+uy*radius*.59);ctx.stroke();
+  for(let i=0;i<leaves;i++){
+    const r1=hash(seed,i*11+1),r2=hash(seed,i*11+2),r3=hash(seed,i*11+3);
+    const len=radius*(.48+r3*.56),wid=len*(.3+r1*.22);
+    const leafRot=angle+(i%2?1:-1)*(.43+r2*.96);
+    const shift=(i/leaves-.5)*radius*.82;
+    const lx=x+ux*shift+Math.cos(leafRot)*len*.5;
+    const ly=y+uy*shift+Math.sin(leafRot)*len*.5;
     const tone = r3 > 0.66 ? sunlitLeaf : r3 > 0.28 ? baseRgb : deepLeaf;
     ctx.save();
     ctx.translate(lx, ly);
@@ -1363,7 +1362,7 @@ function stampDreamyBokeh(
     const grad = ctx.createRadialGradient(bx, by, br * 0.08, bx, by, br);
     grad.addColorStop(0, rgba(bright, opacity * 0.24));
     grad.addColorStop(0.72, rgba(baseRgb, opacity * 0.3));
-    grad.addColorStop(0.9, rgba(rimColor, opacity * 0.65));
+    grad.addColorStop(0.9, rgba(rimColor, opacity * 0.41));
     grad.addColorStop(1, rgba(baseRgb, 0));
     ctx.fillStyle = grad;
     ctx.beginPath();

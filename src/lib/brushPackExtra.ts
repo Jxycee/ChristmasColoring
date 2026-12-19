@@ -255,16 +255,22 @@ function getAirbrushSprite(rgb: ExtraBrushRgb, colorKey: string): HTMLCanvasElem
     const sctx = airbrushSpriteCanvas.getContext('2d');
     if (!sctx) return null;
     const half = AIRBRUSH_SPRITE_DIM * 0.5;
-    sctx.clearRect(0, 0, AIRBRUSH_SPRITE_DIM, AIRBRUSH_SPRITE_DIM);
-    const grad = sctx.createRadialGradient(half, half, 0, half, half, half);
-    // Smooth 5-stop Gaussian approximation: exp(-3.8 * r^2)
-    grad.addColorStop(0, rgba(rgb, 1.0));
-    grad.addColorStop(0.24, rgba(rgb, 0.78));
-    grad.addColorStop(0.48, rgba(rgb, 0.41));
-    grad.addColorStop(0.74, rgba(rgb, 0.13));
-    grad.addColorStop(1, rgba(rgb, 0));
-    sctx.fillStyle = grad;
-    sctx.fillRect(0, 0, AIRBRUSH_SPRITE_DIM, AIRBRUSH_SPRITE_DIM);
+    // Cache the atomized center and light overspray together. Rotate the
+    // grain on each deposit so repeated passes do not reveal a fixed pattern.
+    const spray = sctx.createImageData(AIRBRUSH_SPRITE_DIM, AIRBRUSH_SPRITE_DIM);
+    for (let i = 0; i < spray.data.length; i += 4) {
+      const p = i / 4;
+      const x = (p % AIRBRUSH_SPRITE_DIM + 0.5 - half) / half;
+      const y = (Math.floor(p / AIRBRUSH_SPRITE_DIM) + 0.5 - half) / half;
+      const d = x * x + y * y;
+      const falloff = 0.89 * Math.exp(-5.8 * d) + 0.11 * Math.exp(-2.3 * d);
+      const scatter = (hash(p, 37) - 0.5) * (0.72 + 1.8 * d);
+      spray.data[i] = rgb.r;
+      spray.data[i+1] = rgb.g;
+      spray.data[i+2] = rgb.b;
+      spray.data[i+3] = 255 * falloff * (1 + scatter) * clamp((1-d)*6, 0, 1);
+    }
+    sctx.putImageData(spray, 0, 0);
     airbrushSpriteColorKey = colorKey;
   }
   return airbrushSpriteCanvas;
@@ -285,10 +291,12 @@ function stampAirbrush(
   opacity: number,
   flow: number,
   rgb: ExtraBrushRgb,
-  colorKey: string
+  colorKey: string,
+  focused: boolean,
+  angle: number
 ): void {
-  const mistRadius = radius * (1.28 + tiltMag * 0.48);
-  const density = clamp(opacity * flow * (0.09 + pressure * 0.34), 0.015, 0.55);
+  const mistRadius = radius * (focused ? 1.36 : 2.08) * (1.13 - 0.33 * pressure);
+  const density = clamp(opacity * flow * (0.04 + pressure * 0.19) * (focused ? 2.1 : 1), 0.01, 0.55);
   const sprite = getAirbrushSprite(rgb, colorKey);
 
 
@@ -301,6 +309,7 @@ function stampAirbrush(
 
 
   if (sprite) {
+    ctx.rotate(angle);
     ctx.globalAlpha = density;
     ctx.drawImage(sprite, -mistRadius, -mistRadius, mistRadius * 2, mistRadius * 2);
   } else {
@@ -1848,7 +1857,8 @@ export function renderExtraBrushSegment(
   flow: number,
   colorHex: string,
   pressureSensitivity: boolean,
-  state: ExtraBrushState
+  state: ExtraBrushState,
+  focused = false
 ): void {
   const dx = to.x - from.x;
   const dy = to.y - from.y;
@@ -1906,7 +1916,9 @@ export function renderExtraBrushSegment(
           clampedOpacity,
           clampedFlow,
           rgb,
-          colorHex
+          colorHex,
+          focused,
+          stampSeed
         );
         break;
       case 'gouache':

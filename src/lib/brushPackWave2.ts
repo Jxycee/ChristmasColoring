@@ -1183,7 +1183,7 @@ function stampCobblestone(
   const cellH = 20 * scale;
 
 
-  const mortarDeep = shiftHsl(mixRgb(baseRgb, { r: 62, g: 58, b: 56 }, 0.65), 0, -0.15, -0.32);
+  const mortarDeep = mixRgb(baseRgb, { r: 76, g: 74, b: 76 }, 0.66);
 
 
   ctx.save();
@@ -1222,8 +1222,8 @@ function stampCobblestone(
       if (Math.hypot(cx - x, cy - y) > radius + cellW * 0.8) continue;
 
 
-      const rx = cellW * (0.37 + h3 * 0.11);
-      const ry = cellH * (0.36 + h4 * 0.11);
+      const rx = cellW * (0.45 + h3 * 0.075);
+      const ry = cellH * (0.44 + h4 * 0.075);
       const rot = (h1 - 0.5) * 0.55;
 
 

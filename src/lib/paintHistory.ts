@@ -3,6 +3,14 @@
 export type PaintFrame = readonly ImageData[];
 const HEIGHT = 32;
 
+// Read a channel offset within an immutable band, without assembling a full canvas.
+export function paintBand(frame: PaintFrame, y: number) {
+  return frame[Math.floor(y / HEIGHT)];
+}
+export function paintOffset(width:number,x:number,y:number){
+  return ((y%HEIGHT)*width+x)*4;
+}
+
 export interface PaintRows {
   top: number;
   bottom: number;

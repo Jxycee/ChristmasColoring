@@ -1,3 +1,4 @@
+import { sweptMedia } from './materialStroke';
 import type { BrushType } from '../types';
 
 /**
@@ -6,17 +7,12 @@ import type { BrushType } from '../types';
  * overlapping "sausage" alpha banding within a single stroke).
  */
 const BUFFERED_GLAZE_BRUSHES: ReadonlySet<BrushType> = new Set<BrushType>([
-  'marker',
+  ...sweptMedia,
   'pen',
   'oil',
-  'watercolor',
-  'wetbloom',
-  'watercolorbloom',
   'highlighter',
-  'chiselmarker',
   'skinvelvet',
   'porcelainblush',
-  'alcoholblender',
   'colordodge',
   'candlelight',
   'lantern',
