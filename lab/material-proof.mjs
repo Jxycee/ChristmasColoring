@@ -20,9 +20,12 @@ try {
     const { inkLine, botanical } = await import('/lab/pen-study.mjs');
     const { oilBed } = await import('/lab/oil-study.mjs');
     const { OilStroke } = await import('/src/lib/oilStroke.ts');
+    const { airbrushBed } = await import('/lab/airbrush-study.mjs');
     const { gouacheBed } = await import('/lab/gouache-study.mjs');
     const labels = {
       studio: ['A    Classic Oils', 'B2    Glaze', 'C    Impasto'],
+      airbrush: ['A    Velvet Airbrush', 'B    Focused Airbrush'],
+      dry: ['C1    Original Dry Brush', 'C2    Refined Dry Brush'],
       gouache: ['A    Creamy Gouache', 'B    Flat Gouache', 'C    Dry Brush'],
       glaze: ['B1    Original Glaze', 'B2    Refined Glaze'],
       oil: ['A    Classic Oils', 'B    Glaze', 'C    Impasto'],
@@ -58,13 +61,17 @@ try {
       layer.height = 290;
       const ink = layer.getContext('2d');
       const bed =
-        family === 'gouache'
-          ? gouacheBed(ctx, i)
-          : family === 'glaze'
-            ? oilBed(ctx, 1, i === 1)
-            : family === 'oil'
-              ? oilBed(ctx, i, i === 1)
-              : null;
+        family === 'airbrush'
+          ? airbrushBed(ctx, i === 1)
+          : family === 'dry'
+            ? gouacheBed(ctx, i + 2)
+            : family === 'gouache'
+              ? gouacheBed(ctx, i)
+              : family === 'glaze'
+                ? oilBed(ctx, 1, i === 1)
+                : family === 'oil'
+                  ? oilBed(ctx, i, i === 1)
+                  : null;
       let count = 0;
       sunset(
         (pts, size, opacity, color) => {
@@ -110,7 +117,7 @@ try {
     });
     if (new Set(counts).size !== 1) throw Error('Mismatched brush paths');
     const url = sheet.toDataURL();
-    if (['oil', 'studio', 'glaze', 'gouache'].includes(family)) {
+    if (['oil', 'studio', 'glaze', 'gouache', 'dry', 'airbrush'].includes(family)) {
       for (let i = 0; i < labels.length; i++)
         g.drawImage(sheet, 500 * i + 230, 174, 160, 93, 500 * i, 54, 500, 290);
       return { url, count: counts[0], detail: sheet.toDataURL() };

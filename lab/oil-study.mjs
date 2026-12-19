@@ -70,7 +70,7 @@ export function oilBed(ctx, style, refined = false, matte = null) {
           tooth * 0.74;
       distance[p] = Infinity;
       if (matte) {
-        matte(data, p, rgb, opacity, edge, pressure, hair, tooth, t);
+        matte(data, p, rgb, opacity, edge, pressure, hair, tooth, t, q, s, phase, size);
         continue;
       }
       const coverage = clamp(0.52 + edge / (glaze ? 1 + 2 * clamp(size / 25) : 1.15));

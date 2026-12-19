@@ -184,3 +184,9 @@ Keep the full sweep as a separate check. Chromium met the 16 ms target and three
 Oil Paint uses Classic Oils by default, the approved B2 Glaze and Impasto. Studio strokes use the buffered renderer. Repeated coverage reduces the canvas texture, pickup follows the stroke within the active region, ridge lighting follows the nib and dark glazes use an optical density approximation. Pickup treats existing paint as available regardless of age. Saved pixels carry the appearance, with no separate depth or wetness channel.
 
 With the lab module server on 4213, run `node lab/oil-check.mjs $p webkit` and repeat with chromium for contact, accumulation, directional pickup, mask, relief and mixing checks. The timing probe measures renderer calls only. Use `node lab/material-proof.mjs $p webkit studio` for the studio renderer and replace studio with gouache for the unapproved matte study. With the local guest build on 4211, `node lab/oil.mjs $p` exercises the style picker, undo, redo, save and preferences on both engines. Here $p is the preparation directory.
+
+### Gouache and Airbrush visual review
+
+Creamy Gouache is the approved design default. Flat Gouache remains unchanged. Use the material proof command above with `dry` for original C1 and proposed C2. The original `gouache` sheet keeps C1 for regression checks. C2 links bristle contact across neighboring hairs and preserves pigment on shorter strokes. Visual references included [Sarah Burns's woodland study](https://learn.etchrstudio.com/programs/sarah-burns_mastering-the-dry-brush-technique-with-gouache) and [Judd Mercer's Elk Meadow](https://www.chairish.com/product/35540227/020-plein-air-elk-meadow-co-32622-by-judd-mercer-gouache-landscape-of-mountains-and-trees). All rendered paths remain synthetic.
+
+Use `airbrush` for the next comparison. Velvet spreads a lighter dose over a larger area. Focused concentrates the spray for tighter edges. Both are lab studies.
