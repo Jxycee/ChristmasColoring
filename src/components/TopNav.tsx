@@ -1,3 +1,4 @@
+import { edition } from '../data/edition';
 import React from 'react';
 import type { User } from 'firebase/auth';
 import { LogIn, LogOut, Moon, Sun } from 'lucide-react';
@@ -43,7 +44,7 @@ export const TopNav: React.FC<TopNavProps> = ({
           onClick={() => onNavigate('home')}
           className="font-display text-xl sm:text-2xl font-semibold tracking-tight text-[#1F1D1B] dark:text-[#F3F0EA] whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E4D3B] dark:focus-visible:ring-[#74C6A3] rounded-md"
         >
-          Hearth &amp; Hue
+          {edition.appName}
         </button>
 
         {/* Zone 2: Clean single-line typography nav links */}

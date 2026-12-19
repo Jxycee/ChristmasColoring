@@ -6,17 +6,19 @@ import type { Edition } from '../src/data/edition';
 import type { StockColoringPage } from '../src/types';
 import type { ColorByNumberPageDef } from '../src/data/colorByNumberPages';
 
-export const preview: Edition = {
-  id: 'synthetic',
-  collection: 'Lantern Sample',
-  dedication: 'Lantern Sample Studio',
+import { fixtures } from './editions.mjs';
+type Fixture = typeof fixtures.synthetic;
+export const preview = (fixture: Fixture): Edition => ({
+  id: fixture.name.toLowerCase(),
+  collection: fixture.name + ' Sample',
+  dedication: fixture.name + ' Sample Studio',
   hero: '',
   starters: ['Cozy Winter'],
   spotlights: ['sample-panels'],
-  appName: 'Lantern Lab',
-  theme: '#24514b',
-  pwaId: '/lantern-lab',
-};
+  appName: fixture.name + ' Lab',
+  theme: fixture.theme,
+  pwaId: '/' + fixture.name.toLowerCase() + '-lab',
+});
 
 // Generate RGB fixtures without loading the original catalog or any original images.
 function png(size: number, pixel: (x: number, y: number) => number) {
@@ -41,7 +43,9 @@ function png(size: number, pixel: (x: number, y: number) => number) {
   ]);
 }
 
-export function syntheticEdition(): Plugin {
+export function syntheticEdition(fixture: Fixture): Plugin {
+  const selected = preview(fixture);
+  const cedar = selected.id === 'cedar';
   const modules = new Map<string, string>();
   return {
     name: 'synthetic-edition',
@@ -51,7 +55,7 @@ export function syntheticEdition(): Plugin {
       if (
         !config.plugins.some((p) => p.name === 'hearth-local-only') ||
         config.publicDir ||
-        config.build.outDir !== '.scratch-qa/edition'
+        config.build.outDir !== fixture.dir
       )
         throw Error('Use the isolated guest edition runner.');
     },
@@ -63,21 +67,25 @@ export function syntheticEdition(): Plugin {
       const art = (bytes: Buffer | string, ext = 'png') =>
         emit('art/' + createHash('sha256').update(bytes).digest('hex') + '.' + ext, bytes);
       const icon = (n: number) =>
-        png(n, (x, y) => (Math.abs(x - n / 2) + Math.abs(y - n / 2) < n / 4 ? 0xffcf74 : 0x24514b));
+        png(n, (x, y) =>
+          Math.abs(x - n / 2) + Math.abs(y - n / 2) < n / 4
+            ? 0xffcf74
+            : parseInt(fixture.theme.slice(1), 16),
+        );
       for (const n of [192, 512]) emit('pwa-' + n + 'x' + n + '.png', icon(n));
       emit('pwa-maskable-512x512.png', icon(512));
       emit('apple-touch-icon.png', icon(180));
       emit('offline-art.js', readFileSync('public/offline-art.js'));
       const imageUrl = art(
         png(320, (x, y) =>
-          Math.abs(Math.abs(x - 160) + Math.abs(y - 160) - 110) < 3 ? 0x181818 : 0xffffff,
+          Math.abs(Math.abs(x - 160) + Math.abs(y - 160) - (cedar ? 85 : 110)) < 3 ? 0x181818 : 0xffffff,
         ),
       );
       const cover = art(icon(320));
       const stock: StockColoringPage[] = [
         {
           id: 'sample-diamond',
-          title: 'Winter Diamond',
+          title: fixture.title,
           category: 'Cozy Winter',
           featured: true,
           lineStyle: 'bold',
@@ -86,7 +94,7 @@ export function syntheticEdition(): Plugin {
         },
       ];
       const palette = [
-        { num: 1, name: 'Clay', hex: '#ea7651' },
+        { num: 1, name: cedar ? 'Pine' : 'Clay', hex: cedar ? '#167c62' : '#ea7651' },
         { num: 2, name: 'Blue', hex: '#7569ae' },
       ];
       const regions = [513, 2].map((id, i) => ({
@@ -100,11 +108,11 @@ export function syntheticEdition(): Plugin {
       }));
       const metaUrl = art(JSON.stringify({ width: 320, height: 320, palette, regions }), 'json');
       const idMapUrl = art(png(320, (x) => (x < 160 ? 0x010200 : 0x020000)));
-      const panels = art(png(320, (x) => (x < 160 ? 0xea7651 : 0x7569ae)));
+      const panels = art(png(320, (x) => (x < 160 ? (cedar ? 0x167c62 : 0xea7651) : 0x7569ae)));
       const puzzles: ColorByNumberPageDef[] = [
         {
           id: 'sample-panels',
-          title: 'Two Panels',
+          title: fixture.puzzle,
           description: 'Two colors',
           category: 'Cozy Winter',
           difficulty: 'Relaxing',
@@ -119,20 +127,25 @@ export function syntheticEdition(): Plugin {
           palette,
         },
       ];
-      modules.set('edition', 'export const edition=' + JSON.stringify({ ...preview, hero: cover }));
+      modules.set('edition', 'export const edition=' + JSON.stringify({ ...selected, hero: cover }));
       modules.set(
         'stockCatalog',
         'export const HERO_STUDIO_IMAGE=' +
           JSON.stringify(cover) +
           ', COLORING_CATEGORIES=' +
-          JSON.stringify(preview.starters) +
+          JSON.stringify(selected.starters) +
           ', STOCK_COLORING_PAGES=' +
           JSON.stringify(stock),
       );
       modules.set('colorByNumberPages', 'export const COLOR_BY_NUMBER_PAGES=' + JSON.stringify(puzzles));
     },
     load(id) {
-      if (id.endsWith('/firebase-applet-config.json')) throw Error('Unexpected live Firebase config');
+      if (
+        id.split('?')[0].endsWith('/firebase-applet-config.json') ||
+        id.includes('/src/assets/') ||
+        id.includes('/public/assets/')
+      )
+        throw Error('Non-fixture asset or live config in synthetic edition');
       const name = id.match(/\/src\/data\/(stockCatalog|edition|colorByNumberPages)\.ts$/)?.[1];
       if (name) {
         const source = modules.get(name);
@@ -143,13 +156,20 @@ export function syntheticEdition(): Plugin {
     transformIndexHtml: {
       order: 'pre',
       handler(html) {
+        if (!html.includes('<script type="module" src="/src/main.tsx"></script>'))
+          throw Error('Review preview entry guard');
         return html
-          .replaceAll('Hearth & Hue', preview.appName)
-          .replace('#FAF9F7', preview.theme)
+          .replace(
+            '<head>',
+            `<head><meta http-equiv="Content-Security-Policy" content="connect-src 'self' data: blob: http://127.0.0.1:${fixture.dbPort} http://127.0.0.1:${fixture.authPort}; frame-src 'none'">`,
+          )
+          .replace(/<link[^>]+https:\/\/fonts[^>]+>/g, '')
+          .replaceAll('Hearth & Hue', selected.appName)
+          .replace('#FAF9F7', selected.theme)
           .replace('/favicon.ico', '/pwa-192x192.png')
           .replace(
             '<script type="module" src="/src/main.tsx"></script>',
-            `<script type="module">if(location.origin==='http://127.0.0.1:4214') import('/src/main.tsx');else document.body.textContent='Isolated preview only';</script>`,
+            `<script type="module">if(location.origin==='${fixture.origin}') import('/src/main.tsx');else document.body.textContent='Isolated preview only';</script>`,
           );
       },
     },

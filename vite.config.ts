@@ -7,17 +7,18 @@ import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
 
 import {edition} from './src/data/edition';
+import {fixtures} from './lab/editions.mjs';
 import {preview, syntheticEdition} from './lab/syntheticEdition';
 
 export default defineConfig(({mode, command}) => {
-  const synthetic = mode === 'synthetic';
+  const synthetic = Object.hasOwn(fixtures, mode) ? fixtures[mode as keyof typeof fixtures] : null;
   if (synthetic && command !== 'build') throw Error('Synthetic editions require an isolated build.');
-  const selected = synthetic ? preview : edition;
+  const selected = synthetic ? preview(synthetic) : edition;
   let outputDir = 'dist';
   return {
     publicDir: synthetic ? false : 'public',
     plugins: [
-      synthetic && syntheticEdition(),
+      synthetic && syntheticEdition(synthetic),
       {
         name: 'immutable-artwork',
         apply: 'build',

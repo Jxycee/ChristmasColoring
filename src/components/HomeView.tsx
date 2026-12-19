@@ -253,7 +253,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 />
               ) : (
                 <div className="w-full h-full bg-gradient-to-br from-[#2B3A32] via-[#231F1B] to-[#3A2E24] flex items-center justify-center p-8 text-[#EFE6D7] font-display text-xl">
-                  Hearth &amp; Hue Atelier
+                  {edition.appName} Atelier
                 </div>
               )}
 

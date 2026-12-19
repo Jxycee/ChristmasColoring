@@ -291,7 +291,7 @@ export const ColorByNumberView: React.FC<ColorByNumberViewProps> = ({
 
         {/* Category & Difficulty Interactive Filter Tabs */}
         <div className="flex flex-wrap items-center gap-2 pt-0.5">
-          {categories.length > 2 && (
+          {categories.length > 1 && (
             <div className="flex items-center gap-1.5 overflow-x-auto studio-scroll max-w-full">
               {categories.map((cat) => (
                 <button

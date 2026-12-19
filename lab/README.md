@@ -195,8 +195,26 @@ C2 is the approved Dry Brush design alongside Creamy and Flat Gouache. The origi
 
 Airbrush A2 Velvet and B2 Focused are the approved designs for one family with Velvet as the default. Integration is pending. For the next review use `calligraphy` to render the shared synthetic sunset and hand-drawn Noël lettering. All three nibs receive the same curves and pressure sequence. The study supplies pressure from the lettering path for comparison. It does not test live finger input.
 
-## P3 edition checkpoint
+## P3 edition isolation
 
-Run `node lab/build.mjs --synthetic` and serve `.scratch-qa/edition` only at http://127.0.0.1:4214 with a fresh profile. This preview uses generated art and demo-lantern. The default edition keeps the existing IDs and origin. The preview is for local testing only.
+With the preparation kit path in `$p`, run from the repository root with Node 26 and Java 21+ on PATH or JAVA_HOME. The account test uses the local Firestore emulator jar v1.23.0 from the Firebase CLI cache.
 
-Open checks include browser navigation, daily picks, offline cache isolation, automated output allowlisting and separate emulator account boundaries. Do not release a second edition from this checkpoint.
+```powershell
+node lab/build.mjs --synthetic
+node lab/build.mjs --cedar
+node lab/edition-check.mjs $p
+node lab/edition-accounts.mjs $p
+```
+
+Both builds use generated RGB art and their own manifest, icons, project ID, theme, catalog and dedication. They refuse to mount outside their assigned origin. Only the lab runner can build them. The default build keeps the existing edition and storage keys.
+
+| Preview | Origin | Firestore emulator | Output |
+| --- | --- | --- | --- |
+| Lantern | http://127.0.0.1:4214 | demo-lantern on 8186 | .scratch-qa/edition |
+| Cedar | http://127.0.0.1:4215 | demo-cedar on 8187 | .scratch-qa/cedar |
+
+The browser runner owns both loopback servers. It checks output paths, hashes, selected content, private string markers, app identities and emulator addresses. It serves a deliberately misplaced build before registration. Chromium and WebKit use a shared profile per pair to check home recommendations, library and number packs, cache contents, offline reopening and mosaic navigation. The app uses catalog spotlights and starter suggestions. There is no separate daily rotation. Removing Lantern's worker and caches must leave Cedar usable offline.
+
+The account runner starts two temporary Firestore processes and loads the repository rules. Both use the same synthetic owner and document IDs with different content. It checks owner queries, denials for other users, anonymous reads, unverified creation and continued writing after one service stops. Auth claims are mocked. This does not exercise real identity providers or live token verification.
+
+These are local test editions. A real second release still needs a separately provisioned origin, private Firebase project and Auth configuration, an approved catalog and an audit of its actual build output. Never ship a preview or share the default edition's production project.
