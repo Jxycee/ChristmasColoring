@@ -1,3 +1,4 @@
+import { drawPaper, type Paper } from './paper';
 import type { FxStroke } from '../types';
 import { ANIMATED_FX_LOOP_SECONDS, renderAnimatedFxLayer } from './animatedFx';
 
@@ -6,7 +7,7 @@ export interface VideoExportParams {
   paintCanvas: HTMLCanvasElement;
   lineArtCanvas: HTMLCanvasElement;
   fxStrokes: FxStroke[];
-  paperTextureOn: boolean;
+  paper: Paper;
   /** Logical canvas dimensions (e.g. 900x1200) */
   baseWidth: number;
   baseHeight: number;
@@ -91,8 +92,7 @@ export async function exportAnimatedLoopVideo(
 
 
   const drawFrame = (timeSec: number) => {
-    ctx.fillStyle = params.paperTextureOn ? '#FCFBF8' : '#FFFFFF';
-    ctx.fillRect(0, 0, outW, outH);
+    drawPaper(ctx, params.paper, outW, outH);
     ctx.drawImage(params.paintCanvas, 0, 0, outW, outH);
     renderAnimatedFxLayer(ctx, params.fxStrokes, timeSec, scale);
     ctx.drawImage(params.lineArtCanvas, 0, 0, outW, outH);

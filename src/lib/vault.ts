@@ -1,3 +1,4 @@
+import { isPaper } from './paper';
 import { projectWriter } from './cards';
 import { PUZZLE_RESTORE } from './scratchMode';
 import { findStockPageById, getStockPagePreviewUrl } from '../data/stockPages';
@@ -171,6 +172,7 @@ async function restoreLocked(db: IDBDatabase, text: string, owner: string) {
         (legacy || p.ownerId === owner) &&
         ['stock', 'custom', 'blank'].includes(p.sourceType) &&
         ['fine', 'standard', 'bold'].includes(p.lineStyle) &&
+        (p.paper === undefined || isPaper(p.paper)) &&
         typeof p.title === 'string' &&
         typeof p.category === 'string' &&
         Number.isFinite(p.createdAtMs) &&
@@ -201,6 +203,7 @@ async function restoreLocked(db: IDBDatabase, text: string, owner: string) {
       paintLayerDataUrl: p.paintLayerDataUrl,
       customLineArtDataUrl: p.customLineArtDataUrl,
       thumbnailDataUrl: p.thumbnailDataUrl,
+      ...(p.paper ? {paper:p.paper} : {}),
       fxLayerJson: p.fxLayerJson ?? '',
       createdAtMs: p.createdAtMs,
       updatedAtMs: p.updatedAtMs,

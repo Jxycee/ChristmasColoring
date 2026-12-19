@@ -1,3 +1,4 @@
+import { drawPaper, type Paper } from './paper';
 export type KeepsakePresetId =
   | 'none'
   | 'hearth-cardstock'
@@ -439,6 +440,7 @@ function drawSignatureAndDate(
  * cozy vignette/lighting grade, framed preset border, and corner signature/date.
  */
 export function renderKeepsakeComposite(params: {
+  paper?: Paper;
   paintCanvas: HTMLCanvasElement;
   lineArtCanvas: HTMLCanvasElement;
   fxCanvas?: HTMLCanvasElement | null;
@@ -498,8 +500,15 @@ export function renderKeepsakeComposite(params: {
   ctx.clip();
 
 
-  ctx.fillStyle = preset === 'none' ? '#FFFFFF' : config.paperHex;
-  ctx.fillRect(artX, artY, artW, artH);
+  if (params.paper) {
+    ctx.save();
+    ctx.translate(artX, artY);
+    drawPaper(ctx, params.paper, artW, artH);
+    ctx.restore();
+  } else {
+    ctx.fillStyle = preset === 'none' ? '#FFFFFF' : config.paperHex;
+    ctx.fillRect(artX, artY, artW, artH);
+  }
 
 
   ctx.drawImage(paintCanvas, artX, artY, artW, artH);

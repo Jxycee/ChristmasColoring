@@ -1,3 +1,4 @@
+import { drawPaper, paperOrDefault, paperBackground, papers } from '../lib/paper';
 import { capturePaint, restoreFrame, type PaintFrame, type PaintRows } from '../lib/paintHistory';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
@@ -404,7 +405,9 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
   useEffect(() => {
     try { window.localStorage.setItem('hh_pencil_only', applePencilOnly ? '1' : '0'); } catch {}
   }, [applePencilOnly]);
-  const [paperTextureOn, setPaperTextureOn] = useState(true);
+  const [paper, setPaper] = useState(() => paperOrDefault(session.paper));
+  const paperRef = useRef(paper);
+  const surfaceStyle = useMemo(() => paperBackground(paper), [paper]);
   const { prefs: a11yPrefs } = useAccessibilityPrefs();
   const [showShortcuts, setShowShortcuts] = useState(false);
   useShortcutsModalHotkey(showShortcuts, setShowShortcuts);
@@ -680,8 +683,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
     const out = thumbCanvasRef.current;
     const ctx = out.getContext('2d');
     if (!ctx) throw Error('Thumbnail unavailable');
-    ctx.fillStyle = '#FCFBF8';
-    ctx.fillRect(0, 0, out.width, out.height);
+    drawPaper(ctx, paperRef.current, out.width, out.height);
     if (paintCanvasRef.current) {
       ctx.drawImage(paintCanvasRef.current, 0, 0, out.width, out.height);
     }
@@ -779,6 +781,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
     const payload: SaveProjectInput = {
       id: targetId,
       title: currentTitle,
+      paper: paperRef.current,
       category: currentSession.category,
       sourceType: currentSession.sourceType,
       stockPageId: currentSession.stockPageId,
@@ -885,8 +888,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
         const tlC = timelapseCanvasRef.current;
         const tlCtx = tlC.getContext('2d');
         if (tlCtx) {
-          tlCtx.fillStyle = '#FCFBF8';
-          tlCtx.fillRect(0, 0, 360, 480);
+          drawPaper(tlCtx, paperRef.current, 360, 480);
           tlCtx.drawImage(canvas, 0, 0, 360, 480);
           if (fxCanvasRef.current) tlCtx.drawImage(fxCanvasRef.current, 0, 0, 360, 480);
           if (lineArtCanvasRef.current) tlCtx.drawImage(lineArtCanvasRef.current, 0, 0, 360, 480);
@@ -1560,6 +1562,8 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
       createdAtMsRef.current = session.createdAtMs ?? Date.now();
       titleRef.current = session.title;
       setTitle(session.title);
+      paperRef.current = paperOrDefault(session.paper);
+      setPaper(paperRef.current);
       hasUserEditedRef.current = Boolean(session.projectId);
       pendingCloudPayloadRef.current = null;
       activeFxStrokeRef.current = null;
@@ -2204,8 +2208,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
       outW: number,
       outH: number,
       mime: 'image/png' | 'image/jpeg',
-      quality = 0.94,
-      includePaper = true
+      quality = 0.94
     ): Promise<string> => {
       const paintCanvas = paintCanvasRef.current;
       const lineCanvas = lineArtCanvasRef.current;
@@ -2215,9 +2218,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
       const ctx = out.getContext('2d');
       if (!ctx) return '';
 
-      // Warm cotton paper base
-      ctx.fillStyle = includePaper ? '#FCFBF8' : '#FFFFFF';
-      ctx.fillRect(0, 0, outW, outH);
+      drawPaper(ctx, paperRef.current, outW, outH);
 
       if (paintCanvas) {
         ctx.drawImage(paintCanvas, 0, 0, outW, outH);
@@ -2321,8 +2322,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
         outW,
         outH,
         mime,
-        0.96,
-        paperTextureOn
+        0.96
       );
       const link = document.createElement('a');
       link.href = dataUrl;
@@ -2366,7 +2366,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
         paintCanvas,
         lineArtCanvas: videoLineCanvas,
         fxStrokes: fxStrokesRef.current,
-        paperTextureOn,
+        paper,
         baseWidth: CANVAS_W,
         baseHeight: CANVAS_H,
         outWidth: 1080,
@@ -3075,7 +3075,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
             lineArtCanvasRef={lineArtCanvasRef}
             viewportRef={viewportRef}
             paperContainerRef={paperContainerRef}
-            paperTextureOn={paperTextureOn}
+            paper={paper}
             snapshotVersion={minimapVersion}
             onPanTo={(nextPan) => {
               const clamped = clampPan(nextPan, zoomRef.current, rotationRef.current);
@@ -3467,17 +3467,8 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
                 : 'w-[min(calc(100%-16px),calc((100dvh-160px)*0.75),640px)] max-h-[calc(100%-76px)]'
             } h-auto shrink-0 rounded-lg overflow-hidden border border-[#DCD6CB] dark:border-white/60 shadow-[0_14px_40px_rgba(31,29,27,0.14)] dark:shadow-[0_0_0_1px_rgba(255,255,255,0.68),0_0_24px_rgba(255,255,255,0.32),0_0_64px_rgba(255,253,248,0.18),0_28px_64px_rgba(0,0,0,0.82)] transition-[box-shadow,border-color] duration-300`}
           >
-            {/* Layer 0: Cotton Paper Surface (always warm cotton/white for color accuracy) */}
-            <div
-              className="absolute inset-0 pointer-events-none"
-              style={{
-                backgroundColor: paperTextureOn ? '#FCFBF8' : '#FFFFFF',
-                backgroundImage: paperTextureOn
-                  ? 'radial-gradient(rgba(31,29,27,0.03) 1px, transparent 0)'
-                  : 'none',
-                backgroundSize: '12px 12px',
-              }}
-            />
+            {/* Keep the selected surface outside the editable pixels. */}
+            <div className="absolute inset-0 pointer-events-none" data-paper={paper} style={surfaceStyle} />
 
             {/* Layer 1: Interactive Paint Canvas (Classic, Metals, Rust, Nature, Cozy, Whimsy, Gel Pen) */}
             <canvas
@@ -3796,13 +3787,18 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
               </label>
 
               <label className="flex items-center justify-between text-xs text-[#1F1D1B] dark:text-[#F3F0EA] cursor-pointer min-h-[36px]">
-                <span>Warm Cotton Paper Grain</span>
-                <input
-                  type="checkbox"
-                  checked={paperTextureOn}
-                  onChange={(e) => setPaperTextureOn(e.target.checked)}
-                  className="w-4 h-4 accent-[#1E4D3B]"
-                />
+                <span>Paper</span>
+                <select aria-label="Paper type" value={paper}
+                  className="max-w-[72%] rounded-lg border border-[#DFDBD2] px-2 py-2 dark:bg-[#1B1A18]"
+                  disabled={pageLoading}
+                  onChange={(event) => {
+                    const next = paperOrDefault(event.currentTarget.value);
+                    paperRef.current = next;
+                    setPaper(next);
+                    void persistCurrentState({ showToast: false });
+                  }}>
+                  {Object.entries(papers).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+                </select>
               </label>
             </div>
           </aside>
@@ -3894,7 +3890,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
         videoSupported={videoSupported}
         onExportHdPhoto={async (format) => {
           const mime = format === 'jpeg' ? 'image/jpeg' : 'image/png';
-          const dataUrl = await buildCompositedDataUrl(2400, 3200, mime, 0.95, true);
+          const dataUrl = await buildCompositedDataUrl(2400, 3200, mime, 0.95);
           if (!dataUrl) return;
           const res = await fetch(dataUrl);
           const blob = await res.blob();
@@ -3910,7 +3906,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
             paintCanvas: paintCanvasRef.current,
             lineArtCanvas: lineArtCanvasRef.current,
             fxStrokes: fxStrokesRef.current,
-            paperTextureOn,
+            paper,
             baseWidth: CANVAS_W,
             baseHeight: CANVAS_H,
             onProgress,
@@ -3927,6 +3923,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
         renderPreviewDataUrl={() => {
           if (!paintCanvasRef.current || !lineArtCanvasRef.current) return '';
           const comp = renderKeepsakeComposite({
+            paper,
             paintCanvas: paintCanvasRef.current,
             lineArtCanvas: lineArtCanvasRef.current,
             fxCanvas: fxCanvasRef.current,
@@ -3944,6 +3941,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
         onShareOrDownloadPng={async () => {
           if (!paintCanvasRef.current || !lineArtCanvasRef.current) return;
           const comp = renderKeepsakeComposite({
+            paper,
             paintCanvas: paintCanvasRef.current,
             lineArtCanvas: lineArtCanvasRef.current,
             fxCanvas: fxCanvasRef.current,

@@ -105,6 +105,11 @@ try {
   const first = await save('First');
   assert(await s.uploadCommittedProject(first, user));
   assert.equal((await remote()).title, 'First');
+  for (const paper of ['canvas', 'cotton']) {
+    const changed = await s.commitStudioProject({...base,paper},user,1,history,(await row()).localRevision);
+    assert(await s.uploadCommittedProject(changed,user));
+    assert.equal((await remote()).paper,paper);
+  }
   await s.renameProjectHybrid(await row(), 'Rename', user);
   assert.equal((await remote()).title, 'Rename');
   // Use the actual pre-vault writer in an independent browser database.
@@ -205,6 +210,7 @@ try {
       { ownerId: 'beta' },
       { extra: 1 },
       { paintLayerDataUrl: 'a'.repeat(450001) },
+      { paper: 'unknown' },
       { fxLayerJson: 'x'.repeat(180001) },
       { title: '' },
       { createdAt: serverTimestamp() },

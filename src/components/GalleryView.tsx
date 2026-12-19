@@ -1,3 +1,4 @@
+import { drawPaper, paperOrDefault } from '../lib/paper';
 import { parseFxStrokes, renderAnimatedFxLayer } from '../lib/animatedFx';
 import { resolveProject } from '../lib/storage';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -74,9 +75,7 @@ async function exportSavedProjectHighRes(
   const ctx = out.getContext('2d');
   if (!ctx) return;
 
-  // Warm cotton paper base
-  ctx.fillStyle = '#FFFFFF';
-  ctx.fillRect(0, 0, width, height);
+  drawPaper(ctx, paperOrDefault(project.paper), width, height);
 
   // Layer 1: Paint strokes
   if (project.paintLayerDataUrl) {

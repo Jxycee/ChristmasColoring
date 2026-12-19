@@ -1,3 +1,4 @@
+import { drawPaper, type Paper } from '../lib/paper';
 import React, { useCallback, useEffect, useRef } from 'react';
 import { Maximize2 } from 'lucide-react';
 import { computeMinimapViewport, mapMinimapPointToPan } from '../lib/canvasTransform';
@@ -12,7 +13,7 @@ interface MiniNavigatorProps {
   lineArtCanvasRef: React.RefObject<HTMLCanvasElement | null>;
   viewportRef: React.RefObject<HTMLDivElement | null>;
   paperContainerRef: React.RefObject<HTMLDivElement | null>;
-  paperTextureOn: boolean;
+  paper: Paper;
   /** Increment whenever paint/FX updates so the minimap refreshes promptly */
   snapshotVersion: number;
   onPanTo: (nextPan: { x: number; y: number }) => void;
@@ -32,7 +33,7 @@ export const MiniNavigator: React.FC<MiniNavigatorProps> = ({
   lineArtCanvasRef,
   viewportRef,
   paperContainerRef,
-  paperTextureOn,
+  paper,
   snapshotVersion,
   onPanTo,
   onResetView,
@@ -46,8 +47,7 @@ export const MiniNavigator: React.FC<MiniNavigatorProps> = ({
     const ctx = mini.getContext('2d');
     if (!ctx) return;
 
-    ctx.fillStyle = paperTextureOn ? '#FCFBF8' : '#FFFFFF';
-    ctx.fillRect(0, 0, MINI_W, MINI_H);
+    drawPaper(ctx, paper, MINI_W, MINI_H);
 
     if (paintCanvasRef.current) {
       ctx.drawImage(paintCanvasRef.current, 0, 0, MINI_W, MINI_H);
@@ -58,7 +58,7 @@ export const MiniNavigator: React.FC<MiniNavigatorProps> = ({
     if (lineArtCanvasRef.current) {
       ctx.drawImage(lineArtCanvasRef.current, 0, 0, MINI_W, MINI_H);
     }
-  }, [fxCanvasRef, lineArtCanvasRef, paintCanvasRef, paperTextureOn]);
+  }, [fxCanvasRef, lineArtCanvasRef, paintCanvasRef, paper]);
 
   useEffect(() => {
     if (!visible) return;

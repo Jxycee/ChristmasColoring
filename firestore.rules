@@ -73,7 +73,7 @@ service cloud.firestore {
           'thumbnailDataUrl',
           'paintLayerDataUrl',
           'customLineArtDataUrl',
-          'fxLayerJson',
+          'fxLayerJson', 'paper',
           'previousUpdatedAt',
           'createdAt',
           'updatedAt'
@@ -99,6 +99,7 @@ service cloud.firestore {
         && data.paintLayerDataUrl.size() <= 450000
         && data.customLineArtDataUrl is string
         && data.customLineArtDataUrl.size() <= 260000
+        && (!('paper' in data) || data.paper in ['cotton', 'white', 'coldpress', 'canvas', 'construction', 'kraft'])
         && (!('fxLayerJson' in data) || (data.fxLayerJson is string && data.fxLayerJson.size() <= 180000))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -175,7 +176,7 @@ service cloud.firestore {
             && request.time > existing().updatedAt))
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'title', 'category', 'lineStyle', 'thumbnailDataUrl',
-          'paintLayerDataUrl', 'fxLayerJson', 'updatedAt', 'previousUpdatedAt'
+          'paintLayerDataUrl', 'fxLayerJson', 'paper', 'updatedAt', 'previousUpdatedAt'
         ]);
 
       allow delete: if isVerified()

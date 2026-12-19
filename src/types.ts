@@ -204,6 +204,7 @@ export interface SavedProject {
   paintLayerDataUrl: string;
   customLineArtDataUrl: string;
   /** Optional compact JSON of animated Light FX strokes */
+  paper?: import('./lib/paper').Paper;
   fxLayerJson?: string;
   createdAtMs: number;
   updatedAtMs: number;
@@ -226,6 +227,7 @@ export interface StudioSession {
   lineStyle: LineStyle;
   customLineArtDataUrl: string;
   initialPaintLayerDataUrl?: string;
+  paper?: import('./lib/paper').Paper;
   initialFxLayerJson?: string;
 }
 

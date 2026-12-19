@@ -1,3 +1,4 @@
+import { paperOrDefault, type Paper } from './paper';
 import { findStockPageById } from '../data/stockPages';
 import { projectCard, projectWriter } from './cards';
 import type { ProjectCard } from '../types';
@@ -395,6 +396,7 @@ function fromCloud(id: string, d: Record<string, unknown>): SavedProject {
     thumbnailDataUrl: String(d.thumbnailDataUrl || ''),
     paintLayerDataUrl: String(d.paintLayerDataUrl || ''),
     customLineArtDataUrl: String(d.customLineArtDataUrl || ''),
+    paper: paperOrDefault(d.paper),
     fxLayerJson: typeof d.fxLayerJson === 'string' ? d.fxLayerJson : '',
     createdAtMs: createdMs,
     updatedAtMs: updatedMs,
@@ -439,6 +441,7 @@ export interface SaveProjectInput {
   thumbnailDataUrl: string;
   paintLayerDataUrl: string;
   customLineArtDataUrl: string;
+  paper?: Paper;
   fxLayerJson?: string;
 }
 
@@ -467,6 +470,7 @@ export async function commitStudioProject(
     thumbnailDataUrl: input.thumbnailDataUrl,
     paintLayerDataUrl: input.paintLayerDataUrl,
     customLineArtDataUrl: input.customLineArtDataUrl,
+    paper: paperOrDefault(input.paper),
     fxLayerJson: input.fxLayerJson || '',
     createdAtMs: createdAtMs ?? now,
     updatedAtMs: now,
@@ -489,6 +493,7 @@ function fingerprint(p: Partial<SavedProject>) {
     p.paintLayerDataUrl,
     p.customLineArtDataUrl,
     p.fxLayerJson ?? '',
+    ...(paperOrDefault(p.paper) === 'cotton' ? [] : [p.paper]),
   ]);
 }
 
@@ -524,7 +529,9 @@ export async function uploadCommittedProject(input: SavedProject, user: User): P
     MAX_THUMBNAIL_LEN,
     'image/jpeg',
   );
-  const fields = { title, category, lineStyle, thumbnailDataUrl, paintLayerDataUrl, fxLayerJson };
+  const paper = paperOrDefault(input.paper);
+  const fields = { title, category, lineStyle, thumbnailDataUrl, paintLayerDataUrl, fxLayerJson,
+    ...(paper === 'cotton' ? {} : {paper}) };
   const payload = { ...fields, ownerId, sourceType, stockPageId, customLineArtDataUrl };
   if (
     !input.pendingDelete &&
@@ -572,6 +579,7 @@ export async function uploadCommittedProject(input: SavedProject, user: User): P
     if (current !== input.cloudBase) return remote;
     tx.update(ref, {
       ...fields,
+      ...(snap.data().paper !== undefined ? {paper} : {}),
       previousUpdatedAt: snap.data().updatedAt,
       updatedAt: serverTimestamp(),
     });

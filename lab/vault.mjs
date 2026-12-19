@@ -26,6 +26,7 @@ export async function vaultDrill(backup) {
     lineStyle: 'bold',
     stockPageId: sourceType === 'stock' ? 'fixture-v1' : '',
     customLineArtDataUrl: sourceType === 'custom' ? image('black') : '',
+    paper: 'construction',
     paintLayerDataUrl: image('#abc8'),
     thumbnailDataUrl: image('green'),
     fxLayerJson: fx,
@@ -79,6 +80,7 @@ export async function vaultDrill(backup) {
     const hash = Array.from(new Uint8Array(bytes), (v) => v.toString(16).padStart(2, '0')).join('');
     await mustReject(JSON.stringify({ ...body, sha256: hash }));
   }
+  await signedMutation((body) => (body.projects[0].paper = 'bogus'));
   await signedMutation((body) => (body.histories[0].projectId = 'orphan'));
   await signedMutation((body) => body.projects.push(body.projects[0]));
   await signedMutation((body) => (body.puzzles.hh_pending_cloud_deletes = '[]'));
@@ -121,7 +123,7 @@ export async function vaultDrill(backup) {
   for (const project of restored) {
     const src = projects.find((p) => p.sourceType === project.sourceType);
     check(
-      project.paintLayerDataUrl === src.paintLayerDataUrl &&
+      project.paper === src.paper && project.paintLayerDataUrl === src.paintLayerDataUrl &&
         project.customLineArtDataUrl === src.customLineArtDataUrl,
       'changed paint',
     );

@@ -466,6 +466,7 @@ function StudioAppShell() {
         customLineArtDataUrl: project.customLineArtDataUrl,
         initialPaintLayerDataUrl: project.paintLayerDataUrl,
         initialFxLayerJson: project.fxLayerJson,
+        paper: project.paper,
       },
       project.thumbnailDataUrl || project.customLineArtDataUrl || ''
     );
