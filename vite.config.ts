@@ -74,8 +74,8 @@ export default defineConfig(() => {
           clientsClaim: true,
           cleanupOutdatedCaches: true,
           // Precache ONLY the lightweight app shell (JS/CSS/HTML) so iPad updates install in <1s
-          globPatterns: ['**/*.{js,css,html,ico,svg,woff,woff2}'],
-          globIgnores: ['**/assets/cbn/**', '**/assets/aistudio/**'],
+          globPatterns: ['**/*.{js,css,html,svg,woff,woff2}'],
+          globIgnores: ['**/assets/cbn/**', '**/assets/aistudio/**', '**/BrushQaRunner-*.js'],
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           // Never intercept Firebase Auth / Firestore / OAuth redirect routes
           navigateFallbackDenylist: [/^\/__\/auth/, /^\/api\//],
@@ -123,11 +123,12 @@ export default defineConfig(() => {
           type: 'module',
         },
       }),
-      // Copies src/assets into dist/ so root-relative URLs like
-      // "/src/assets/images/..." (e.g. generate_image output) still resolve
-      // in production builds. Do not remove.
+      // All runtime artwork from src/assets/images and public/assets/cbn is
+      // already emitted into dist/art/<sha256>.* by `immutable-artwork`.
+      // Prune the duplicate public copies from dist/ to keep production builds
+      // well under the 250 MB hosting limit while preserving dev-mode paths.
       {
-        name: 'copy-unbundled-src-assets',
+        name: 'prune-duplicate-dist-art',
         apply: 'build',
         configResolved(config) { outputDir = config.build.outDir; },
         closeBundle(error?: Error): void {
@@ -135,10 +136,11 @@ export default defineConfig(() => {
             return;
           }
           const distDir = path.resolve(import.meta.dirname, outputDir);
-          const srcAssets = path.resolve(import.meta.dirname, 'src/assets');
-          const distAssets = path.resolve(distDir, 'src/assets');
-          if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
-            fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
+          for (const rel of ['assets/cbn', 'assets/aistudio', 'src/assets']) {
+            const target = path.join(distDir, rel);
+            if (fs.existsSync(target)) {
+              fs.rmSync(target, {recursive: true, force: true});
+            }
           }
         },
       },
@@ -154,6 +156,12 @@ export default defineConfig(() => {
               normalized.includes('/node_modules/scheduler/')
             ) {
               return 'vendor-react';
+            }
+            if (
+              normalized.includes('/node_modules/firebase/') ||
+              normalized.includes('/node_modules/@firebase/')
+            ) {
+              return 'vendor-firebase';
             }
             if (
               normalized.includes('/node_modules/lucide-react/') ||
