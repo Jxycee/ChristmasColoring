@@ -29,7 +29,7 @@ export function validatePuzzle(meta: BakedCbnMeta, ids: Uint16Array) {
   }
   const area = new Uint32Array(65536);
   for (const id of ids) area[id]++;
-  const seen = new Set<number>();
+  const bounds: number[][] = [];
   let accounted = area[0];
   for (const reg of regions) {
     const { id, labelX: x, labelY: y, bbox, colorNum } = reg;
@@ -37,7 +37,7 @@ export function validatePuzzle(meta: BakedCbnMeta, ids: Uint16Array) {
       !Number.isInteger(id) ||
       id <= 0 ||
       id > 65535 ||
-      seen.has(id) ||
+      bounds[id] !== undefined ||
       !colors.has(colorNum) ||
       !area[id] ||
       area[id] !== reg.areaPx ||
@@ -64,8 +64,18 @@ export function validatePuzzle(meta: BakedCbnMeta, ids: Uint16Array) {
       y >= top + h
     )
       throw Error('Puzzle label outside region bounds.');
-    seen.add(id);
+    bounds[id] = [left, top, left + w, top + h];
     accounted += area[id];
   }
   if (accounted !== ids.length) throw Error('Puzzle contains unknown region IDs.');
+  // A valid label alone cannot guarantee that a clipped fill reaches every island.
+  for (let y = 0, i = 0; y < height; y++) {
+    for (let x = 0; x < width; x++, i++) {
+      const id = ids[i];
+      if (!id) continue;
+      const box = bounds[id];
+      if (x < box[0] || y < box[1] || x >= box[2] || y >= box[3])
+        throw Error('Puzzle pixels extend outside the region bounds.');
+    }
+  }
 }

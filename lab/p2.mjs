@@ -230,6 +230,9 @@ for (const engine of ['chromium', 'webkit']) {
       );
       for (const change of [
         (m) => m.width++,
+        (m) => m.regions[0].bbox[2]--,
+        (m) => m.regions[1].bbox[3]--,
+        (m) => m.palette.push(m.palette[0]),
         (m) => (m.regions[0].labelX = 170),
         (m) => (m.regions[0].id = 2),
         (m) => (m.regions[0].colorNum = 7),
