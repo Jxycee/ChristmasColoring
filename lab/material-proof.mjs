@@ -24,6 +24,8 @@ try {
     const { gouacheBed } = await import('/lab/gouache-study.mjs');
     const labels = {
       studio: ['A    Classic Oils', 'B2    Glaze', 'C    Impasto'],
+      velvet: ['A1    Original Velvet', 'A2    Refined Velvet'],
+      focused: ['B1    Original Focused', 'B2    Refined Focused'],
       airbrush: ['A    Velvet Airbrush', 'B    Focused Airbrush'],
       dry: ['C1    Original Dry Brush', 'C2    Refined Dry Brush'],
       gouache: ['A    Creamy Gouache', 'B    Flat Gouache', 'C    Dry Brush'],
@@ -61,17 +63,19 @@ try {
       layer.height = 290;
       const ink = layer.getContext('2d');
       const bed =
-        family === 'airbrush'
-          ? airbrushBed(ctx, i === 1)
-          : family === 'dry'
-            ? gouacheBed(ctx, i + 2)
-            : family === 'gouache'
-              ? gouacheBed(ctx, i)
-              : family === 'glaze'
-                ? oilBed(ctx, 1, i === 1)
-                : family === 'oil'
-                  ? oilBed(ctx, i, i === 1)
-                  : null;
+        family === 'velvet' || family === 'focused'
+          ? airbrushBed(ctx, family === 'focused', i === 1)
+          : family === 'airbrush'
+            ? airbrushBed(ctx, i === 1)
+            : family === 'dry'
+              ? gouacheBed(ctx, i + 2)
+              : family === 'gouache'
+                ? gouacheBed(ctx, i)
+                : family === 'glaze'
+                  ? oilBed(ctx, 1, i === 1)
+                  : family === 'oil'
+                    ? oilBed(ctx, i, i === 1)
+                    : null;
       let count = 0;
       sunset(
         (pts, size, opacity, color) => {
@@ -117,7 +121,7 @@ try {
     });
     if (new Set(counts).size !== 1) throw Error('Mismatched brush paths');
     const url = sheet.toDataURL();
-    if (['oil', 'studio', 'glaze', 'gouache', 'dry', 'airbrush'].includes(family)) {
+    if (['oil', 'studio', 'glaze', 'gouache', 'dry', 'airbrush', 'velvet', 'focused'].includes(family)) {
       for (let i = 0; i < labels.length; i++)
         g.drawImage(sheet, 500 * i + 230, 174, 160, 93, 500 * i, 54, 500, 290);
       return { url, count: counts[0], detail: sheet.toDataURL() };
