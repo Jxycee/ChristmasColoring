@@ -218,3 +218,26 @@ The browser runner owns both loopback servers. It checks output paths, hashes, s
 The account runner starts two temporary Firestore processes and loads the repository rules. Both use the same synthetic owner and document IDs with different content. It checks owner queries, denials for other users, anonymous reads, unverified creation and continued writing after one service stops. Auth claims are mocked. This does not exercise real identity providers or live token verification.
 
 These are local test editions. A real second release still needs a separately provisioned origin, private Firebase project and Auth configuration, an approved catalog and an audit of its actual build output. Never ship a preview or share the default edition's production project.
+
+## P4 isolated trials
+
+Run `node lab/p4.mjs $p` from the repository root with the preparation kit path. The runner bundles the studio source in memory, launches offline Chromium and WebKit pages and writes the comparison sheets and raw JSON under `.scratch-qa/p4-*`. No service or imported art is required. The PNG rows are independently shuffled for conversion and watercolor. Judge before reading the JSON order key. A zero means the current renderer is row A, a one means it is row B. Both browsers share that key.
+
+- **Conversion.** The generated portrait, fur, flower and architecture each have five probe locations. The actual Color-Lock selector must return a region covering 0.1–15% of the page without reaching the exterior probe or another seed. Two sizes (360 × 480 and 540 × 720) and Fine/Bold produce 80 checks per pipeline per browser. The runner also checks source preservation. Count and ink fraction are proxies for usability. The Bold sheet shows the larger outputs. The guided trial replaces smoothing only on Bold portraits and pets. The broader trial lost one Fine facial fill. The selected conversion timing is the median of the four targeted calls including PNG encoding. Small samples and browser warm-up make timing unsuitable for a speed claim.
+- **Watercolor.** Compare Organic with one redistribution of coverage at lift inside the wet footprint, including a modest stain where pigment collects. Blue/yellow, red/green and skin-tone pairs run in both orders. A one-pixel barrier, zero net alpha transfer, history restoration and decoded PNG checks protect boundaries and appearance. The JSON preserves raw channel differences alongside alpha and visible differences. No persistent wet layer is added.
+- **Graphics.** A 900 × 1200 locked wash uses 100 segments, alternating variants, one warm-up and nine measured strokes per variant. Draw includes buffer setup. Commit includes clipping and a pixel readback. The WebGL2 probe uploads and reads the same RGBA bytes and tries simulated context loss, restoration and a second transfer when supported. This tests transport only. The CPU raster remains authoritative.
+
+These tests use original procedural fixtures and local code without downloaded model weights. Keep all variants in the lab until a blind preference and a repeatable benefit justify a studio change. Physical iPad latency, sustained heat and real photo quality remain unmeasured.
+
+### P4 reference run
+
+| Measure | Chromium | WebKit |
+| --- | --- | --- |
+| Current / trial usable probes | 76 / 80 of 80 | 76 / 80 of 80 |
+| Current / trial targeted conversion median | 324 / 351 ms | 246 / 250 ms |
+| Current stroke drawing / commit | 203 / 2.5 ms | 152 / 3 ms |
+| Additional trial redistribution time | 6.7 ms | 3 ms |
+| Maximum PNG reload error, raw RGB / premultiplied RGB / alpha | 0 / 0 / 0 | 63 / 1 / 0 |
+| Exact WebGL2 upload/readback before and after restoration | Yes | Yes |
+
+The guided option warrants a blind review for fill quality only. Retain the current wash as the default. The extra step costs time and the change is subtle. Compositing was a small fraction of stroke time, so a new GPU renderer is unwarranted. Neither offline test page exposed the WebGPU API. These results do not establish device support.
