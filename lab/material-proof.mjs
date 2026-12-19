@@ -24,7 +24,11 @@ try {
     const { gouacheBed } = await import('/lab/gouache-study.mjs');
     const { calligraphyBed, giftTag } = await import('/lab/calligraphy-study.mjs');
     const pair = ['italic', 'broad', 'pointed'].indexOf(family);
+    const { charcoalBed } = await import('/lab/charcoal-study.mjs');
+    const charcoal = ['A    Pressed Charcoal', 'B    Vine Charcoal', 'C    Broad Side'];
     const labels = {
+      charcoal,
+      carbon: charcoal,
       italic: ['A1    Original Soft Italic', 'A2    Refined Soft Italic'],
       broad: ['B1    Original Broad Edge', 'B2    Refined Broad Edge'],
       pointed: ['C1    Original Pointed Pen', 'C2    Refined Pointed Pen'],
@@ -69,23 +73,25 @@ try {
       layer.height = 290;
       const ink = layer.getContext('2d');
       const bed =
-        pair >= 0
-          ? calligraphyBed(ctx, pair, i === 1)
-          : family === 'calligraphy'
-            ? calligraphyBed(ctx, i)
-            : family === 'velvet' || family === 'focused'
-              ? airbrushBed(ctx, family === 'focused', i === 1)
-              : family === 'airbrush'
-                ? airbrushBed(ctx, i === 1)
-                : family === 'dry'
-                  ? gouacheBed(ctx, i + 2)
-                  : family === 'gouache'
-                    ? gouacheBed(ctx, i)
-                    : family === 'glaze'
-                      ? oilBed(ctx, 1, i === 1)
-                      : family === 'oil'
-                        ? oilBed(ctx, i, i === 1)
-                        : null;
+        labels === charcoal
+          ? charcoalBed(ctx, i, family === 'carbon')
+          : pair >= 0
+            ? calligraphyBed(ctx, pair, i === 1)
+            : family === 'calligraphy'
+              ? calligraphyBed(ctx, i)
+              : family === 'velvet' || family === 'focused'
+                ? airbrushBed(ctx, family === 'focused', i === 1)
+                : family === 'airbrush'
+                  ? airbrushBed(ctx, i === 1)
+                  : family === 'dry'
+                    ? gouacheBed(ctx, i + 2)
+                    : family === 'gouache'
+                      ? gouacheBed(ctx, i)
+                      : family === 'glaze'
+                        ? oilBed(ctx, 1, i === 1)
+                        : family === 'oil'
+                          ? oilBed(ctx, i, i === 1)
+                          : null;
       let count = 0;
       sunset(
         (pts, size, opacity, color) => {
@@ -131,7 +137,10 @@ try {
     });
     if (new Set(counts).size !== 1) throw Error('Mismatched brush paths');
     const url = sheet.toDataURL();
-    if (['oil', 'studio', 'glaze', 'gouache', 'dry', 'airbrush', 'velvet', 'focused'].includes(family)) {
+    if (
+      labels === charcoal ||
+      ['oil', 'studio', 'glaze', 'gouache', 'dry', 'airbrush', 'velvet', 'focused'].includes(family)
+    ) {
       for (let i = 0; i < labels.length; i++)
         g.drawImage(sheet, 500 * i + 230, 174, 160, 93, 500 * i, 54, 500, 290);
       return { url, count: counts[0], detail: sheet.toDataURL() };
