@@ -35,7 +35,7 @@ export const TopNav: React.FC<TopNavProps> = ({
   onSignOut,
 }) => {
   return (
-    <header className="sticky top-0 z-30 bg-[#FAF9F7]/96 dark:bg-[#141312]/96 backdrop-blur-md border-b border-[#DFDBD2] dark:border-[#2C2926] shadow-[0_1px_12px_rgba(31,29,27,0.05)] dark:shadow-[0_1px_16px_rgba(0,0,0,0.45)] transition-colors">
+    <header className="sticky top-0 z-30 bg-[#F3EDE2]/95 dark:bg-[#161513]/95 backdrop-blur-md border-b border-[#E3DACB] dark:border-[#2C2824] shadow-[0_1px_10px_rgba(31,26,20,0.04)] dark:shadow-[0_1px_14px_rgba(0,0,0,0.4)] transition-colors">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4 sm:gap-8">
         {/* Zone 1: Single-element Brand Wordmark */}
         <button

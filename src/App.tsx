@@ -555,7 +555,7 @@ function StudioAppShell() {
   }
 
   return (
-    <div className="min-h-screen bg-[#FAF9F7] dark:bg-[#141312] text-[#1F1D1B] dark:text-[#F3F0EA] flex flex-col transition-colors">
+    <div className="min-h-screen bg-[#F3EDE2] dark:bg-[#161513] text-[#1F1C18] dark:text-[#F2ECE2] flex flex-col transition-colors">
       <TopNav
         activeView={view}
         onNavigate={handleNavigate}
@@ -613,8 +613,10 @@ function StudioAppShell() {
             onOpenCbnCategory={handleOpenCbnCategory}
             onOpenCbnPage={handleOpenCbnPage}
             onOpenMosaicCategory={handleOpenMosaicCategory}
+            onOpenMosaic={handleOpenMosaic}
             onOpenProject={handleOpenSavedProject}
             onPreviewStockPage={setPreviewPage}
+            onStartStockPage={handleStartStockPage}
             onStartBlankCanvas={handleStartBlankCanvas}
             onSignIn={() => void handleSignIn()}
             onSignOut={() => void handleSignOut()}
@@ -675,7 +677,7 @@ function StudioAppShell() {
         </Suspense>
       </div>
 
-      <footer className="border-t border-[#ECE8E0] dark:border-[#2C2926] py-6 px-4 sm:px-6 lg:px-8 mt-10">
+      <footer className="border-t border-[#E3DACB] dark:border-[#2C2824] py-6 px-4 sm:px-6 lg:px-8 mt-10">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#7A746B] dark:text-[#9E978C]">
           <span>Hearth &amp; Hue Coloring Studio · Jaycee &amp; Liz Collection</span>
           <span>
