@@ -33,6 +33,7 @@ import {
   buildMosaicColorLookup,
   buildMysteryMosaicGrid,
   clearMosaicProgress,
+  saveMosaicPreview,
   drawConnectedDotCell,
   drawConnectedDotSpandrels,
   drawSoftColorMergeFade,
@@ -297,34 +298,19 @@ export const MysteryMosaicStudio: React.FC<MysteryMosaicStudioProps> = ({
     batchIds: number[];
   } | null>(null);
 
-  // Persist progress + live spoiler-free thumbnail debounced cleanly
-  const pendingCommit = useRef<null | (()=>void)>(null);
+  // Only the derived preview may lag a completed gesture.
   const scheduleSave = useCallback(
     (targetGrid: MysteryMosaicGrid, nextGridStyle: MosaicGridStyle, nextBackdrop: MosaicBackdrop, immediate = false) => {
       if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current);
-      const commit = () => {
-        pendingCommit.current=null;
-        const thumb = renderMosaicProgressThumb(
-          targetGrid,
-          filledSetRef.current,
-          nextGridStyle,
-          nextBackdrop
-        );
-        saveMosaicProgress(
-          item.id,
-          fillOrderRef.current,
-          targetGrid.totalCells,
-          nextGridStyle,
-          nextBackdrop,
-          thumb,
-          mosaicRevision(item)
-        );
+      saveMosaicProgress(item.id, fillOrderRef.current, targetGrid.totalCells,
+        nextGridStyle, nextBackdrop, undefined, mosaicRevision(item));
+      const preview = () => {
+        saveTimerRef.current = null;
+        const thumb = renderMosaicProgressThumb(targetGrid, filledSetRef.current, nextGridStyle, nextBackdrop);
+        if (thumb) saveMosaicPreview(item.id, thumb);
       };
-      if (immediate) commit();
-      else {
-        pendingCommit.current=commit;
-        saveTimerRef.current = window.setTimeout(commit, 320);
-      }
+      if (immediate) preview();
+      else saveTimerRef.current = window.setTimeout(preview, 320);
     },
     [item]
   );
@@ -357,7 +343,6 @@ export const MysteryMosaicStudio: React.FC<MysteryMosaicStudioProps> = ({
         setLoading(false);
       });
     return () => {
-      if(filledSetRef.current.size) pendingCommit.current?.();
       ac.abort();
       if (cameraRafRef.current !== null) cancelAnimationFrame(cameraRafRef.current);
       if (animRafRef.current !== null) cancelAnimationFrame(animRafRef.current);
@@ -365,8 +350,11 @@ export const MysteryMosaicStudio: React.FC<MysteryMosaicStudioProps> = ({
     };
   }, [item]);
 
-  // Save style/backdrop preference cleanly when switched
+  // Opening an existing puzzle must not create a new sync revision.
+  const lastStyle = useRef({gridStyle, backdrop});
   useEffect(() => {
+    if (lastStyle.current.gridStyle === gridStyle && lastStyle.current.backdrop === backdrop) return;
+    lastStyle.current = {gridStyle, backdrop};
     if (!grid || filledSetRef.current.size === 0) return;
     scheduleSave(grid, gridStyle, backdrop, false);
   }, [grid, gridStyle, backdrop, scheduleSave]);
@@ -1474,6 +1462,12 @@ export const MysteryMosaicStudio: React.FC<MysteryMosaicStudioProps> = ({
     activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
     if (activePointersRef.current.size === 2) {
+      const previous = gestureRef.current;
+      if (previous?.mode === 'paint' && previous.batchIds.length && grid) {
+        const batch = [...previous.batchIds];
+        setUndoHistory(prev => [...prev.slice(-49), batch]);
+        scheduleSave(grid, gridStyle, backdrop);
+      }
       const pts = Array.from(activePointersRef.current.values());
       const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
       const midX = (pts[0].x + pts[1].x) * 0.5;
@@ -1706,6 +1700,7 @@ export const MysteryMosaicStudio: React.FC<MysteryMosaicStudioProps> = ({
     fillOrderRef.current = [];
     setFilledSet(empty);
     setUndoHistory([]);
+    if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current);
     clearMosaicProgress(item.id);
     setConfirmReset(false);
     animateCameraTo(1, 0, 0, 240);
@@ -2043,7 +2038,7 @@ export const MysteryMosaicStudio: React.FC<MysteryMosaicStudioProps> = ({
 
             <button
               type="button"
-              onClick={() => setShowTimelapse(true)}
+              onClick={e => { e.currentTarget.focus(); setShowTimelapse(true); }}
               disabled={!grid || filledCount < 5}
               aria-label="Watch coloring timelapse"
               title="Watch slow coloring timelapse"

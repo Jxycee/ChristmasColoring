@@ -197,7 +197,7 @@ Airbrush A2 Velvet and B2 Focused are the approved designs for one family with V
 
 ## P3 edition isolation
 
-With the preparation kit path in `$p`, run from the repository root with Node 26 and Java 21+ on PATH or JAVA_HOME. The account test uses the local Firestore emulator jar v1.23.0 from the Firebase CLI cache.
+With the preparation kit path in `$p`, run from the repository root with Node 26 and Java 25+ on PATH or JAVA_HOME. The account test uses the local Firestore emulator jar v1.23.0 from the Firebase CLI cache.
 
 ```powershell
 node lab/build.mjs --synthetic

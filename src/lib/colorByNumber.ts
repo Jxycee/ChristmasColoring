@@ -981,8 +981,8 @@ export function readCbnSavedMeta(
         revision: parsed.revision,
         filledCount: parsed.filledCount,
         totalCount: typeof parsed.totalCount === 'number' ? parsed.totalCount : 0,
-        percent: parsed.filledCount > 0 && parsed.filledCount < (parsed.totalCount ?? 0)
-          ? Math.min(99, Math.max(1, parsed.percent)) : parsed.percent,
+        percent: parsed.totalCount ? puzzlePercent(parsed.filledCount, parsed.totalCount)
+          : parsed.filledCount > 0 ? Math.min(99, Math.max(1, parsed.percent)) : 0,
         updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : 0,
       };
     }

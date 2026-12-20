@@ -439,14 +439,19 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
       return false;
     }
   });
-  const stayInLines = hasLines && lockPreference;
+  const [fxFreehand, setFxFreehand] = useState(false);
+  const stayInLines = hasLines && lockPreference && !(fxFreehand && isAnimatedFxBrush(brush.type));
   const toggleLock = useCallback(() => {
     if (!hasLines) return;
+    if (isAnimatedFxBrush(brush.type) && lockPreference) {
+      setFxFreehand(value => !value);
+      return;
+    }
     setLockPreference(!lockPreference);
     try {
       localStorage.setItem('hh_stay_in_lines', String(!lockPreference));
     } catch {}
-  }, [hasLines, lockPreference]);
+  }, [hasLines, lockPreference, brush.type]);
   const [recentBrushes, setRecentBrushes] = useState<BrushType[]>(() => {
     try {
       const raw = localStorage.getItem('hh_recent_brushes');
@@ -3387,6 +3392,34 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
                 </div>
               </button>
 
+              {/* Magic Fill Mode Selector Bar */}
+              {brush.type === 'fill' && !focusMode && (
+                <div role="group" aria-label="Fill mode" className="flex items-center max-w-full overflow-x-auto gap-1">
+                  {(
+                    [
+                      { id: 'solid', label: 'Solid' },
+                      { id: 'pillow', label: 'Pillow 3D' },
+                      { id: 'fade', label: 'Fade (Drag)' },
+                      { id: 'metallic', label: 'Metallic' },
+                      { id: 'glitter', label: 'Glitter' },
+                    ] as const
+                  ).map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => setMagicFillMode(m.id)}
+                      className={`min-h-[44px] min-w-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                        magicFillMode === m.id
+                          ? 'bg-[#1E4D3B] text-white shadow-xs'
+                          : 'text-[#5C574F] dark:text-[#B5AEA4] hover:bg-[#EFECE5] dark:hover:bg-[#2A2825]'
+                      }`}
+                    >
+                      {m.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+
               {styles && (
                 <select
                   aria-label={activePreset.label + ' style'}
@@ -3876,38 +3909,6 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
               </button>
             </div>
           </div>
-        </div>
-      )}
-
-      {/* Magic Fill Mode Selector Bar */}
-      {brush.type === 'fill' && !focusMode && (
-        <div
-          data-studio-overlay="true"
-          style={{ top: 'max(4.5rem, calc(env(safe-area-inset-top) + 4rem))' }}
-          className="fixed left-4 z-30 flex flex-wrap items-center gap-2 max-w-[calc(100vw-2rem)] rounded-2xl border border-[#DFDBD2] dark:border-[#34302C] bg-[#FAF9F7]/95 dark:bg-[#1B1A18]/94 backdrop-blur-xl px-2 py-1.5 shadow-lg dark:shadow-[0_12px_32px_rgba(0,0,0,0.6)]"
-        >
-          {(
-            [
-              { id: 'solid', label: 'Solid' },
-              { id: 'pillow', label: 'Pillow 3D' },
-              { id: 'fade', label: 'Fade (Drag)' },
-              { id: 'metallic', label: 'Metallic' },
-              { id: 'glitter', label: 'Glitter' },
-            ] as const
-          ).map((m) => (
-            <button
-              key={m.id}
-              type="button"
-              onClick={() => setMagicFillMode(m.id)}
-              className={`min-h-[44px] min-w-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                magicFillMode === m.id
-                  ? 'bg-[#1E4D3B] text-white shadow-xs'
-                  : 'text-[#5C574F] dark:text-[#B5AEA4] hover:bg-[#EFECE5] dark:hover:bg-[#2A2825]'
-              }`}
-            >
-              {m.label}
-            </button>
-          ))}
         </div>
       )}
 

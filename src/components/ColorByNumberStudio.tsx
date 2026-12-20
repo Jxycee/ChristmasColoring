@@ -1779,7 +1779,7 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
           pageId: page.id,
           filledCount: count,
           totalRegions: total,
-          progressPct: total > 0 ? Math.round((count / total) * 100) : 0,
+          progressPct: puzzlePercent(count, total),
           activeColor: selectedColorRef.current,
           zoom: zoomRef.current,
           detailMode: detailModeRef.current,
@@ -2007,7 +2007,7 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
             {puzzle && (
               <button
                 type="button"
-                onClick={openTimelapsePlayer}
+                onClick={e => { e.currentTarget.focus(); openTimelapsePlayer(); }}
                 disabled={filledCount < 3}
                 aria-label="Watch coloring timelapse"
                 title={
@@ -2404,7 +2404,7 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
             <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
               <button
                 type="button"
-                onClick={openTimelapsePlayer}
+                onClick={e => { e.currentTarget.focus(); openTimelapsePlayer(); }}
                 className="min-h-[44px] px-4 rounded-xl bg-[#1E4D3B] hover:bg-[#173D2E] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Film className="w-4 h-4" />

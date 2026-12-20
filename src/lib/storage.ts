@@ -752,13 +752,21 @@ export async function cacheCloudProjectsLocally(cloudProjects: SavedProject[]): 
   );
   // Read and compare under the write lock, including when a second tab saves.
   return new Promise<boolean>((resolve, reject) => {
-    const tx = database.transaction([STORE_PROJECTS, 'cards'], 'readwrite');
+    const tx = database.transaction([STORE_PROJECTS, STORE_HISTORY, 'cards'], 'readwrite');
     const store = tx.objectStore(STORE_PROJECTS);
     let changed = false;
     for (const cloud of prepared) {
       const request = store.get(cloud.id);
       request.onsuccess = () => {
         if (preferCloud(request.result, cloud) && request.result?.cloudBase !== cloud.cloudBase) {
+          // Undo frames belong to the replaced artwork, never a different device's paint.
+          const prior: SavedProject | undefined = request.result;
+          if (!prior || prior.paintLayerDataUrl !== cloud.paintLayerDataUrl ||
+              prior.customLineArtDataUrl !== cloud.customLineArtDataUrl ||
+              prior.stockPageId !== cloud.stockPageId ||
+              (prior.fxLayerJson ?? '') !== (cloud.fxLayerJson ?? '')) {
+            tx.objectStore(STORE_HISTORY).delete(cloud.id);
+          }
           projectWriter(tx).put(cloud);
           changed = true;
         }

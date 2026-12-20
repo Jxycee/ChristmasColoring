@@ -55,7 +55,7 @@ export const ColorByNumberView: React.FC<ColorByNumberViewProps> = ({
   const progressMap = useMemo(() => {
     const map = new Map<
       string,
-      { percent: number; filledCount: number; totalCount: number; updatedAt: number }
+      { mode: 'Standard' | 'Masterpiece+'; percent: number; filledCount: number; totalCount: number; updatedAt: number }
     >();
     for (const p of pages) {
       const stdMeta = readCbnSavedMeta(p.id, 'standard');
@@ -64,6 +64,7 @@ export const ColorByNumberView: React.FC<ColorByNumberViewProps> = ({
         mpMeta?.filledCount && (!stdMeta?.filledCount || mpMeta.updatedAt > stdMeta.updatedAt) ? mpMeta : stdMeta;
       if (best) {
         map.set(p.id, {
+          mode: best === mpMeta ? 'Masterpiece+' : 'Standard',
           percent: best.percent,
           filledCount: best.filledCount,
           totalCount: best.totalCount,
@@ -231,7 +232,7 @@ export const ColorByNumberView: React.FC<ColorByNumberViewProps> = ({
                   <div className="flex items-center justify-between text-[11px] text-[#6B655D] dark:text-[#A39C92] tabular-nums">
                     <span>{meta?.percent ?? 0}% complete</span>
                     <span className="inline-flex items-center gap-0.5 font-semibold text-[#1E4D3B] dark:text-[#74C6A3]">
-                      Resume <ArrowRight className="w-3 h-3" />
+                      Resume {meta?.mode} <ArrowRight className="w-3 h-3" />
                     </span>
                   </div>
                 </div>

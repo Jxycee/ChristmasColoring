@@ -258,7 +258,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           kind: 'cbn-progress',
           id: `cbn_${page.id}`,
           title: page.title,
-          subtitle: 'Color by Number',
+          subtitle: latest === mp ? 'Color by Number (Masterpiece+)' : 'Color by Number (Standard)',
           updatedAtMs: latest.updatedAt || 1,
           percent: Math.max(1, Math.min(99, Math.round(latest.percent))),
           thumbUrl: page.thumbUrl,

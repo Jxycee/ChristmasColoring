@@ -104,5 +104,13 @@ export async function storageDrill() {
     () => false,
   );
   check(!future, 'accepted future vault');
+  const accepted = { ...first, id: 'remote-history', syncedToCloud: true, paintLayerDataUrl: 'paint-a' };
+  await studio.saveLocalProject(accepted, { ...history, undoSnapshots: ['prior-a'] });
+  const renamed = { ...accepted, title: 'New name', updatedAtMs: accepted.updatedAtMs + 1 };
+  check(await studio.cacheCloudProjectsLocally([renamed]), 'remote rename missing');
+  check((await studio.loadLocalProjectHistory(accepted.id))?.undoSnapshots[0] === 'prior-a', 'rename dropped history');
+  const replaced = { ...renamed, paintLayerDataUrl: 'paint-b', updatedAtMs: renamed.updatedAtMs + 1 };
+  check(await studio.cacheCloudProjectsLocally([replaced]), 'remote paint missing');
+  check(!(await studio.loadLocalProjectHistory(accepted.id)), 'remote paint inherited stale undo');
   return { fxBytes: json.length, uploads: calls };
 }

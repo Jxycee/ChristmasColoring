@@ -113,8 +113,11 @@ export async function ipadCheck(browser, origin) {
         await page.locator('[title^="Tap to browse"]').tap();
         await page.getByLabel('Search brushes').fill('Drifting Snowfall');
         await button('Choose Drifting Snowfall from preview').tap();
-        const unlock = page.getByText('Use Freehand for FX', {exact:true});
-        if(await unlock.isVisible()) await unlock.tap();
+        const lock = page.locator('[title^="Color-Lock:"]');
+        if (await lock.getAttribute('aria-pressed') !== 'true') await lock.tap();
+        await button('Use Freehand for FX').tap();
+        assert.equal(await page.evaluate(() => localStorage.getItem('hh_stay_in_lines')), 'true');
+        assert.equal(await lock.getAttribute('aria-pressed'), 'false');
         await page.waitForTimeout(350);
         const fxRect = await surface.boundingBox();
         await page.touchscreen.tap(fxRect.x+fxRect.width/2,fxRect.y+fxRect.height/2);

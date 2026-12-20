@@ -533,14 +533,31 @@ export const CbnTimelapseModal: React.FC<CbnTimelapseModalProps> = ({
     }
   };
 
+  const dialog = useRef<HTMLDialogElement>(null);
+  const visible = isOpen && !!source;
+  useEffect(() => {
+    const element = dialog.current;
+    if (!visible || !element) return;
+    const trigger = document.activeElement;
+    element.showModal();
+    return () => {
+      element.close();
+      if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus();
+    };
+  }, [visible]);
+
   if (!isOpen || !source) return null;
 
   const currentStep = Math.round(progress * totalSteps);
   const unitLabel = source.kind === 'cbn' ? 'shapes' : 'tiles';
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-black/78 backdrop-blur-md flex items-center justify-center p-3 sm:p-6"
+    <dialog
+      ref={dialog}
+      aria-label="Coloring timelapse"
+      aria-modal="true"
+      onCancel={onClose}
+      className="fixed inset-0 m-0 w-full h-full max-w-none max-h-none border-0 bg-black/78 backdrop-blur-md flex items-center justify-center p-3 sm:p-6"
       onClick={onClose}
     >
       <div
@@ -660,6 +677,6 @@ export const CbnTimelapseModal: React.FC<CbnTimelapseModalProps> = ({
           )}
         </div>
       </div>
-    </div>
+    </dialog>
   );
 };

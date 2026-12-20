@@ -592,6 +592,10 @@ export function loadMosaicProgress(id: string): { filled: Set<number>; order: nu
   return { filled: new Set(), order: [] };
 }
 
+export function saveMosaicPreview(id: string, url: string) {
+  safeWriteLocalStorage(`mosaic_preview_${id}`, url);
+}
+
 export function saveMosaicProgress(
   id: string,
   order: number[],
@@ -617,7 +621,7 @@ export function saveMosaicProgress(
     };
     safeWriteLocalStorage(`mosaic_meta_${id}`, JSON.stringify(meta));
     if (previewDataUrl) {
-      safeWriteLocalStorage(`mosaic_preview_${id}`, previewDataUrl);
+      saveMosaicPreview(id, previewDataUrl);
     }
   } catch {
     // ignore quota errors
@@ -630,14 +634,18 @@ export function readMosaicSavedMeta(id: string): MosaicSavedMeta | null {
     const raw = safeReadLocalStorage(`mosaic_meta_${id}`);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<MosaicSavedMeta>;
+    const item = MYSTERY_MOSAIC_ITEMS.find(entry => entry.id === id);
+    const total = typeof parsed.totalCount === 'number' && parsed.totalCount > 0
+      ? parsed.totalCount : item ? item.cols * item.rows : 0;
+    const compatible = !item || (total === item.cols * item.rows &&
+      (!parsed.revision || parsed.revision === mosaicRevision(item)));
     if (typeof parsed.percent === 'number' && typeof parsed.filledCount === 'number') {
       return {
         revision: parsed.revision,
         filledCount: parsed.filledCount,
-        totalCount: typeof parsed.totalCount === 'number' ? parsed.totalCount : 0,
-        percent: parsed.filledCount > 0 && parsed.filledCount < (parsed.totalCount ?? 0)
-          ? Math.min(99, Math.max(1, parsed.percent)) : parsed.percent,
-        completed: parsed.totalCount ? parsed.filledCount >= parsed.totalCount : Boolean(parsed.completed || parsed.percent >= 100),
+        totalCount: total,
+        percent: puzzlePercent(parsed.filledCount, total),
+        completed: compatible && total > 0 && parsed.filledCount === total,
         gridStyle: (parsed.gridStyle as MosaicGridStyle) || 'squares',
         backdrop: (parsed.backdrop as MosaicBackdrop) || 'black',
         updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : 0,
