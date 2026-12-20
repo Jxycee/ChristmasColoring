@@ -607,7 +607,7 @@ export const BrushLibraryDrawer: React.FC<BrushLibraryDrawerProps> = ({
         ]
           .join(' ')
           .toLowerCase();
-        return hay.includes(q);
+        return q.split(/\s+/).every((word) => hay.includes(word));
       });
     }
     if (activeTab === 'favorites') {
@@ -746,7 +746,7 @@ export const BrushLibraryDrawer: React.FC<BrushLibraryDrawerProps> = ({
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search brushes"
               aria-label="Search brushes"
-              className={`w-full min-h-[40px] pl-10 pr-9 rounded-full border text-base sm:text-xs transition-colors focus:outline-none ${
+              className={`w-full min-h-[40px] pl-10 pr-9 rounded-full border text-base transition-colors focus:outline-none ${
                 isDark
                   ? 'bg-white/[0.06] border-white/12 text-[#F5F3EE] placeholder:text-[#7E8594] focus:border-[#7BE0B8]'
                   : 'bg-white border-[#DFD9CD] text-[#1F1D1B] placeholder:text-[#969086] focus:border-[#1E4D3B]'

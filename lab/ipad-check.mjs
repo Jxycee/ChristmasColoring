@@ -94,7 +94,8 @@ export async function ipadCheck(browser, origin) {
       const bounds = await clear.boundingBox();
       assert(bounds.y >= 0 && bounds.y + bounds.height <= 660, 'Clear clipped');
       await page.locator('[title^="Tap to browse"]').tap();
-      const choose = page.getByRole('button', { name: /Choose .* from preview/ }).first();
+      await page.getByLabel('Search brushes').fill('pencil colored');
+      const choose = button('Choose Colored Pencil from preview');
       await choose.tap();
       await choose.waitFor({ state: 'hidden' });
       if (index === 1) {
@@ -166,6 +167,22 @@ export async function ipadCheck(browser, origin) {
     await button('Accessibility and comfort').tap();
     await page.getByText('Calm Motion', { exact: true }).waitFor();
     await button('Close accessibility and shortcuts modal').tap();
+    await button('Color by Number').tap();
+    await page.getByLabel('Sort puzzles').selectOption('few');
+    await page.getByText('Two Panels', {exact:true}).first().tap();
+    await page.locator('[aria-label="Find next region"]:enabled').waitFor();
+    await page.getByText('#1 Clay', {exact:false}).first().waitFor();
+    await page.touchscreen.tap(235,559);
+    await page.getByText('50%', {exact:false}).first().waitFor();
+    await button('Back to Color by Number gallery').tap();
+    await button('Home').tap();
+    await page.reload();
+    await page.getByRole('button',{name:/Two Panels.*Resume.*50%/}).tap();
+    await page.getByText('50%', {exact:false}).first().waitFor();
+    await button('Download PNG').waitFor();
+    await button('Back to Color by Number gallery').tap();
+    await button('Home').tap();
+    console.log('PASS brush keyword order, shape sort control, touch fill, resume after reload and export control');
     await page.evaluate(() => {
       localStorage.setItem(
         'cbn_meta_sample-panels',

@@ -1,3 +1,4 @@
+import { puzzlePercent } from '../lib/puzzlePercent';
 import { ComfortButton } from './ComfortButton';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -1020,7 +1021,7 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
   const totalRegions = puzzle?.regions.length ?? 0;
   const filledCount = filledIds.size;
   const progressPct =
-    totalRegions > 0 ? Math.min(100, Math.round((filledCount / totalRegions) * 100)) : 0;
+    puzzlePercent(filledCount, totalRegions);
   const isComplete = totalRegions > 0 && filledCount >= totalRegions;
 
   const activeSwatch = useMemo(
@@ -1626,7 +1627,7 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
     link.download = `${page.id}-color-by-number.png`;
     link.href = out.toDataURL('image/png');
     link.click();
-    showToast('Saved high-res PNG!', 1600);
+    showToast('PNG download requested', 1600);
   }, [puzzle, isComplete, page.id, showToast]);
 
   // Open full-stage Happy-Color slow timelapse player with real chronological stroke order
@@ -1903,7 +1904,7 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
                 )}
               </div>
               <div className="flex items-center gap-2 mt-0.5">
-                <div className="w-20 sm:w-28 h-1.5 rounded-full bg-[#E3DFD6] dark:bg-[#2C2926] overflow-hidden shrink-0">
+                <div className="hidden lg:block flex-1 max-w-28 h-1.5 rounded-full bg-[#E3DFD6] dark:bg-[#2C2926] overflow-hidden">
                   <div
                     className="h-full rounded-full bg-[#1E4D3B] dark:bg-[#74C6A3] transition-all duration-200"
                     style={{ width: `${progressPct}%` }}
@@ -2051,11 +2052,12 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
             <button
               type="button"
               onClick={handleSavePng}
+              aria-label="Download PNG"
               disabled={!puzzle}
               className="min-h-[42px] px-3.5 rounded-xl bg-[#1E4D3B] hover:bg-[#173D2E] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40 transition-colors whitespace-nowrap"
             >
               <Download className="w-4 h-4" />
-              <span className="hidden sm:inline">Save</span>
+              <span className="hidden sm:inline">Export PNG</span>
             </button>
           </div>
         </div>
@@ -2188,10 +2190,10 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
                 <button
                   type="button"
                   onClick={handleHint}
-                  className="min-h-[32px] px-2.5 rounded-lg border border-[#E2DDD4] dark:border-[#302D29] bg-white dark:bg-[#22201E] hover:border-[#1E4D3B] dark:hover:border-[#74C6A3] text-[11px] font-semibold text-[#1F1D1B] dark:text-[#F3F0EA] inline-flex items-center gap-1 cursor-pointer transition-colors"
+                  className="min-h-[44px] px-2.5 rounded-lg border border-[#E2DDD4] dark:border-[#302D29] bg-white dark:bg-[#22201E] hover:border-[#1E4D3B] dark:hover:border-[#74C6A3] text-[11px] font-semibold text-[#1F1D1B] dark:text-[#F3F0EA] inline-flex items-center gap-1 cursor-pointer transition-colors"
                 >
                   <Crosshair className="w-3 h-3 text-[#1E4D3B] dark:text-[#74C6A3]" />
-                  <span>Find</span>
+                  <span>Hint</span>
                 </button>
               )}
 
@@ -2200,7 +2202,7 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
                   type="button"
                   onClick={() => setHideCompletedSwatches((v) => !v)}
                   aria-pressed={hideCompletedSwatches}
-                  className={`min-h-[32px] px-2.5 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                  className={`min-h-[44px] px-2.5 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors ${
                     hideCompletedSwatches
                       ? 'border-[#1E4D3B] dark:border-[#74C6A3] bg-[#1E4D3B]/10 dark:bg-[#74C6A3]/15 text-[#1E4D3B] dark:text-[#74C6A3]'
                       : 'border-[#E2DDD4] dark:border-[#302D29] bg-white dark:bg-[#22201E] text-[#6B655D] dark:text-[#A39C92]'
@@ -2217,7 +2219,7 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
                 onClick={() => setAutoAdvance((v) => !v)}
                 aria-pressed={autoAdvance}
                 title="Auto-advance to the next incomplete color"
-                className={`min-h-[32px] px-2.5 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                className={`min-h-[44px] px-2.5 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors ${
                   autoAdvance
                     ? 'border-[#1E4D3B] dark:border-[#74C6A3] bg-[#1E4D3B]/10 dark:bg-[#74C6A3]/15 text-[#1E4D3B] dark:text-[#74C6A3]'
                     : 'border-[#E2DDD4] dark:border-[#302D29] bg-white dark:bg-[#22201E] text-[#6B655D] dark:text-[#A39C92]'

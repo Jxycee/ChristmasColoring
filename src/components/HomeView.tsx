@@ -409,9 +409,22 @@ export const HomeView: React.FC<HomeViewProps> = ({
     }
   };
 
+  const latest = continueItems[0];
   return (
     <main className="w-full pb-16">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-8 space-y-10 sm:space-y-12">
+        {latest && latest.kind !== 'starter-sheet' && (
+          <button type="button" onClick={() => handleContinueClick(latest)}
+            className="flex w-full items-center gap-4 rounded-2xl bg-[#194b40] px-5 py-3 text-left text-[#fff4d8] shadow-md">
+            <span className="min-w-0 flex-1">
+              <span className="block text-xs text-[#f4d59a]">{latest.subtitle}</span>
+              <span className="block font-display text-lg font-semibold break-words">{latest.title}</span>
+            </span>
+            <span className="shrink-0 text-sm font-semibold">
+              Resume{'percent' in latest ? ' · ' + latest.percent + '%' : ''} →
+            </span>
+          </button>
+        )}
         <Bookshop
           key={user?.uid ?? 'local'}
           owner={user?.uid ?? 'local'}

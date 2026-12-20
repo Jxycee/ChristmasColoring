@@ -34,6 +34,7 @@ export const ColorByNumberView: React.FC<ColorByNumberViewProps> = ({
   const [selectedDifficulty, setSelectedDifficulty] = useState<string>('All');
   const [progressFilter, setProgressFilter] = useState<ProgressFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [shapeSort, setShapeSort] = useState('default');
   const [visibleLimit, setVisibleLimit] = useState(PAGE_CHUNK_SIZE);
 
   useEffect(() => {
@@ -105,7 +106,7 @@ export const ColorByNumberView: React.FC<ColorByNumberViewProps> = ({
 
   const filteredPages = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return pages.filter((p) => {
+    const results = pages.filter((p) => {
       if (selectedCategory !== 'All' && p.category !== selectedCategory) return false;
       if (selectedDifficulty !== 'All' && p.difficulty !== selectedDifficulty) return false;
 
@@ -121,7 +122,14 @@ export const ColorByNumberView: React.FC<ColorByNumberViewProps> = ({
       }
       return true;
     });
-  }, [pages, selectedCategory, selectedDifficulty, progressFilter, searchQuery, progressMap]);
+    if (shapeSort !== 'default') {
+      results.sort((a, b) => {
+        if (!a.regionCount || !b.regionCount) return Number(!a.regionCount) - Number(!b.regionCount);
+        return (a.regionCount - b.regionCount) * (shapeSort === 'few' ? 1 : -1);
+      });
+    }
+    return results;
+  }, [pages, selectedCategory, selectedDifficulty, progressFilter, searchQuery, progressMap, shapeSort]);
 
   const visiblePages = useMemo(
     () => filteredPages.slice(0, visibleLimit),
@@ -163,19 +171,19 @@ export const ColorByNumberView: React.FC<ColorByNumberViewProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div>
           <p className="text-xs font-medium text-[#1E4D3B] dark:text-[#74C6A3] mb-1.5">
-            Mask-Reveal Studio · Standard &amp; Masterpiece+ Detail
+            Pick a picture to begin
           </p>
           <h1 className="font-display text-3xl sm:text-4xl font-semibold text-[#1F1D1B] dark:text-[#F3F0EA]">
             Color by Number
           </h1>
           <p className="text-sm text-[#6B655D] dark:text-[#A39C92] mt-1.5 max-w-2xl">
-            Tap or hold-and-drag numbered facets to reveal full-resolution gouache artwork. Switch
-            to Masterpiece+ inside any puzzle for up to 950+ intricate shapes.
+            Choose a color, then tap or drag across the matching numbers. Try Hint to find a missing shape.
+            For smaller shapes, switch to Masterpiece+.
           </p>
         </div>
 
         <p className="text-xs font-medium text-[#6B655D] dark:text-[#A39C92] tabular-nums whitespace-nowrap">
-          {pages.length} puzzles · {completedTotal} completed
+          {pages.length} {pages.length === 1 ? 'puzzle' : 'puzzles'} · {completedTotal} completed
         </p>
       </div>
 
@@ -244,7 +252,7 @@ export const ColorByNumberView: React.FC<ColorByNumberViewProps> = ({
                 setSearchQuery(e.target.value);
                 setVisibleLimit(PAGE_CHUNK_SIZE);
               }}
-              placeholder="Search jumping spiders, flowers, cats, cozy rooms, winter…"
+              placeholder="Search pictures"
               aria-label="Search Color by Number puzzles"
               className="w-full min-h-[44px] pl-10 pr-10 rounded-xl border border-[#DFDBD2] dark:border-[#322F2B] bg-[#FAF9F7] dark:bg-[#22201E] text-base sm:text-sm text-[#1F1D1B] dark:text-[#F3F0EA] placeholder:text-[#8E877D] focus:outline-none focus:border-[#1E4D3B] dark:focus:border-[#74C6A3]"
             />
@@ -253,7 +261,7 @@ export const ColorByNumberView: React.FC<ColorByNumberViewProps> = ({
                 type="button"
                 onClick={() => setSearchQuery('')}
                 aria-label="Clear search"
-                className="absolute right-1.5 top-1/2 -translate-y-1/2 min-w-[36px] min-h-[36px] rounded-lg flex items-center justify-center text-[#8A8378] hover:text-[#1F1D1B] dark:hover:text-white cursor-pointer"
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 min-w-[36px] min-h-[44px] rounded-lg flex items-center justify-center text-[#8A8378] hover:text-[#1F1D1B] dark:hover:text-white cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -271,13 +279,13 @@ export const ColorByNumberView: React.FC<ColorByNumberViewProps> = ({
               ] as Array<[ProgressFilter, string]>
             ).map(([key, label]) => (
               <button
-                key={key}
+                key={key} aria-pressed={progressFilter === key}
                 type="button"
                 onClick={() => {
                   setProgressFilter(key);
                   setVisibleLimit(PAGE_CHUNK_SIZE);
                 }}
-                className={`min-h-[36px] px-3 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                className={`min-h-[44px] px-3 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
                   progressFilter === key
                     ? 'bg-[#1E4D3B] text-white'
                     : 'text-[#5C574F] dark:text-[#B8B1A6] hover:text-[#1F1D1B] dark:hover:text-[#F3F0EA]'
@@ -295,13 +303,13 @@ export const ColorByNumberView: React.FC<ColorByNumberViewProps> = ({
             <div className="flex items-center gap-1.5 flex-wrap max-w-full">
               {categories.map((cat) => (
                 <button
-                  key={cat}
+                  key={cat} aria-pressed={selectedCategory === cat}
                   type="button"
                   onClick={() => {
                     setSelectedCategory(cat);
                     setVisibleLimit(PAGE_CHUNK_SIZE);
                   }}
-                  className={`min-h-[36px] px-3 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                  className={`min-h-[44px] px-3 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
                     selectedCategory === cat
                       ? 'bg-[#1F1D1B] dark:bg-[#F3F0EA] text-white dark:text-[#181715]'
                       : 'bg-[#FAF9F7] dark:bg-[#22201E] border border-[#E6E2DA] dark:border-[#322F2B] text-[#5C574F] dark:text-[#B8B1A6] hover:border-[#1E4D3B]'
@@ -313,18 +321,30 @@ export const ColorByNumberView: React.FC<ColorByNumberViewProps> = ({
             </div>
           )}
 
+          <label className="flex items-center gap-2 text-xs font-semibold">
+            Sort
+            <select value={shapeSort} aria-label="Sort puzzles" className="min-h-[44px] rounded-xl border px-3 bg-[#FAF9F7] dark:bg-[#22201E]"
+              onChange={(event) => {
+                setShapeSort(event.target.value);
+                setVisibleLimit(PAGE_CHUNK_SIZE);
+              }}>
+              <option value="default">Book order</option>
+              <option value="few">Fewest shapes first</option>
+              <option value="many">Most shapes first</option>
+            </select>
+          </label>
           {difficulties.length > 2 && (
-            <div className="flex items-center gap-1.5 ml-auto">
+            <div className="flex flex-wrap items-center gap-1.5 ml-auto">
               <span className="px-2 text-xs font-semibold">Difficulty</span>
               {difficulties.map((diff) => (
                 <button
-                  key={diff}
+                  key={diff} aria-pressed={selectedDifficulty === diff}
                   type="button"
                   onClick={() => {
                     setSelectedDifficulty(diff);
                     setVisibleLimit(PAGE_CHUNK_SIZE);
                   }}
-                  className={`min-h-[34px] px-2.5 rounded-lg text-[11px] font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                  className={`min-h-[44px] px-2.5 rounded-lg text-[11px] font-semibold whitespace-nowrap transition-colors cursor-pointer ${
                     selectedDifficulty === diff
                       ? 'bg-[#1E4D3B] text-white'
                       : 'bg-[#FAF9F7] dark:bg-[#22201E] border border-[#E6E2DA] dark:border-[#322F2B] text-[#6B655D] dark:text-[#A39C92]'

@@ -1,3 +1,4 @@
+import { puzzlePercent } from '../lib/puzzlePercent';
 /**
  * Mystery Pixel Mosaic Engine (Squares, Dots & Diamonds — Color-by-Number Mysteries)
  *
@@ -603,7 +604,7 @@ export function saveMosaicProgress(
   if (typeof window === 'undefined') return;
   try {
     safeWriteLocalStorage(`mosaic_order_${id}`, JSON.stringify(order));
-    const percent = totalCount > 0 ? Math.min(100, Math.round((order.length / totalCount) * 100)) : 0;
+    const percent = puzzlePercent(order.length, totalCount);
     const meta: MosaicSavedMeta = {
       revision,
       filledCount: order.length,

@@ -1,3 +1,4 @@
+import { puzzlePercent } from '../lib/puzzlePercent';
 import { ComfortButton } from './ComfortButton';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -47,7 +48,7 @@ import {
   type MysteryMosaicGrid,
   type MysteryMosaicItem,
 } from '../lib/mysteryMosaic';
-import { getAccessibleTextColor } from '../lib/accessibility';
+import { getAccessibleTextColor, useAccessibilityPrefs, getCvdSymbol } from '../lib/accessibility';
 import { CbnTimelapseModal, type TimelapseSource } from './CbnTimelapseModal';
 import { StudioOverflowMenu, type StudioOverflowItem } from './StudioOverflowMenu';
 
@@ -205,6 +206,7 @@ export const MysteryMosaicStudio: React.FC<MysteryMosaicStudioProps> = ({
     savedMeta?.gridStyle ?? item.defaultGridStyle
   );
   const [backdrop, setBackdrop] = useState<MosaicBackdrop>(savedMeta?.backdrop ?? 'black');
+  const { prefs } = useAccessibilityPrefs();
   const [codeStyle, setCodeStyle] = useState<MosaicCodeStyle>('numbers');
   const [fillTool, setFillTool] = useState<'brush' | 'cluster'>('brush');
 
@@ -220,7 +222,7 @@ export const MysteryMosaicStudio: React.FC<MysteryMosaicStudioProps> = ({
   const selectedColorRef = useRef<number>(1);
   useEffect(() => {
     selectedColorRef.current = selectedColor;
-  }, [selectedColor]);
+  }, [selectedColor, prefs.calmMotion]);
 
   const [hideDone, setHideDone] = useState(false);
   const [autoAdvance, setAutoAdvance] = useState(true);
@@ -381,9 +383,9 @@ export const MysteryMosaicStudio: React.FC<MysteryMosaicStudioProps> = ({
   useEffect(() => {
     const btn = swatchBtnRefs.current.get(selectedColor);
     if (btn && typeof btn.scrollIntoView === 'function') {
-      btn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+      btn.scrollIntoView({ behavior: prefs.calmMotion ? 'auto' : 'smooth', inline: 'center', block: 'nearest' });
     }
-  }, [selectedColor]);
+  }, [selectedColor, prefs.calmMotion]);
 
   // Compute fitted board geometry in CSS pixels inside viewport
   const getBoardMetrics = useCallback(() => {
@@ -436,6 +438,13 @@ export const MysteryMosaicStudio: React.FC<MysteryMosaicStudioProps> = ({
       cancelCameraAnim();
       const cz = clamp(targetZ, 1, MAX_ZOOM);
       const cp = clampPan(targetPanX, targetPanY, cz);
+      if (prefs.calmMotion || durationMs <= 0) {
+        zoomRef.current = cz;
+        panRef.current = cp;
+        setZoom(cz);
+        setPan(cp);
+        return;
+      }
       const startZ = zoomRef.current;
       const startX = panRef.current.x;
       const startY = panRef.current.y;
@@ -458,12 +467,12 @@ export const MysteryMosaicStudio: React.FC<MysteryMosaicStudioProps> = ({
       };
       cameraRafRef.current = requestAnimationFrame(step);
     },
-    [cancelCameraAnim, clampPan]
+    [cancelCameraAnim, clampPan, prefs.calmMotion]
   );
 
   const totalCells = grid?.totalCells ?? 0;
   const filledCount = filledSet.size;
-  const progressPct = totalCells > 0 ? Math.min(100, Math.round((filledCount / totalCells) * 100)) : 0;
+  const progressPct = puzzlePercent(filledCount, totalCells);
   const isComplete = totalCells > 0 && filledCount >= totalCells;
 
   const paletteStats = useMemo(() => {
@@ -1828,7 +1837,7 @@ export const MysteryMosaicStudio: React.FC<MysteryMosaicStudioProps> = ({
       : `mystery-${item.mysteryNumber}-mosaic.png`;
     link.href = out.toDataURL('image/png');
     link.click();
-    showToast('Saved high-res mosaic PNG!', 1600);
+    showToast('PNG download requested', 1600);
   }, [grid, backdrop, gridStyle, isComplete, item.secretTitle, item.mysteryNumber, showToast, softBlend, colorLookup]);
 
   // Keyboard shortcuts
@@ -1951,13 +1960,13 @@ export const MysteryMosaicStudio: React.FC<MysteryMosaicStudioProps> = ({
                   {isComplete ? item.secretTitle : mysteryLabel}
                 </h1>
                 {!isComplete && (
-                  <span className="text-[11px] font-medium text-[#74C6A3] truncate hidden sm:inline">
+                  <span className="text-[11px] font-medium text-[#74C6A3] truncate hidden lg:inline">
                     · {item.category}
                   </span>
                 )}
               </div>
               <div className="flex items-center gap-2 mt-0.5">
-                <div className="w-20 sm:w-28 h-1.5 rounded-full bg-white/12 overflow-hidden shrink-0">
+                <div className="hidden lg:block flex-1 max-w-28 h-1.5 rounded-full bg-white/12 overflow-hidden">
                   <div
                     className="h-full rounded-full bg-[#74C6A3] transition-all duration-200"
                     style={{ width: `${progressPct}%` }}
@@ -2078,11 +2087,12 @@ export const MysteryMosaicStudio: React.FC<MysteryMosaicStudioProps> = ({
             <button
               type="button"
               onClick={handleSavePng}
+              aria-label="Download PNG"
               disabled={!grid || filledCount === 0}
               className="min-h-[42px] px-3.5 rounded-xl bg-[#1E4D3B] hover:bg-[#256049] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-35 transition-colors whitespace-nowrap"
             >
               <Download className="w-4 h-4" />
-              <span className="hidden sm:inline">Save</span>
+              <span className="hidden sm:inline">Export PNG</span>
             </button>
           </div>
         </div>
@@ -2178,7 +2188,7 @@ export const MysteryMosaicStudio: React.FC<MysteryMosaicStudioProps> = ({
                     s === 'squares' ? 'dots' : s === 'dots' ? 'diamonds' : 'squares'
                   )
                 }
-                className="md:hidden min-h-[32px] px-2.5 rounded-lg border border-white/15 bg-white/6 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer capitalize"
+                className="md:hidden min-h-[44px] px-2.5 rounded-lg border border-white/15 bg-white/6 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer capitalize"
               >
                 {gridStyle === 'squares' ? (
                   <Square className="w-3 h-3" />
@@ -2200,7 +2210,7 @@ export const MysteryMosaicStudio: React.FC<MysteryMosaicStudioProps> = ({
                       ? 'Brush Mode: tap or drag across tiles (click for Cluster Wand)'
                       : 'Cluster Wand: tap to fill connected matching tiles'
                   }
-                  className={`min-h-[32px] px-2.5 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                  className={`min-h-[44px] px-2.5 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors ${
                     fillTool === 'cluster'
                       ? 'border-[#74C6A3] bg-[#74C6A3]/18 text-[#74C6A3]'
                       : 'border-white/15 bg-white/6 text-[#D6D0C6]'
@@ -2224,10 +2234,10 @@ export const MysteryMosaicStudio: React.FC<MysteryMosaicStudioProps> = ({
                 <button
                   type="button"
                   onClick={handleHint}
-                  className="min-h-[32px] px-2.5 rounded-lg border border-white/15 bg-white/6 hover:border-[#74C6A3] text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                  className="min-h-[44px] px-2.5 rounded-lg border border-white/15 bg-white/6 hover:border-[#74C6A3] text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
                 >
                   <Crosshair className="w-3 h-3 text-[#74C6A3]" />
-                  <span>Find</span>
+                  <span>Hint</span>
                 </button>
               )}
 
@@ -2236,7 +2246,7 @@ export const MysteryMosaicStudio: React.FC<MysteryMosaicStudioProps> = ({
                   type="button"
                   onClick={() => setHideDone((v) => !v)}
                   aria-pressed={hideDone}
-                  className={`min-h-[32px] px-2.5 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer ${
+                  className={`min-h-[44px] px-2.5 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer ${
                     hideDone
                       ? 'border-[#74C6A3] bg-[#74C6A3]/18 text-[#74C6A3]'
                       : 'border-white/15 bg-white/6 text-[#A8A196]'
@@ -2252,7 +2262,7 @@ export const MysteryMosaicStudio: React.FC<MysteryMosaicStudioProps> = ({
                 type="button"
                 onClick={() => setAutoAdvance((v) => !v)}
                 aria-pressed={autoAdvance}
-                className={`min-h-[32px] px-2.5 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer ${
+                className={`min-h-[44px] px-2.5 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer ${
                   autoAdvance
                     ? 'border-[#74C6A3] bg-[#74C6A3]/18 text-[#74C6A3]'
                     : 'border-white/15 bg-white/6 text-[#A8A196]'
@@ -2279,6 +2289,8 @@ export const MysteryMosaicStudio: React.FC<MysteryMosaicStudioProps> = ({
               return (
                 <button
                   key={sw.num}
+                  aria-pressed={isSelected}
+                  aria-label={`${codeLabel} ${sw.name}, ${stat.total - stat.filled} tiles left`}
                   ref={(el) => {
                     if (el) swatchBtnRefs.current.set(sw.num, el);
                     else swatchBtnRefs.current.delete(sw.num);
@@ -2336,7 +2348,12 @@ export const MysteryMosaicStudio: React.FC<MysteryMosaicStudioProps> = ({
                       className="text-[13px] font-bold leading-none tabular-nums"
                       style={{ color: getAccessibleTextColor(sw.hex) }}
                     >
-                      {stat.done ? <Check className="w-4 h-4 stroke-[2.75]" /> : codeLabel}
+                      {stat.done ? <Check className="w-4 h-4 stroke-[2.75]" /> : (
+                        <span className="flex flex-col items-center">
+                          {prefs.cvdAids && <span aria-hidden="true" className="text-[10px]">{getCvdSymbol(sw.num)}</span>}
+                          {codeLabel}
+                        </span>
+                      )}
                     </span>
                   </span>
                 </button>

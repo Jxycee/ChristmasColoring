@@ -1,3 +1,4 @@
+import { puzzlePercent } from '../lib/puzzlePercent';
 import { validatePuzzle } from './puzzleValidation';
 /**
  * Pre-Baked Mask-Reveal Color-by-Number Engine + Happy-Color-Grade Renderer
@@ -952,7 +953,7 @@ export function saveCbnProgress(
     } else if (arr.length === 0) {
       safeRemoveLocalStorage(`cbn_order_${pageId}${suffix}`);
     }
-    const percent = totalCount > 0 ? Math.min(100, Math.round((arr.length / totalCount) * 100)) : 0;
+    const percent = puzzlePercent(arr.length, totalCount);
     const meta: CbnSavedMeta = {
       revision,
       filledCount: arr.length,
