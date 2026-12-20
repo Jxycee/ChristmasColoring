@@ -305,7 +305,7 @@ function StudioAppShell() {
       setSyncingCloud(true);
       try {
         const res = await syncAllLocalProjectsToCloud(targetUser);
-        if (auth.currentUser?.uid !== targetUser.uid) return;
+        if (auth?.currentUser?.uid !== targetUser.uid) return;
         await refreshLocalProjects();
         if (res.failed > 0) {
           setSyncNotice('Some changes remain on this device. Check the gallery for local copies.');
@@ -331,11 +331,12 @@ function StudioAppShell() {
 
   // Listen to Firebase Auth state & run two-way sync (download cloud -> cache locally, AND upload local -> cloud!)
   useEffect(() => {
+    if (!auth) { setAuthLoading(false); return; }
     let unsubCloud: (() => void) | null = null;
     let initialUploadTriggeredForUid: string | null = null;
 
     const retryOnline = () => {
-      if (auth.currentUser) void runCloudUploadSync(auth.currentUser);
+      if (auth?.currentUser) void runCloudUploadSync(auth?.currentUser);
     };
     window.addEventListener('online',retryOnline);
     let previousUid:string|null|undefined;
@@ -358,7 +359,7 @@ function StudioAppShell() {
         setThemePreference(loadThemePreference());
         window.dispatchEvent(new Event('hearth-hue-a11y-change'));
       };
-      if(currentUser?.emailVerified && !isScratchSession()){
+      if(db && currentUser?.emailVerified && !isScratchSession()){
         stateSync.current=connectState(db,currentUser.uid,edition.id,changed,setProgressStatus,setConflict,()=>editing.current);
       }
       changed();
@@ -377,7 +378,7 @@ function StudioAppShell() {
           console.warn('Profile sync skipped:', err);
         });
         unsubCloud = subscribeUserCloudProjects(currentUser.uid, (projects) => {
-          if (auth.currentUser?.uid !== currentUser.uid) return;
+          if (auth?.currentUser?.uid !== currentUser.uid) return;
           setDrawingStatus('Drawing list checked '+new Date().toLocaleTimeString());
           setCloudProjects(projects);
           // Mirror cloud artwork into local IndexedDB for seamless offline iPad access
@@ -389,7 +390,7 @@ function StudioAppShell() {
             initialUploadTriggeredForUid = currentUser.uid;
             void runCloudUploadSync(currentUser, false);
           }
-        },()=>{if(auth.currentUser?.uid===currentUser.uid)setDrawingStatus('Cloud drawings unavailable. Check your connection and reload.')});
+        },()=>{if(auth?.currentUser?.uid===currentUser.uid)setDrawingStatus('Cloud drawings unavailable. Check your connection and reload.')});
       } else {
         setCloudProjects([]);
         initialUploadTriggeredForUid = null;
@@ -530,7 +531,7 @@ function StudioAppShell() {
     let project: SavedProject;
     try {
       project = await resolveProject(card);
-      if ((auth.currentUser?.uid ?? 'local') !== project.ownerId) return;
+      if ((auth?.currentUser?.uid ?? 'local') !== project.ownerId) return;
     } catch {
       setSyncNotice('Artwork changed or unavailable. Check the refreshed gallery.');
       await refreshLocalProjects();
@@ -679,7 +680,7 @@ function StudioAppShell() {
         {user.emailVerified && pendingPuzzles().length===0 && <button className="underline py-2" onClick={()=>{
           if(!window.confirm('Copy guest puzzles from this browser into '+user.email+'? Existing account progress will be skipped.'))return;
           try{
-            if(auth.currentUser?.uid!==user.uid||!stateSync.current)return;
+            if(auth?.currentUser?.uid!==user.uid||!stateSync.current)return;
             const count=stateSync.current.importGuest();
             setSyncNotice('Copied '+count+' guest puzzles. Check progress sync before switching devices.');
           }catch{setSyncNotice('Check connection and available space, then retry copying guest puzzles.')}
@@ -690,9 +691,9 @@ function StudioAppShell() {
           <button className="block p-3 underline" key={card.id} onClick={async()=>{
             if(!window.confirm('Copy '+card.title+' to '+user.email+' and upload it? The guest original will stay here.'))return;
             try{
-              if(auth.currentUser?.uid!==user.uid)return;
+              if(auth?.currentUser?.uid!==user.uid)return;
               await copyGuestDrawing(card,user.uid);
-              if(auth.currentUser?.uid!==user.uid)return;
+              if(auth?.currentUser?.uid!==user.uid)return;
               await refreshLocalProjects();
               await runCloudUploadSync(user);
             }catch{setSyncNotice('Copy interrupted. Check Saved Projects before trying again.')}

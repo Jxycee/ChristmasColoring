@@ -13,7 +13,7 @@ const lessons = [
   ],
   [
     'Come back anytime',
-    'Use Resume on Home to pick up where you left off. Guest art stays in this browser. For other devices, sign in with the same Google account and check Saved Projects.',
+    'Use Resume on Home to pick up where you left off. Guest art stays in this browser. Export a project before switching browsers.',
   ],
 ];
 

@@ -19,7 +19,7 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore';
 import type { User } from 'firebase/auth';
-import { db, handleFirestoreError, OperationType } from './firebase';
+import { db as cloudDb, handleFirestoreError, OperationType } from './firebase';
 import type { LineStyle, SavedProject } from '../types';
 
 // Volumetric limits synchronized verbatim with firebase-blueprint.json & firestore.rules
@@ -374,6 +374,8 @@ export async function fitDataUrlToLimit(
 export async function syncUserProfileToCloud(user: User): Promise<void> {
   if (!user.uid || !user.emailVerified) return;
   const path = `users/${user.uid}`;
+  const db = cloudDb;
+  if (!db) throw Error("Cloud storage is disabled.");
   const ref = doc(db, 'users', user.uid);
   const displayName = (user.displayName || 'Artist').slice(0, 120);
   const email = (user.email || '').slice(0, 254);
@@ -432,6 +434,8 @@ export function subscribeUserCloudProjects(
   onUnavailable?: () => void,
 ): Unsubscribe {
   const path = 'projects';
+  const db = cloudDb;
+  if (!db) throw Error("Cloud storage is disabled.");
   const q = query(collection(db, path), where('ownerId', '==', uid));
 
   return onSnapshot(
@@ -477,7 +481,7 @@ export async function commitStudioProject(
 ): Promise<SavedProject> {
   const id = input.id && ID_REGEX.test(input.id) ? input.id : generateSafeProjectId();
   const title = (input.title.trim() || 'Untitled Sketch').slice(0, MAX_TITLE_LEN);
-  const category = (input.category.trim() || 'Christmas').slice(0, MAX_CATEGORY_LEN);
+  const category = (input.category.trim() || 'Custom Art').slice(0, MAX_CATEGORY_LEN);
   const stockPageId = (input.stockPageId || '').slice(0, MAX_STOCK_ID_LEN);
   const now = Date.now();
   // Save full-fidelity version to local IndexedDB immediately
@@ -546,6 +550,8 @@ export async function uploadCommittedProject(input: SavedProject, user: User): P
   } = input;
   // The legacy cloud schema identifies stock art by ID alone.
   if (input.stockAsset && input.stockAsset !== findStockPageById(stockPageId)?.imageUrl) return false;
+  const db = cloudDb;
+  if (!db) throw Error("Cloud storage is disabled.");
   const ref = doc(db, 'projects', id);
   const thumbnailDataUrl = await fitDataUrlToLimit(
     input.thumbnailDataUrl,

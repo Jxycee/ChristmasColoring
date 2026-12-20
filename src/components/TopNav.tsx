@@ -1,3 +1,4 @@
+import { cloudEnabled } from '../lib/firebase';
 import { ComfortButton } from './ComfortButton';
 import { edition } from '../data/edition';
 import React from 'react';
@@ -93,7 +94,7 @@ export const TopNav: React.FC<TopNavProps> = ({
             {isDarkMode ? <Sun className="w-4 h-4 text-[#F2C76E]" /> : <Moon className="w-4 h-4" />}
           </button>
 
-          {authLoading ? (
+          {!cloudEnabled ? <span className="text-xs">On device</span> : authLoading ? (
             <span className="text-xs text-[#7A746B] dark:text-[#9E978C] whitespace-nowrap">Loading…</span>
           ) : user ? (
             <button

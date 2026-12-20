@@ -59,6 +59,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     setVisibleCount(PAGE_BATCH_SIZE);
   };
 
+  if (!STOCK_COLORING_PAGES.length) return <main className="max-w-7xl mx-auto px-6 py-12"><h1 className="text-2xl font-bold mb-3">Freehand Books</h1><p>This book is waiting for its first pages. Start a blank sheet from Home or import a picture in Custom Art.</p></main>;
+
   return (
     <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
       {/* Header & Search Controls */}

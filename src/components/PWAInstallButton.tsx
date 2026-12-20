@@ -1,3 +1,5 @@
+import { cloudEnabled } from '../lib/firebase';
+import {edition} from '../data/edition';
 import React, { useState } from 'react';
 import { Download, RefreshCw, Share, Smartphone, WifiOff, X } from 'lucide-react';
 import { useOnlineStatus, usePWAInstall } from '../hooks/usePWA';
@@ -57,7 +59,7 @@ export const PWAInstallButton: React.FC = () => {
                     id="ios-install-title"
                     className="font-display text-lg font-semibold tracking-tight"
                   >
-                    Install Hearth &amp; Hue on iPad
+                    Install {edition.appName} on iPad
                   </h3>
                   <p className="mt-1 text-xs text-[#6B655D] dark:text-[#A8A196]">
                     One fullscreen app that auto-updates and syncs your drawings.
@@ -100,8 +102,9 @@ export const PWAInstallButton: React.FC = () => {
                     3
                   </span>
                   <span>
-                    Open the new icon and tap <strong>Sign In</strong> with Google—all your
-                    drawings will sync automatically and future app updates will refresh in place.
+                    {cloudEnabled
+                      ? 'Sign in with the same Google account in both places. Check Saved Projects before switching.'
+                      : 'Open the new icon before drawing. Safari and the Home Screen app keep separate local saves.'}
                   </span>
                 </li>
               </ol>

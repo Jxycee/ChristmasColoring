@@ -4,7 +4,7 @@ import path from 'node:path';
 const ROOT = process.cwd();
 const CBN_ASSETS = path.join(ROOT, 'src', 'assets', 'cbn');
 const PUB_CBN = path.join(ROOT, 'public', 'assets', 'cbn');
-const OUT_TS = path.join(ROOT, 'src', 'data', 'colorByNumberPages.ts');
+const OUT_TS = path.join(ROOT, 'src', 'collection', 'colorByNumberPages.ts');
 
 const CORE_PAGES = [
   { id: 'cbn-cozy-fireplace-scene', title: 'Cozy Fireplace & Cat', category: 'Cozy Winter', description: 'Warm stone hearth, Christmas tree, and a sleeping ginger tabby.' },
@@ -87,4 +87,4 @@ export const COLOR_BY_NUMBER_PAGES: ColorByNumberPageDef[] = ${JSON.stringify(re
 `;
 
 fs.writeFileSync(OUT_TS, ts);
-console.log(`Synced ${records.length} Color-by-Number pages to src/data/colorByNumberPages.ts`);
+console.log(`Synced ${records.length} Color-by-Number pages to src/collection/colorByNumberPages.ts`);

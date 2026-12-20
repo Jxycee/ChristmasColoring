@@ -1,3 +1,4 @@
+import { edition } from '../data/edition';
 import { ReadingTools } from './ReadingTools';
 import { Bookshop } from './Bookshop';
 import React, { useMemo, useState } from 'react';
@@ -143,7 +144,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onStartStockPage,
   onStartBlankCanvas,
 }) => {
-  const [surpriseMode, setSurpriseMode] = useState<SurpriseMode>('freehand');
+  const [surpriseMode, setSurpriseMode] = useState<SurpriseMode>(STOCK_COLORING_PAGES.length ? 'freehand' : 'numbers');
 
   const [dealingFeedback, setDealingFeedback] = useState(false);
 
@@ -290,11 +291,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
     const top = active.slice(0, 3);
     if (!top.length) {
-      const starters = [
-        STOCK_COLORING_PAGES.find((p) => p.category === 'Cozy Winter'),
-        STOCK_COLORING_PAGES.find((p) => p.category === 'Weenie Dogs'),
-        STOCK_COLORING_PAGES.find((p) => p.category === 'Cute Couples'),
-      ].filter((p): p is StockColoringPage => Boolean(p));
+      const preferred = edition.starters.map(category => STOCK_COLORING_PAGES.find(p => p.category === category))
+        .filter((page): page is StockColoringPage => Boolean(page));
+      const starters = new Set([...preferred, ...STOCK_COLORING_PAGES]);
 
       for (const page of starters) {
         if (top.length >= 3) break;
@@ -482,7 +481,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         {/* ═══════════════════════════════════════════════════════════════════
             BEAT 1: ASYMMETRIC HERO STAGE (8:4) — DAILY PICK + SURPRISE ME
            ═══════════════════════════════════════════════════════════════════ */}
-        <section
+        {(dailyPick || STOCK_COLORING_PAGES.length > 0) && <section
           aria-label="Daily Pick and Randomizer"
           className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-stretch"
         >
@@ -693,7 +692,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     { id: 'mystery', label: 'Mystery' },
                   ] as const
                 ).map((tab) => {
-                  const active = surpriseMode === tab.id;
+                  if (!uncoloredPools[tab.id].length && !(tab.id === 'freehand' ? STOCK_COLORING_PAGES : tab.id === 'numbers' ? COLOR_BY_NUMBER_PAGES : MYSTERY_MOSAIC_ITEMS).length) return null;
+                    const active = surpriseMode === tab.id;
                   return (
                     <button
                       key={tab.id}
@@ -730,7 +730,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               </p>
             </div>
           </div>
-        </section>
+        </section>}
 
         {/* ═══════════════════════════════════════════════════════════════════
             BEAT 2: CONTINUE COLORING STRIP + STITCHED QUICK-START TILES
@@ -741,7 +741,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               id="continue-coloring-heading"
               className="font-display text-2xl sm:text-[26px] font-semibold text-[#1F1C18] dark:text-[#F2ECE2]"
             >
-              {continueItems[0]?.kind === 'starter-sheet' ? 'Pick Your First Page' : 'Continue Coloring'}
+              {!continueItems.length ? 'Start Creating' : continueItems[0]?.kind === 'starter-sheet' ? 'Pick Your First Page' : 'Continue Coloring'}
             </h2>
             <button
               type="button"
@@ -755,7 +755,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
           <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-stretch">
             {/* Left 9 Cols: 3 Tactile Art-Mat Progress Cards */}
-            <div className="md:col-span-9 grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div hidden={!continueItems.length} className="md:col-span-9 grid grid-cols-1 sm:grid-cols-3 gap-4">
               {continueItems.map((item) => {
                 const pct =
                   item.kind === 'cbn-progress' || item.kind === 'mosaic-progress' ? item.percent : null;
@@ -830,7 +830,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </div>
 
             {/* Right 3 Cols: Stitched-Notebook Quick-Start Tiles (Blank Sheet & Photo to Ink) */}
-            <div className="md:col-span-3 grid grid-cols-2 gap-3">
+            <div className={`${continueItems.length ? "md:col-span-3" : "md:col-span-12"} grid grid-cols-2 gap-3`}>
               <button
                 type="button"
                 onClick={onStartBlankCanvas}

@@ -55,7 +55,7 @@ export function Bookshop({ owner, projects, volumes, categories }: Props) {
     }
   });
 
-  const [tab, setTab] = useState(0);
+  const [tab, setTab] = useState(() => Math.max(0, categories.findIndex(group => group.length)));
   const [target, setTarget] = useState<Volume | null>(null);
   const choices = useMemo(
     () => drawings(projects, target ? null : new Set(Object.values(covers))),
@@ -141,11 +141,11 @@ export function Bookshop({ owner, projects, volumes, categories }: Props) {
           <div className="volumes">{volumes.map((book) => volume(book, false))}</div>
         </div>
       </section>
-      <section className="shelf-catalog" aria-label="Category books">
+      {categories.some(group => group.length) && <section className="shelf-catalog" aria-label="Category books">
         <div className="shelf-heading">
           <h2>Browse the shelves</h2>
           <div>
-            {volumes.map((v, i) => (
+            {volumes.map((v, i) => categories[i].length > 0 && (
               <button type="button" key={v.id} aria-pressed={tab === i} onClick={() => setTab(i)}>
                 {['Freehand', 'By number', 'Mysteries'][i]}
               </button>
@@ -153,7 +153,7 @@ export function Bookshop({ owner, projects, volumes, categories }: Props) {
           </div>
         </div>
         <div className="little-books">{categories[tab].map((book) => volume(book, true))}</div>
-      </section>
+      </section>}
       <dialog
         ref={dialog}
         className="cover-dialog"
@@ -170,7 +170,7 @@ export function Bookshop({ owner, projects, volumes, categories }: Props) {
         <h2 id="cover-heading">Cover for {target?.title}</h2>
         <p>
           Choose a saved drawing or completed puzzle. The title stays on top. Your choice follows the
-          artwork. Sign in to sync new cover choices.
+          artwork. Guest choices stay in this browser.
         </p>
         {error && <p role="alert">{error}</p>}
         {target && (

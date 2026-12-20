@@ -1,3 +1,4 @@
+import { cloudEnabled } from '../lib/firebase';
 import { COLOR_BY_NUMBER_PAGES, type ColorByNumberPageDef } from '../data/colorByNumberPages';
 import { readCbnSavedMeta } from '../lib/colorByNumber';
 import { MYSTERY_MOSAIC_ITEMS, readMosaicSavedMeta, type MysteryMosaicItem } from '../lib/mysteryMosaic';
@@ -392,7 +393,7 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
                         const list = Array.isArray(parsed?.projects) ? parsed.projects : Array.isArray(parsed) ? parsed : [];
                         setPendingRestore({ text, count: list.length });
                       } catch {
-                        setVaultNotice('That file is not a valid Hearth & Hue Vault backup.');
+                        setVaultNotice('That file is not a valid '+edition.appName+' Vault backup.');
                       }
                       e.target.value = '';
                     }}
@@ -462,7 +463,7 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
         </div>
       )}
 
-      {!user && (
+      {!user && cloudEnabled && (
         <div className="mb-8 rounded-2xl border border-[#E6E2DA] dark:border-[#302D29] bg-white dark:bg-[#1D1C1A] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <p className="text-sm font-semibold text-[#1F1D1B] dark:text-[#F3F0EA]">

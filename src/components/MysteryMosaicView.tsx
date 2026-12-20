@@ -237,6 +237,8 @@ export const MysteryMosaicView: React.FC<MysteryMosaicViewProps> = ({
     return <Square className="w-3 h-3" />;
   };
 
+  if (!MYSTERY_MOSAIC_ITEMS.length) return <main className="max-w-7xl mx-auto px-6 py-12"><h1 className="text-2xl font-bold mb-3">Mystery Mosaics</h1><p>This book is waiting for its first pages. Start a blank sheet from Home or import a picture in Custom Art.</p></main>;
+
   return (
     <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-8">
       {/* Editorial Zero-Spoiler Hero Banner */}

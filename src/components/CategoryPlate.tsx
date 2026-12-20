@@ -1,3 +1,4 @@
+import { edition } from '../data/edition';
 import React from 'react';
 import { Plate } from './NookArt';
 
@@ -7,9 +8,9 @@ const cream = '#fff2cf',
   green = '#21786b',
   ink = '#342333';
 function animal(title: string) {
-  const dog = title === 'Weenie Dogs',
-    cat = title === 'Cats',
-    bunny = title === 'Critters';
+  const dog = title === 'dog',
+    cat = title === 'cat',
+    bunny = title === 'rabbit';
   const fur = dog ? '#a95638' : cat ? '#eaa454' : bunny ? '#efe2ca' : '#e7af73';
   return (
     <g>
@@ -42,12 +43,12 @@ function animal(title: string) {
 
 function motif(title: string) {
   switch (title) {
-    case 'Cozy Hamsters':
-    case 'Cats':
-    case 'Critters':
-    case 'Weenie Dogs':
+    case 'hamster':
+    case 'cat':
+    case 'rabbit':
+    case 'dog':
       return animal(title);
-    case 'Cozy Winter':
+    case 'snowman':
       return (
         <>
           <circle r="47" cy="31" fill={cream} />
@@ -61,7 +62,7 @@ function motif(title: string) {
           <path d="M-13 -18h1M12 -18h1M-5 36h1M-5 51h1" strokeWidth="7" />
         </>
       );
-    case 'Christmas':
+    case 'tree':
       return (
         <>
           <path d="M-10 63V24H10V63" fill="#8d4430" />
@@ -76,7 +77,7 @@ function motif(title: string) {
           ))}
         </>
       );
-    case 'Holiday Baking':
+    case 'cookie':
       return (
         <>
           <path
@@ -94,7 +95,7 @@ function motif(title: string) {
           <circle cy="21" r="7" fill={green} />
         </>
       );
-    case 'Cute Couples':
+    case 'hearts':
       return (
         <>
           {[-1, 1].map((side) => (
@@ -107,15 +108,15 @@ function motif(title: string) {
           ))}
         </>
       );
-    case '2000s Fall':
-    case '2000s Halloween':
+    case 'pumpkin':
+    case 'jack-o-lantern':
       return (
         <>
           <path d="M-8 -24Q0 -56 18 -58L24 -47Q7 -43 9 -21" fill={green} />
           {[-31, 31, 0].map((x) => (
             <ellipse key={x} cx={x} cy="11" rx="34" ry="45" fill={x ? '#e97129' : '#ff9e2f'} />
           ))}
-          {title.endsWith('Halloween') && (
+          {title === 'jack-o-lantern' && (
             <path
               d="M-36 4L-24 -12L-14 6ZM36 4L24 -12L14 6ZM-38 17L-17 23V31H-6V25L37 17Q4 66 -38 17"
               fill={ink}
@@ -123,7 +124,7 @@ function motif(title: string) {
           )}
         </>
       );
-    case 'Home Layouts':
+    case 'house':
       return (
         <>
           <path d="M-52 -9V52H52V-9L0 -54Z" fill={cream} />
@@ -133,7 +134,7 @@ function motif(title: string) {
           <path d="M-42 8h17v22h-17ZM42 8h-17v22h17Z" fill={gold} />
         </>
       );
-    case 'Flowers':
+    case 'flowers':
       return (
         <>
           {[0, 45, 90, 135, 180, 225, 270, 315].map((a) => (
@@ -149,7 +150,7 @@ function motif(title: string) {
 
 // A bound-in illustration stays behind any custom jacket, even offline.
 export function CategoryPlate({ title, kind }: { title: string; kind: number }) {
-  const art = motif(title);
+  const art = motif(edition.covers?.[title] ?? '');
   if (!art) return <Plate kind={kind} />;
   return (
     <svg aria-hidden="true" viewBox="0 0 240 325" preserveAspectRatio="xMidYMid slice">

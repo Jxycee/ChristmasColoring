@@ -9,15 +9,8 @@ export type AppView =
   | 'custom'
   | 'studio';
 
-export type ColoringCategory =
-  | 'Cute Couples'
-  | 'Holiday Baking'
-  | 'Christmas'
-  | 'Cozy Winter'
-  | 'Weenie Dogs'
-  | 'Cozy Hamsters'
-  | '2000s Fall'
-  | '2000s Halloween';
+// Collections supply their own names; 'All' is reserved for the filter.
+export type ColoringCategory = string;
 
 export type LineStyle = 'bold' | 'fine' | 'standard';
 

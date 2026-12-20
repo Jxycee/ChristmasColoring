@@ -20,12 +20,19 @@ export default defineConfig(({mode, command}) => {
     plugins: [
       synthetic && syntheticEdition(synthetic),
       {
+        name: 'edition-title',
+        transformIndexHtml(html) {
+          const title = selected.appName.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;');
+          return html.replaceAll('Hearth & Hue', () => title);
+        },
+      },
+      {
         name: 'immutable-artwork',
         apply: 'build',
         transform(source, id) {
-          if (!/\/data\/(stockCatalog|colorByNumberPages)\.ts$/.test(id)) return;
+          if (!/\/collection\/(stockCatalog|colorByNumberPages)\.ts$/.test(id)) return;
           const files = new Map<string, string>();
-          return source.replace(/(['"])(\/(?:src\/assets\/images|assets\/cbn)\/[^'"]+)\1/g,
+          return source.replace(/(['"])(\/(?:src\/collection\/art|src\/assets\/images|assets\/cbn)\/[^'"]+)\1/g,
             (_, quote, url: string) => {
               if (!files.has(url)) {
                 const root = url.startsWith('/src/') ? '.' : 'public';
