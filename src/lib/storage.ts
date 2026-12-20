@@ -228,9 +228,9 @@ export async function deleteLocalProjectHistory(projectId: string): Promise<void
   }
 }
 
-export async function exportLocalVaultBackup(ownerId: string): Promise<string> {
+export async function exportLocalVaultBackup(ownerId: string, projectId?: string): Promise<string> {
   if (isScratchSession()) throw Error('Practice session');
-  return capture(await openLocalDb(), ownerId);
+  return capture(await openLocalDb(), ownerId, projectId);
 }
 
 export async function importLocalVaultBackup(jsonText: string, ownerId: string): Promise<number> {

@@ -955,7 +955,7 @@ export const FinishKeepsakeModal: React.FC<FinishKeepsakeModalProps> = ({
                     </h3>
                     <p className="text-sm text-[#5C574F] dark:text-[#A8A196] mt-1">
                       Capture twinkling lights, falling snow, and animated
-                      shimmer strokes in a smooth 4-second looping video.
+                      shimmer strokes in a 4-second video (MP4 or WebM, depending on your browser). PNG and JPEG save a still image.
                     </p>
                   </div>
                   <span className="px-2.5 py-1 rounded-lg bg-[#F2EFE9] dark:bg-[#282623] text-[#5C574F] dark:text-[#B5AEA4] text-xs font-semibold tabular-nums shrink-0">

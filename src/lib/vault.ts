@@ -51,17 +51,19 @@ function progress() {
   );
 }
 
-export async function capture(db: IDBDatabase, owner: string) {
+export async function capture(db: IDBDatabase, owner: string, projectId?: string) {
   if (!owner) throw Error('Choose an owner');
   // Legacy puzzles belong to the device, not to a signed-in account.
-  const puzzles = owner === 'local' ? progress() : {};
+  const includePuzzles = projectId === undefined && owner === 'local';
+  const puzzles = includePuzzles ? progress() : {};
   const tx = db.transaction(['projects', 'project_history']);
-  const p = tx.objectStore('projects').getAll();
-  const h = tx.objectStore('project_history').getAll();
+  const p = tx.objectStore('projects').getAll(projectId);
+  const h = tx.objectStore('project_history').getAll(projectId);
   await finished(tx);
   const projects = (p.result as SavedProject[])
     .filter((row) => row.ownerId === owner)
     .map((row) => ({ ...row, fxLayerJson: row.fxLayerJson ?? '' }));
+  if (projectId !== undefined) requireValid(projects.length === 1 && !projects[0].pendingDelete);
   const ids = new Set(projects.map((row) => row.id));
   const histories = (h.result as PersistedProjectHistory[])
     .filter((row) => ids.has(row.projectId))
@@ -71,7 +73,7 @@ export async function capture(db: IDBDatabase, owner: string) {
       undoFxSnapshots: row.undoFxSnapshots ?? row.undoSnapshots.map(() => ''),
       redoFxSnapshots: row.redoFxSnapshots ?? row.redoSnapshots.map(() => ''),
     }));
-  if (owner === 'local' && JSON.stringify(progress()) !== JSON.stringify(puzzles))
+  if (includePuzzles && JSON.stringify(progress()) !== JSON.stringify(puzzles))
     throw Error('Puzzle changed');
   const stock = await stockRevisions(projects);
   const body = { version: 2, edition: 'hearth', owner, projects, histories, puzzles, stock };

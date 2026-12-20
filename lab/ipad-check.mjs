@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { build } from 'esbuild';
 
 export async function ipadCheck(browser, origin) {
@@ -99,8 +99,25 @@ export async function ipadCheck(browser, origin) {
       await choose.tap();
       await choose.waitFor({ state: 'hidden' });
       if (index === 1) {
+        await page.locator('[title^="Tap to browse"]').tap();
+        await page
+          .getByRole('button', { name: /^Recent(ly used)?\s*\d/ })
+          .first()
+          .tap();
+        await choose.tap();
+        await button('Enter Focus Mode').tap();
+        await button('Show Tools').tap();
+        console.log('PASS recent brush and freehand focus');
         const rect = await surface.boundingBox();
         await page.touchscreen.tap(rect.x + rect.width * 0.45, rect.y + rect.height * 0.42);
+        await page.locator('[title^="Tap to browse"]').tap();
+        await page.getByLabel('Search brushes').fill('Drifting Snowfall');
+        await button('Choose Drifting Snowfall from preview').tap();
+        const unlock = page.getByText('Use Freehand for FX', {exact:true});
+        if(await unlock.isVisible()) await unlock.tap();
+        await page.waitForTimeout(350);
+        const fxRect = await surface.boundingBox();
+        await page.touchscreen.tap(fxRect.x+fxRect.width/2,fxRect.y+fxRect.height/2);
         await page.getByLabel('Artwork title').fill('Synthetic bear drawing');
       }
       await page.goBack();
@@ -113,6 +130,17 @@ export async function ipadCheck(browser, origin) {
     await page.getByRole('heading', { name: 'The Coloring Bookshop' }).waitFor();
     await button('Sign In').waitFor();
     await button('Hearth & Hue').waitFor();
+    await button('Quick tour').tap();
+    await button('Next').tap();
+    await button('Previous').tap();
+    await button('Next').tap();
+    await button('Next').tap();
+    await button('Start exploring').tap();
+    const sound = page.getByLabel('Reading nook sounds');
+    await sound.selectOption('rain');
+    await page.getByLabel('Ambience volume').waitFor();
+    await sound.selectOption('off');
+    console.log('PASS tour and optional audio controls');
     for (const tab of ['By number', 'Mysteries', 'Freehand']) {
       await button(tab).tap();
       assert.equal(await page.locator('.jacket > svg').count(), 4);
@@ -169,20 +197,26 @@ export async function ipadCheck(browser, origin) {
     await button('Close accessibility and shortcuts modal').tap();
     await button('Color by Number').tap();
     await page.getByLabel('Sort puzzles').selectOption('few');
-    await page.getByText('Two Panels', {exact:true}).first().tap();
+    await page.getByText('Two Panels', { exact: true }).first().tap();
     await page.locator('[aria-label="Find next region"]:enabled').waitFor();
-    await page.getByText('#1 Clay', {exact:false}).first().waitFor();
-    await page.touchscreen.tap(235,559);
-    await page.getByText('50%', {exact:false}).first().waitFor();
+    await page.getByText('#1 Clay', { exact: false }).first().waitFor();
+    await button('Enter puzzle focus').tap();
+    await button('Back to Color by Number gallery').waitFor({ state: 'hidden' });
+    await button('Exit puzzle focus').tap();
+    await page.waitForTimeout(350);
+    await page.touchscreen.tap(235, 559);
+    await page.getByText('50%', { exact: false }).first().waitFor();
     await button('Back to Color by Number gallery').tap();
     await button('Home').tap();
     await page.reload();
-    await page.getByRole('button',{name:/Two Panels.*Resume.*50%/}).tap();
-    await page.getByText('50%', {exact:false}).first().waitFor();
+    await page.getByRole('button', { name: /Two Panels.*Resume.*50%/ }).tap();
+    await page.getByText('50%', { exact: false }).first().waitFor();
     await button('Download PNG').waitFor();
     await button('Back to Color by Number gallery').tap();
     await button('Home').tap();
-    console.log('PASS brush keyword order, shape sort control, touch fill, resume after reload and export control');
+    console.log(
+      'PASS brush keyword order, shape sort control, touch fill, resume after reload and export control',
+    );
     await page.evaluate(() => {
       localStorage.setItem(
         'cbn_meta_sample-panels',
@@ -222,6 +256,39 @@ export async function ipadCheck(browser, origin) {
     await page.getByText('Synthetic bear drawing', { exact: true }).first().waitFor();
     await saved.getByText('1 of 385 shapes', { exact: false }).waitFor();
     await saved.getByText('Mystery #01', { exact: true }).waitFor();
+    const card = page.getByRole('button', { name: 'Mark finished' }).first();
+    await card.tap();
+    await page.getByRole('button', { name: /Finished artwork/ }).tap();
+    await page.reload();
+    await button('Unmark finished').waitFor();
+    const download = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Editable file' }).first().tap();
+    const path = await (await download).path();
+    const data = JSON.parse(readFileSync(path, 'utf8'));
+    assert.equal(data.projects.length, 1);
+    assert.deepEqual(data.puzzles, {});
+    assert(data.projects[0].paintLayerDataUrl);
+    assert.equal(data.histories.length, 1);
+    assert(JSON.parse(data.projects[0].fxLayerJson).some(stroke=>stroke.type==='snowfall'));
+    await page.screenshot({path:'.scratch-qa/finished.png',scale:'css'});
+    await page.getByTitle('Vault Backup & Restore').tap();
+    await page
+      .locator('input[type=file]')
+      .setInputFiles({ name: 'project.json', mimeType: 'application/json', buffer: readFileSync(path) });
+    await button('Confirm Restore').tap();
+    await page.getByText('Recovered copy', { exact: true }).first().waitFor();
+    const recovered = page.locator('article').filter({hasText:'Recovered copy'}).first();
+    const second = page.waitForEvent('download');
+    await recovered.getByText('Editable file').tap();
+    const restored=JSON.parse(readFileSync(await (await second).path(),'utf8'));
+    for(const field of ['paintLayerDataUrl','customLineArtDataUrl','fxLayerJson','paper']){
+      assert.equal(restored.projects[0][field]===data.projects[0][field],true,field);
+    }
+    assert.deepEqual(restored.histories[0].undoSnapshots===undefined,false);
+    for(const field of ['undoSnapshots','redoSnapshots','undoFxSnapshots','redoFxSnapshots']){
+      assert.equal(JSON.stringify(restored.histories[0][field])===JSON.stringify(data.histories[0][field]),true,field);
+    }
+    console.log('PASS finished bookmark and exact paint, paper, custom lines, snowfall FX and history round trip');
     await button('Color by Number').tap();
     await page.getByText('1 in progress', { exact: false }).first().waitFor();
     await page.goBack();
@@ -234,6 +301,8 @@ export async function ipadCheck(browser, origin) {
     await page.getByRole('button', { name: 'Find next region' }).waitFor();
     await page.goto(origin + '/#/mysteries/mystery-sample-panels');
     await button('More colors').waitFor();
+    await button('Enter puzzle focus').tap();
+    await button('Exit puzzle focus').tap();
     const strip = page.getByRole('group', { name: 'Mosaic colors' });
     await strip.evaluate((el) => (el.style.maxWidth = '62px'));
     await button('More colors').tap();

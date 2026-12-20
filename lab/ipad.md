@@ -15,6 +15,9 @@ Record the model, iPadOS version, Apple Pencil model, screen orientation and Saf
 - [ ] Repeat with Bear.png and Pets & Fur. Try Fine and Bold. Compare the muzzle, ears and fur. Check Flower.png and House.png with the regular presets.
 - [ ] At Fit, check that all four page corners clear the brush controls. Scroll to Clear. Cancel it. Select a brush by tapping its stroke preview.
 - [ ] Use real Pencil pressure, tilt, palm contact, pinch and two-finger pan. Check Stay in Lines and then Freehand. Try animated snow and watercolor. Watch for gaps, lag or unintended marks.
+- [ ] Try Quick tour and select Gentle Rain. Move the volume slider, then choose Sound Off.
+- [ ] In Brush Studio, choose a pencil and check Recently used. Toggle Focus Mode and Show Tools. Add Drifting Snowfall in Freehand. In Finish, try the four-second loop export and check for motion in the saved video. Record whether this device offers MP4 or WebM.
+- [ ] In Saved Projects, mark the drawing finished and filter Finished artwork. Download Editable file. Use Vault > Restore from Backup with that JSON in the same guest profile. Check that both the original and recovered copy remain available. Verify paint, snowfall and Undo in the copy.
 - [ ] Name the drawing. Immediately use Safari Back. Reopen it from Saved Projects, undo and redo, then export PNG. Compare with the drawing.
 - [ ] From Home, tap the gold picture button on Freehand Books. Pick your saved drawing. Rotate, reload and check the title and cover. Set a separate cover for Cozy Winter, then restore the original on the main book and check that Cozy Winter keeps its cover.
 - [ ] Color part of Two Panels and Mystery #01. Check Saved Projects for all three modes. Open the puzzle links again after reloading.

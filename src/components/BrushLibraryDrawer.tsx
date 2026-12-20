@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Cookie,
+  Clock, Cookie,
   Flame,
   Gem,
   Grid2X2,
@@ -36,13 +36,14 @@ interface BrushLibraryDrawerProps {
   activeBrushType: BrushType;
   activeColor: string;
   favorites: BrushType[];
+  recent: BrushType[];
   onSelectBrush: (type: BrushType) => void;
   onToggleFavorite: (type: BrushType) => void;
   onResetFavorites: () => void;
   onClose: () => void;
 }
 
-type LibraryTab = 'favorites' | 'all' | BrushCategory;
+type LibraryTab = 'recent' | 'favorites' | 'all' | BrushCategory;
 
 const CORE_TOOL_SET = new Set<BrushType>(['blender', 'fill', 'eraser', 'eyedropper']);
 
@@ -74,9 +75,14 @@ const CATEGORY_THEMES: Record<LibraryTab, CategoryTheme> = {
     darkBorder: 'rgba(245, 184, 76, 0.42)',
     darkText: '#F8C96D',
   },
+  recent: {
+    label:'Recently used', shortLabel:'Recent', description:'Your last four brushes on this device.',
+    icon:Clock,accentHex:'#237660',lightBg:'#edf6ee',lightBorder:'#b4d9c6',lightText:'#174438',
+    darkBg:'#14392c',darkBorder:'#2d7458',darkText:'#a1e5ba',
+  },
   all: {
     label: 'All Brushes',
-    shortLabel: 'All 76',
+    shortLabel: 'All',
     description: 'Every studio medium, texture, metallic foil, and 60 fps animated effect.',
     icon: Grid2X2,
     accentHex: '#1E5B43',
@@ -182,6 +188,7 @@ const CATEGORY_THEMES: Record<LibraryTab, CategoryTheme> = {
 
 const SIDEBAR_ORDER: LibraryTab[] = [
   'favorites',
+  'recent',
   'all',
   'classic',
   'metals',
@@ -549,7 +556,7 @@ export const BrushLibraryDrawer: React.FC<BrushLibraryDrawerProps> = ({
   open,
   activeBrushType,
   activeColor,
-  favorites,
+  favorites, recent,
   onSelectBrush,
   onToggleFavorite,
   onResetFavorites,
@@ -578,7 +585,7 @@ export const BrushLibraryDrawer: React.FC<BrushLibraryDrawerProps> = ({
 
   const categoryCounts = useMemo(() => {
     const counts: Record<LibraryTab, number> = {
-      favorites: favorites.length,
+      favorites: favorites.length, recent: recent.length,
       all: BRUSH_PRESETS.length,
       classic: 0,
       metals: 0,
@@ -592,7 +599,7 @@ export const BrushLibraryDrawer: React.FC<BrushLibraryDrawerProps> = ({
       counts[p.category] = (counts[p.category] || 0) + 1;
     }
     return counts;
-  }, [favorites.length]);
+  }, [favorites.length,recent.length]);
 
   const filteredPresets = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -610,8 +617,8 @@ export const BrushLibraryDrawer: React.FC<BrushLibraryDrawerProps> = ({
         return q.split(/\s+/).every((word) => hay.includes(word));
       });
     }
-    if (activeTab === 'favorites') {
-      return favorites
+    if (activeTab === 'favorites'||activeTab==='recent') {
+      return (activeTab==='recent'?recent:favorites)
         .map((id) => BRUSH_PRESETS.find((b) => b.id === id))
         .filter((b): b is BrushPreset => Boolean(b));
     }
@@ -619,7 +626,7 @@ export const BrushLibraryDrawer: React.FC<BrushLibraryDrawerProps> = ({
       return BRUSH_PRESETS;
     }
     return BRUSH_PRESETS.filter((b) => b.category === activeTab);
-  }, [activeTab, favorites, searchQuery]);
+  }, [activeTab, favorites, recent, searchQuery]);
 
   const currentTheme = CATEGORY_THEMES[activeTab];
 
@@ -985,7 +992,7 @@ export const BrushLibraryDrawer: React.FC<BrushLibraryDrawerProps> = ({
                   >
                     <Search className="w-5 h-5" />
                   </div>
-                  <p className="text-sm font-semibold">No brushes match &ldquo;{searchQuery}&rdquo;</p>
+                  <p className="text-sm font-semibold">{activeTab==='recent'&&!searchQuery?'Choose a brush to start your recent list.':'No matching brushes'}</p>
                   <p
                     className={`text-xs mt-1 leading-relaxed ${
                       isDark ? 'text-[#A39C92]' : 'text-[#6E675E]'

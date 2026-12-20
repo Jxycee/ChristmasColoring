@@ -1,3 +1,4 @@
+import { FocusSwitch, FinishRibbon } from './ReadingTools';
 import { puzzlePercent } from '../lib/puzzlePercent';
 import { ComfortButton } from './ComfortButton';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -1020,6 +1021,7 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
 
   const totalRegions = puzzle?.regions.length ?? 0;
   const filledCount = filledIds.size;
+  const [focused,setFocused] = useState(false);
   const progressPct =
     puzzlePercent(filledCount, totalRegions);
   const isComplete = totalRegions > 0 && filledCount >= totalRegions;
@@ -1876,7 +1878,7 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
   return (
     <div className="fixed inset-0 z-40 h-[100dvh] flex flex-col bg-[#EEEAE2] dark:bg-[#0F0E0D] text-[#1F1D1B] dark:text-[#F3F0EA] select-none overflow-hidden transition-colors">
       {/* Streamlined Calm Studio Header (Zero Button Bloat) */}
-      <header className="pt-[env(safe-area-inset-top)] bg-[#FAF9F7]/96 dark:bg-[#171614]/96 backdrop-blur-md border-b border-[#E3DFD6] dark:border-[#2A2724] shrink-0 z-20">
+      <header hidden={focused} className="pt-[env(safe-area-inset-top)] bg-[#FAF9F7]/96 dark:bg-[#171614]/96 backdrop-blur-md border-b border-[#E3DFD6] dark:border-[#2A2724] shrink-0 z-20">
         <div className="h-14 sm:h-[60px] px-2.5 sm:px-4 flex items-center justify-between gap-2">
           {/* Left: Back + Title + Live Progress Bar */}
           <div className="flex items-center gap-2.5 min-w-0 flex-1">
@@ -2159,6 +2161,7 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
         <footer className="pb-[max(0.65rem,env(safe-area-inset-bottom))] pt-2 px-3 sm:px-4 bg-[#FAF9F7]/96 dark:bg-[#171614]/96 backdrop-blur-md border-t border-[#E3DFD6] dark:border-[#2A2724] shrink-0 z-20">
           {/* Compact Active Color Context Bar */}
           <div className="max-w-5xl mx-auto flex items-center justify-between gap-2 pb-2 text-xs">
+            <FocusSwitch active={focused} toggle={()=>setFocused(v=>!v)}/>
             <div className="flex items-center gap-2 min-w-0">
               {activeSwatch && !isComplete ? (
                 <>
@@ -2185,7 +2188,7 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
               )}
             </div>
 
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className={focused ? "hidden" : "flex items-center gap-1.5 shrink-0"}>
               {!isComplete && !activeSwatchStat.done && (
                 <button
                   type="button"
@@ -2383,18 +2386,19 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-2xl bg-[#FAF9F7] dark:bg-[#1E1C1A] border border-[#DFDBD2] dark:border-[#322F2B] p-6 shadow-2xl space-y-4 text-center"
+            className="w-full max-w-md max-h-[92dvh] overflow-y-auto rounded-2xl bg-[#FAF9F7] dark:bg-[#1E1C1A] border border-[#DFDBD2] dark:border-[#322F2B] p-6 shadow-2xl space-y-4 text-center"
           >
+            <FinishRibbon/>
             <p className="text-xs font-semibold tracking-wide text-[#1E4D3B] dark:text-[#74C6A3]">
-              Masterpiece Complete · {puzzle.regions.length} Shapes Revealed
+              {puzzle.regions.length} shapes revealed
             </p>
             <h2 className="font-display text-2xl font-semibold">{page.title}</h2>
-            <div className="mx-auto w-60 aspect-[3/4] rounded-xl overflow-hidden border border-[#DFDBD2] dark:border-white/40 shadow-md dark:shadow-[0_0_24px_rgba(255,255,255,0.18)] bg-white">
+            <div className="mx-auto w-60 max-h-[40dvh] aspect-[3/4] rounded-xl overflow-hidden border border-[#DFDBD2] dark:border-white/40 shadow-md dark:shadow-[0_0_24px_rgba(255,255,255,0.18)] bg-white">
               <img
                 src={page.artImageUrl}
                 alt={page.title}
                 referrerPolicy="no-referrer"
-                className="w-full h-full object-cover"
+                className="w-full h-full object-contain"
               />
             </div>
             <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
@@ -2412,14 +2416,14 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
                 className="min-h-[44px] px-4 rounded-xl border border-[#DFDBD2] dark:border-[#322F2B] bg-white dark:bg-[#252320] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Download className="w-4 h-4" />
-                <span>Save PNG</span>
+                <span>Export PNG</span>
               </button>
               <button
                 type="button"
                 onClick={handleExit}
                 className="min-h-[44px] px-4 rounded-xl border border-[#DFDBD2] dark:border-[#322F2B] text-xs font-semibold cursor-pointer"
               >
-                Back to Gallery
+                Choose another picture
               </button>
             </div>
           </div>

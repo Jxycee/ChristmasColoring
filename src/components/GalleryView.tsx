@@ -171,28 +171,50 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
   }, [projects]);
 
   // Device puzzle summaries respect staged vault restores and never reveal hidden art.
+  const finishedKey = JSON.stringify(['finished-v1',edition.id,user?.uid??'local']);
+  const [finishedOnly,setFinishedOnly]=useState(false);
+  const [finished,setFinished]=useState<Set<string>>(()=>{
+    try{return new Set(JSON.parse(localStorage.getItem(finishedKey)??'[]'))}catch{return new Set()}
+  });
+  function mark(id:string){
+    const next=new Set(finished);
+    if(next.has(id))next.delete(id);else next.add(id);
+    try{localStorage.setItem(finishedKey,JSON.stringify([...next]));setFinished(next)}
+    catch{setVaultNotice('Could not update your finished collection. Check browser storage.')}
+  }
+  async function downloadProject(id:string){
+    try{
+      const json=await exportLocalVaultBackup(user?.uid??'local',id);
+      const link=document.createElement('a');
+      link.href=URL.createObjectURL(new Blob([json],{type:'application/json'}));
+      link.download='hearth-hue-drawing-'+Date.now()+'.json';
+      link.click();
+      window.setTimeout(()=>URL.revokeObjectURL(link.href),4000);
+      setVaultNotice('Editable project requested. Use Vault → Restore from Backup under the same account to open a copy. Includes paint, animated effects and available local undo history.');
+    }catch{setVaultNotice('Could not export this drawing. Check that the drawing and its page are available locally.')}
+  }
   const puzzles = useMemo(() => {
-    const rows: {key:string; title:string; mode:string; updated:number; count:string; open:()=>void}[] = [];
+    const rows: {done:boolean; image?:string; key:string; title:string; mode:string; updated:number; count:string; open:()=>void}[] = [];
     for (const page of COLOR_BY_NUMBER_PAGES) {
       const [meta] = (['standard','masterpiece'] as const)
         .map(mode=>readCbnSavedMeta(page.id,mode)).filter(m=>m && m.filledCount>0)
         .sort((a,b)=>(b?.updatedAt ?? 0)-(a?.updatedAt ?? 0));
-      if (meta) rows.push({key:'cbn-'+page.id,title:page.title,mode:'Color by Number',updated:meta.updatedAt,
+      if (meta) rows.push({done:meta.totalCount>0 && meta.filledCount===meta.totalCount,image:page.thumbUrl,key:'cbn-'+page.id,title:page.title,mode:'Color by Number',updated:meta.updatedAt,
         count:meta.filledCount+' of '+meta.totalCount+' shapes',open:()=>onOpenNumbers(page)});
     }
     for (const item of MYSTERY_MOSAIC_ITEMS) {
       const meta=readMosaicSavedMeta(item.id);
-      if (meta?.filledCount) rows.push({key:'mosaic-'+item.id,title:'Mystery #'+String(item.mysteryNumber).padStart(2,'0'),
+      if (meta?.filledCount) rows.push({done:meta.completed,image:meta.completed?item.artImageUrl:undefined,key:'mosaic-'+item.id,title:meta.completed?item.secretTitle:'Mystery #'+String(item.mysteryNumber).padStart(2,'0'),
         mode:'Mystery Mosaic',updated:meta.updatedAt,count:meta.filledCount+(meta.filledCount===1?' tile':' tiles'),open:()=>onOpenMystery(item)});
     }
     return rows.sort((a,b)=>sortMode==='book'?a.updated-b.updated:b.updated-a.updated);
   },[onOpenNumbers,onOpenMystery,sortMode,projects]);
   const total=projects.length+puzzles.length;
-  const matches=puzzles.filter(row=>(row.title+' '+row.mode).toLowerCase().includes(search.trim().toLowerCase()));
+  const matches=puzzles.filter(row=>(!finishedOnly||row.done)&&(row.title+' '+row.mode).toLowerCase().includes(search.trim().toLowerCase()));
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const sorted = [...projects].sort((a, b) =>
+    const sorted = projects.filter(p=>!finishedOnly||finished.has(p.id)).sort((a, b) =>
       sortMode === 'book' ? a.createdAtMs - b.createdAtMs : b.updatedAtMs - a.updatedAtMs
     );
     if (!q) return sorted;
@@ -200,7 +222,7 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
       (p) =>
         p.title.toLowerCase().includes(q) || p.category.toLowerCase().includes(q)
     );
-  }, [projects, search, sortMode]);
+  }, [projects, search, sortMode,finishedOnly,finished]);
 
   const handleConfirmRename = async (project: ProjectCard) => {
     if (draftTitle.trim()) {
@@ -382,6 +404,13 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
           </div>
         </div>
       </div>
+      <div className="flex items-center gap-3 mb-4 flex-wrap">
+        <button type="button" aria-pressed={finishedOnly} onClick={()=>setFinishedOnly(v=>!v)}
+          className="min-h-11 px-4 rounded-full border border-current/20 aria-pressed:bg-[#194b40] aria-pressed:text-white font-semibold">
+          Finished artwork ({puzzles.filter(p=>p.done).length+projects.filter(p=>finished.has(p.id)).length})
+        </button>
+        <span className="text-sm">{finishedOnly?'Tap Finished artwork again to see all saves.':'Completed puzzles appear here automatically. Mark drawings finished on this device.'}</span>
+      </div>
       {pendingRestore && (
         <div className="mb-4 rounded-xl border border-[#C89132]/40 bg-[#FAF3E6] dark:bg-[#2E2416] px-4 py-3 text-xs text-[#5B3D24] dark:text-[#F3D8A8] flex flex-wrap items-center justify-between gap-3">
           <span>
@@ -458,7 +487,8 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
       {matches.length>0 && <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-label="Saved puzzles">
         {matches.map(row=><button type="button" key={row.key} onClick={row.open}
           className="rounded-2xl border border-current/15 p-4 text-left cursor-pointer hover:bg-emerald-600/10">
-          <span className="text-xs font-semibold">{row.mode}</span>
+          {row.done&&row.image&&<img src={row.image} alt="" loading="lazy" className="w-full object-contain h-44 mb-3 rounded-xl"/>}
+          <span className="text-xs font-semibold">{row.mode}{row.done?' · Complete':''}</span>
           <strong className="block">{row.title}</strong>
           <span className="text-sm">{row.count} · Reopen</span>
         </button>)}
@@ -466,10 +496,10 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
       {filtered.length === 0 && matches.length === 0 ? (
         <div className="bg-white dark:bg-[#1D1C1A] rounded-2xl border border-[#E6E2DA] dark:border-[#302D29] p-12 text-center">
           <h2 className="font-display text-2xl font-semibold text-[#1F1D1B] dark:text-[#F3F0EA] mb-2">
-            {projects.length === 0 ? 'Your gallery is ready for its first artwork' : 'No matching projects'}
+            {finishedOnly ? 'No finished pictures match this view' : projects.length === 0 ? 'Your gallery is ready for its first artwork' : 'No matching projects'}
           </h2>
           <p className="text-sm text-[#5C574F] dark:text-[#A39C92] max-w-md mx-auto mb-6">
-            {projects.length === 0
+            {finishedOnly ? 'Return to all saves to mark a drawing finished or complete a puzzle.' : projects.length === 0
               ? `Open any coloring page from our ${STOCK_COLORING_PAGES.length}-page ${edition.collection} library or upload your own coloring image, then tap Save inside the studio.`
               : 'Try a different search term to locate your saved coloring page.'}
           </p>
@@ -614,7 +644,11 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
                       </div>
                     </div>
                   ) : (
-                    <div className="flex items-center gap-2 pt-2 border-t border-[#F0ECE4] dark:border-[#2C2926]">
+                    <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#F0ECE4] dark:border-[#2C2926]">
+                      <div className="flex flex-wrap w-full justify-between text-xs font-semibold">
+                        <button type="button" className="min-h-11 px-2 underline" aria-pressed={finished.has(project.id)} onClick={()=>mark(project.id)}>{finished.has(project.id)?'Unmark finished':'Mark finished'}</button>
+                        <button type="button" className="min-h-11 px-2 underline" onClick={()=>void downloadProject(project.id)}>Editable file</button>
+                      </div>
                       <button
                         type="button"
                         onClick={() => onOpenProject(project)}

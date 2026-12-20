@@ -581,3 +581,12 @@
     display: none;
   }
 }
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-a11y-motion='calm']) .finish-ribbon {
+    animation: ribbon-arrive 550ms ease-out both;
+  }
+}
+@keyframes ribbon-arrive {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}

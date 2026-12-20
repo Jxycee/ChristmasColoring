@@ -3062,7 +3062,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
             open={showBrushLibrary}
             activeBrushType={brush.type}
             activeColor={brush.color}
-            favorites={favoriteBrushes}
+            favorites={favoriteBrushes} recent={recentBrushes}
             onSelectBrush={selectBrushType}
             onToggleFavorite={handleToggleFavorite}
             onResetFavorites={handleResetFavorites}

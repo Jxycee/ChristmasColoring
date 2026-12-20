@@ -1,3 +1,4 @@
+import { ReadingTools } from './ReadingTools';
 import { Bookshop } from './Bookshop';
 import React, { useMemo, useState } from 'react';
 import type { User } from 'firebase/auth';
@@ -413,6 +414,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   return (
     <main className="w-full pb-16">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-8 space-y-10 sm:space-y-12">
+        <ReadingTools/>
         {latest && latest.kind !== 'starter-sheet' && (
           <button type="button" onClick={() => handleContinueClick(latest)}
             className="flex w-full items-center gap-4 rounded-2xl bg-[#194b40] px-5 py-3 text-left text-[#fff4d8] shadow-md">

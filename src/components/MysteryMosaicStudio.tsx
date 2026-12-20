@@ -1,3 +1,4 @@
+import { FocusSwitch, FinishRibbon } from './ReadingTools';
 import { puzzlePercent } from '../lib/puzzlePercent';
 import { ComfortButton } from './ComfortButton';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -472,6 +473,7 @@ export const MysteryMosaicStudio: React.FC<MysteryMosaicStudioProps> = ({
 
   const totalCells = grid?.totalCells ?? 0;
   const filledCount = filledSet.size;
+  const [focused,setFocused] = useState(false);
   const progressPct = puzzlePercent(filledCount, totalCells);
   const isComplete = totalCells > 0 && filledCount >= totalCells;
 
@@ -1936,7 +1938,7 @@ export const MysteryMosaicStudio: React.FC<MysteryMosaicStudioProps> = ({
   return (
     <div className="fixed inset-0 z-40 h-[100dvh] flex flex-col bg-[#161514] dark:bg-[#0D0C0B] text-[#F3F0EA] select-none overflow-hidden">
       {/* Zero-Spoiler Mystery Studio Header */}
-      <header className="pt-[env(safe-area-inset-top)] bg-[#1B1A18]/96 backdrop-blur-md border-b border-white/10 shrink-0 z-20">
+      <header hidden={focused} className="pt-[env(safe-area-inset-top)] bg-[#1B1A18]/96 backdrop-blur-md border-b border-white/10 shrink-0 z-20">
         <div className="h-14 sm:h-[60px] px-2.5 sm:px-4 flex items-center justify-between gap-2">
           {/* Left: Back + Spoiler-Free Title + Live Progress */}
           <div className="flex items-center gap-2.5 min-w-0 flex-1">
@@ -2152,6 +2154,7 @@ export const MysteryMosaicStudio: React.FC<MysteryMosaicStudioProps> = ({
       {grid && (
         <footer className="pb-[max(0.65rem,env(safe-area-inset-bottom))] pt-2 px-3 sm:px-4 bg-[#1B1A18]/96 backdrop-blur-md border-t border-white/10 shrink-0 z-20">
           <div className="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-2 pb-2 text-xs">
+            <FocusSwitch active={focused} toggle={()=>setFocused(v=>!v)}/>
             <div className="flex items-center gap-2 min-w-0">
               {activeSwatch && !isComplete ? (
                 <>
@@ -2179,7 +2182,7 @@ export const MysteryMosaicStudio: React.FC<MysteryMosaicStudioProps> = ({
               )}
             </div>
 
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className={focused ? "hidden" : "flex items-center gap-1.5 shrink-0"}>
               {/* Mobile Grid Shape Cycle */}
               <button
                 type="button"
@@ -2408,8 +2411,9 @@ export const MysteryMosaicStudio: React.FC<MysteryMosaicStudioProps> = ({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-2xl bg-[#1A1917] border border-white/16 p-6 shadow-2xl space-y-4 text-center"
+            className="w-full max-w-md max-h-[92dvh] overflow-y-auto rounded-2xl bg-[#1A1917] border border-white/16 p-6 shadow-2xl space-y-4 text-center"
           >
+            <FinishRibbon/>
             <p className="text-xs font-semibold tracking-wide text-[#74C6A3] inline-flex items-center gap-1.5 justify-center">
               <Sparkles className="w-3.5 h-3.5" />
               <span>{mysteryLabel} Revealed · {item.category}</span>
@@ -2473,7 +2477,7 @@ export const MysteryMosaicStudio: React.FC<MysteryMosaicStudioProps> = ({
                 className="min-h-[44px] px-4 rounded-xl border border-white/18 bg-white/8 hover:bg-white/15 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Download className="w-4 h-4" />
-                <span>Save PNG</span>
+                <span>Export PNG</span>
               </button>
               <button
                 type="button"
