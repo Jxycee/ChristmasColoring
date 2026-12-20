@@ -1,6 +1,6 @@
 # Hearth & Hue iPad test kit
 
-Use only the four supplied synthetic PNGs. This build is named Lantern Lab. Stay signed out.
+Use only the four supplied synthetic PNGs. Look for Hearth & Hue and the Lantern Sample Studio label. Stay signed out.
 
 ## Open the kit
 

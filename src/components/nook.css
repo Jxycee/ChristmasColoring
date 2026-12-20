@@ -450,20 +450,8 @@
   top: 9%;
   min-height: 27%;
 }
-.cameo > img {
-  width: 51%;
-  height: 39%;
-  left: 28%;
-  top: 39%;
-  border-radius: 50%;
-  background: #faedcc;
-  border: 3px double #e4ae68;
-  outline: 1px solid #efd193;
-  outline-offset: 3px;
-  object-fit: cover;
-}
-.cameo > img[src$='.svg'] {
-  object-fit: contain;
+.jacket > img[hidden] {
+  display: none;
 }
 .nook-nav nav[aria-label='Mobile Navigation'] button.font-semibold {
   background: var(--spruce);

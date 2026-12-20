@@ -1,5 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { ImagePlus, X, RotateCcw, Check } from 'lucide-react';
+import { CategoryPlate } from './CategoryPlate';
 import { Lamp, Plate } from './NookArt';
 import { edition } from '../data/edition';
 import { COLOR_BY_NUMBER_PAGES } from '../data/colorByNumberPages';
@@ -12,7 +13,6 @@ type Volume = {
   title: string;
   kind: number;
   open: () => void;
-  image?: string;
   count: number;
 };
 type Drawing = { id: string; name: string; image: string };
@@ -75,19 +75,29 @@ export function Bookshop({ owner, projects, volumes, categories }: Props) {
       setError('Could not save this cover on this device. Check available storage and try again.');
     }
   }
-  function volume(book: Volume) {
+  function volume(book: Volume, category: boolean) {
     const custom = choices.find((d) => d.id === covers[book.id]);
-    const src = custom?.image || book.image;
+
     const noun = ['page', 'puzzle', 'secret'][book.kind];
     return (
       <div className={'bound volume-' + book.kind} key={book.id}>
         <button
           type="button"
-          className={'jacket' + (custom ? ' pictured' : src ? ' cameo' : '')}
+          className={'jacket' + (custom ? ' pictured' : '')}
           onClick={book.open}
           aria-label={'Open ' + book.title}
         >
-          {src ? <img src={src} alt="" /> : <Plate kind={book.kind} />}
+          {category ? <CategoryPlate title={book.title} kind={book.kind} /> : <Plate kind={book.kind} />}
+          {custom && (
+            <img
+              key={custom.image}
+              src={custom.image}
+              alt=""
+              onError={(event) => {
+                event.currentTarget.hidden = true;
+              }}
+            />
+          )}
           <span className="foil">
             <span>{book.title}</span>
           </span>
@@ -127,7 +137,7 @@ export function Bookshop({ owner, projects, volumes, categories }: Props) {
             <i />
             <i />
           </div>
-          <div className="volumes">{volumes.map(volume)}</div>
+          <div className="volumes">{volumes.map((book) => volume(book, false))}</div>
         </div>
       </section>
       <section className="shelf-catalog" aria-label="Category books">
@@ -141,7 +151,7 @@ export function Bookshop({ owner, projects, volumes, categories }: Props) {
             ))}
           </div>
         </div>
-        <div className="little-books">{categories[tab].map(volume)}</div>
+        <div className="little-books">{categories[tab].map((book) => volume(book, true))}</div>
       </section>
       <dialog
         ref={dialog}

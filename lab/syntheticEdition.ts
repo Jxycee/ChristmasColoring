@@ -15,7 +15,7 @@ export const preview = (fixture: Fixture): Edition => ({
   hero: '',
   starters: ['Cozy Winter'],
   spotlights: ['sample-panels'],
-  appName: fixture.name + ' Lab',
+  appName: fixture === fixtures.synthetic ? 'Hearth & Hue' : fixture.name + ' Lab',
   theme: fixture.theme,
   pwaId: '/' + fixture.name.toLowerCase() + '-lab',
 });

@@ -111,6 +111,12 @@ export async function ipadCheck(browser, origin) {
     await page.goto(origin);
     await page.getByRole('heading', { name: 'The Coloring Bookshop' }).waitFor();
     await button('Sign In').waitFor();
+    await button('Hearth & Hue').waitFor();
+    for (const tab of ['By number', 'Mysteries', 'Freehand']) {
+      await button(tab).tap();
+      assert.equal(await page.locator('.jacket > svg').count(), 4);
+      assert.equal((await page.locator('.little-books .jacket svg path').count()) > 0, true);
+    }
     for (const [width, height] of [
       [1440, 900],
       [820, 1180],
@@ -139,7 +145,8 @@ export async function ipadCheck(browser, origin) {
     const jacket = button('Open Freehand Books');
     await jacket.locator('img').waitFor();
     const category = button('Open Cozy Winter').locator('img');
-    const original = await category.getAttribute('src');
+    const plate = button('Open Cozy Winter').locator('svg');
+    const original = await plate.innerHTML();
     await button('Change cover of Cozy Winter').tap();
     await page.getByRole('dialog').getByText('Synthetic bear drawing').tap();
     assert.equal(await category.getAttribute('src'), await jacket.locator('img').getAttribute('src'));
@@ -149,11 +156,12 @@ export async function ipadCheck(browser, origin) {
     await button('Switch to Light Mode').tap();
     await change.tap();
     await button('Original cover').tap();
-    await jacket.locator('svg').waitFor();
-    assert.notEqual(await category.getAttribute('src'), original);
+    await jacket.locator('img').waitFor({ state: 'detached' });
+    await category.waitFor();
     await button('Change cover of Cozy Winter').tap();
     await button('Original cover').tap();
-    assert.equal(await category.getAttribute('src'), original);
+    await category.waitFor({ state: 'detached' });
+    assert.equal(await plate.innerHTML(), original);
     console.log('PASS cover selection, reload and restoration');
     await button('Accessibility and comfort').tap();
     await page.getByText('Calm Motion', { exact: true }).waitFor();

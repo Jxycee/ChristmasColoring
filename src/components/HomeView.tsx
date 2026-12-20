@@ -318,11 +318,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const freehandCategoryBooks = useMemo(() => {
     return COLORING_CATEGORIES.map((category) => {
       const pages = STOCK_COLORING_PAGES.filter((p) => p.category === category);
-      const cover = pages.find((p) => p.featured) || pages[0];
       return {
         category,
         count: pages.length,
-        coverUrl: cover ? getStockPagePreviewUrl(cover) : '',
       };
     });
   }, []);
@@ -337,7 +335,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
     return Array.from(grouped.entries()).map(([category, items]) => ({
       category,
       count: items.length,
-      coverUrl: items[0]?.thumbUrl || '',
     }));
   }, []);
 
@@ -446,7 +443,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
             freehandCategoryBooks.map((b) => ({
               id: 'freehand/' + b.category,
               title: b.category,
-              image: b.coverUrl,
               count: b.count,
               kind: 0,
               open: () => onOpenCategory(b.category),
@@ -454,7 +450,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
             cbnCategoryBooks.map((b) => ({
               id: 'numbers/' + b.category,
               title: b.category,
-              image: b.coverUrl,
               count: b.count,
               kind: 1,
               open: () => (onOpenCbnCategory ? onOpenCbnCategory(b.category) : onNavigate('numbers')),

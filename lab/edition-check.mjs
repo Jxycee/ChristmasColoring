@@ -27,7 +27,7 @@ for (const f of pair) {
   const manifest = JSON.parse(read(f, 'manifest.webmanifest'));
   assert.equal(manifest.id, '/' + f.name.toLowerCase() + '-lab');
   assert.equal(manifest.theme_color, f.theme);
-  assert.equal(manifest.short_name, f.name + ' Lab');
+  assert.equal(manifest.short_name, f === fixtures.synthetic ? 'Hearth & Hue' : f.name + ' Lab');
   let text = '';
   f.art = [];
   for (const path of output) {
