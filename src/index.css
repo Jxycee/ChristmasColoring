@@ -10,16 +10,16 @@
   html,
   body {
     font-family: var(--font-sans);
-    background-color: #FAF9F7;
-    color: #1F1D1B;
+    background-color: #F3EDE2;
+    color: #1F1C18;
     overscroll-behavior: none;
     -webkit-tap-highlight-color: transparent;
   }
 
   html.dark,
   html.dark body {
-    background-color: #141312;
-    color: #F3F0EA;
+    background-color: #161513;
+    color: #F2ECE2;
   }
 
   h1,

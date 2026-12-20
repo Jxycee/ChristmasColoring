@@ -1,16 +1,11 @@
-import { edition } from '../data/edition';
 import React, { useMemo, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
   ArrowRight,
-  BookOpen,
   Clock,
-  EyeOff,
-  FolderHeart,
-  Grid2x2,
-  Grid3x3,
   ImagePlus,
-  Palette,
+  Plus,
+  Shuffle,
 } from 'lucide-react';
 import type {
   AppView,
@@ -27,9 +22,14 @@ import {
   COLOR_BY_NUMBER_PAGES,
   type ColorByNumberPageDef,
 } from '../data/colorByNumberPages';
-import { MYSTERY_MOSAIC_ITEMS } from '../lib/mysteryMosaic';
+import { readCbnSavedMeta } from '../lib/colorByNumber';
+import {
+  MYSTERY_MOSAIC_ITEMS,
+  readMosaicPreviewUrl,
+  readMosaicSavedMeta,
+  type MysteryMosaicItem,
+} from '../lib/mysteryMosaic';
 import type { ColorByNumberGalleryItem } from './ColorByNumberView';
-
 
 interface HomeViewProps {
   user: User | null;
@@ -40,11 +40,81 @@ interface HomeViewProps {
   onOpenCbnCategory?: (category: string) => void;
   onOpenCbnPage?: (page: ColorByNumberGalleryItem) => void;
   onOpenMosaicCategory?: (category: string) => void;
+  onOpenMosaic?: (item: MysteryMosaicItem) => void;
   onOpenProject: (project: ProjectCard) => void;
   onPreviewStockPage: (page: StockColoringPage) => void;
+  onStartStockPage?: (page: StockColoringPage) => void;
   onStartBlankCanvas: () => void;
   onSignIn: () => void;
   onSignOut: () => void;
+}
+
+type SurpriseMode = 'freehand' | 'numbers' | 'mystery';
+
+type ContinueCardItem =
+  | {
+      kind: 'freehand-project';
+      id: string;
+      title: string;
+      subtitle: string;
+      updatedAtMs: number;
+      thumbUrl: string;
+      project: ProjectCard;
+    }
+  | {
+      kind: 'cbn-progress';
+      id: string;
+      title: string;
+      subtitle: string;
+      updatedAtMs: number;
+      percent: number;
+      thumbUrl: string;
+      page: ColorByNumberPageDef;
+    }
+  | {
+      kind: 'mosaic-progress';
+      id: string;
+      title: string;
+      subtitle: string;
+      updatedAtMs: number;
+      percent: number;
+      thumbUrl: string | null;
+      item: MysteryMosaicItem;
+    }
+  | {
+      kind: 'starter-sheet';
+      id: string;
+      title: string;
+      subtitle: string;
+      thumbUrl: string;
+      page: StockColoringPage;
+    };
+
+/** Deterministic daily index derived from local YYYY-MM-DD so every day unveils a fresh pick. */
+function getDailySeedIndex(length: number): { index: number; dateLabel: string } {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = now.getMonth() + 1;
+  const d = now.getDate();
+  const key = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  let hash = 2166136261;
+  for (let i = 0; i < key.length; i++) {
+    hash ^= key.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  const index = length > 0 ? Math.abs(hash) % length : 0;
+  let dateLabel = 'Today';
+  try {
+    dateLabel = new Intl.DateTimeFormat('en-US', {
+      month: 'short',
+      day: 'numeric',
+    })
+      .format(now)
+      .toUpperCase();
+  } catch {
+    dateLabel = 'TODAY';
+  }
+  return { index, dateLabel };
 }
 
 function formatShortDate(ms: number): string {
@@ -52,42 +122,279 @@ function formatShortDate(ms: number): string {
     return new Intl.DateTimeFormat('en-US', {
       month: 'short',
       day: 'numeric',
-      hour: 'numeric',
-      minute: '2-digit',
     }).format(new Date(ms));
   } catch {
     return 'Recently';
   }
 }
 
+/** Curated cloth-cover palettes for per-category hardcover books */
+const CATEGORY_BOOK_PALETTES = [
+  {
+    coverBg: 'bg-[#DCE5DF] dark:bg-[#223029]',
+    spineBg: 'bg-[#C4D4CA] dark:bg-[#19241F]',
+    border: 'border-[#C5D3C9] dark:border-[#32463C]',
+    title: 'text-[#193427] dark:text-[#DDEAE3]',
+    meta: 'text-[#426152] dark:text-[#96B7A6]',
+    ribbon: 'bg-[#1E4D3B] dark:bg-[#74C6A3]',
+  },
+  {
+    coverBg: 'bg-[#EADFD0] dark:bg-[#2F271F]',
+    spineBg: 'bg-[#D8C8B3] dark:bg-[#231D17]',
+    border: 'border-[#D9CBB7] dark:border-[#43372C]',
+    title: 'text-[#3A281A] dark:text-[#F0E4D4]',
+    meta: 'text-[#6F5844] dark:text-[#BBA791]',
+    ribbon: 'bg-[#B77F32] dark:bg-[#D4A259]',
+  },
+  {
+    coverBg: 'bg-[#EDDCD8] dark:bg-[#312322]',
+    spineBg: 'bg-[#DFC6C0] dark:bg-[#261B1A]',
+    border: 'border-[#DFC8C2] dark:border-[#473332]',
+    title: 'text-[#432220] dark:text-[#F4DFDC]',
+    meta: 'text-[#78514D] dark:text-[#C59E9A]',
+    ribbon: 'bg-[#9E4A42] dark:bg-[#D6827A]',
+  },
+  {
+    coverBg: 'bg-[#DAE2EA] dark:bg-[#212932]',
+    spineBg: 'bg-[#C4D0DD] dark:bg-[#181F26]',
+    border: 'border-[#C5D2DF] dark:border-[#333F4D]',
+    title: 'text-[#1E2E3E] dark:text-[#DCE6F0]',
+    meta: 'text-[#4B6177] dark:text-[#98AFC5]',
+    ribbon: 'bg-[#3A5A78] dark:bg-[#7CA4C7]',
+  },
+  {
+    coverBg: 'bg-[#ECE4CF] dark:bg-[#2D2A1E]',
+    spineBg: 'bg-[#DDD1B4] dark:bg-[#221F16]',
+    border: 'border-[#DDD3B8] dark:border-[#413C2B]',
+    title: 'text-[#3B3219] dark:text-[#EFE7D1]',
+    meta: 'text-[#6E6241] dark:text-[#B9AD8A]',
+    ribbon: 'bg-[#9C762B] dark:bg-[#D4AD5A]',
+  },
+  {
+    coverBg: 'bg-[#E5DFEC] dark:bg-[#282330]',
+    spineBg: 'bg-[#D2C8DF] dark:bg-[#1E1A25]',
+    border: 'border-[#D3CAE0] dark:border-[#3C3548]',
+    title: 'text-[#2D223B] dark:text-[#E8E0F2]',
+    meta: 'text-[#5E5070] dark:text-[#AE9FC2]',
+    ribbon: 'bg-[#5A4573] dark:bg-[#A48CC2]',
+  },
+];
+
 export const HomeView: React.FC<HomeViewProps> = ({
   recentProjects,
-  totalSavedCount,
   onNavigate,
   onOpenCategory,
   onOpenCbnCategory,
   onOpenCbnPage,
   onOpenMosaicCategory,
+  onOpenMosaic,
   onOpenProject,
   onPreviewStockPage,
+  onStartStockPage,
   onStartBlankCanvas,
 }) => {
-  const [worldsTab, setWorldsTab] = useState<'freehand' | 'numbers' | 'mysteries'>('freehand');
-  const [heroImgFailed, setHeroImgFailed] = useState(false);
+  const [surpriseMode, setSurpriseMode] = useState<SurpriseMode>('freehand');
+  const [booksTab, setBooksTab] = useState<SurpriseMode>('freehand');
+  const [dealingFeedback, setDealingFeedback] = useState(false);
 
-  const collectionPreviews = useMemo(() => {
+  // 1. Date-seeded Today's Daily Pick (Color-by-Number masterpiece with automatic painted/sketch split)
+  const { dailyPick, dailyDateLabel, dailyMeta } = useMemo(() => {
+    const { index, dateLabel } = getDailySeedIndex(COLOR_BY_NUMBER_PAGES.length);
+    const pick = COLOR_BY_NUMBER_PAGES[index] || COLOR_BY_NUMBER_PAGES[0];
+    const meta = pick
+      ? readCbnSavedMeta(pick.id, 'standard') || readCbnSavedMeta(pick.id, 'masterpiece')
+      : null;
+    return { dailyPick: pick, dailyDateLabel: dateLabel, dailyMeta: meta };
+  }, []);
+
+  // 2. Real uncolored / unstarted pools across all 3 modes for "Surprise Me"
+  const uncoloredPools = useMemo(() => {
+    const startedStockIds = new Set(
+      recentProjects.map((p) => p.stockPageId).filter((id): id is string => Boolean(id))
+    );
+    const uncoloredFreehand = STOCK_COLORING_PAGES.filter((p) => !startedStockIds.has(p.id));
+
+    const uncoloredNumbers = COLOR_BY_NUMBER_PAGES.filter((p) => {
+      const std = readCbnSavedMeta(p.id, 'standard');
+      const mp = readCbnSavedMeta(p.id, 'masterpiece');
+      return (!std || std.filledCount === 0) && (!mp || mp.filledCount === 0);
+    });
+
+    const uncoloredMysteries = MYSTERY_MOSAIC_ITEMS.filter((item) => {
+      const meta = readMosaicSavedMeta(item.id);
+      return !meta || meta.filledCount === 0;
+    });
+
+    return {
+      freehand: uncoloredFreehand,
+      numbers: uncoloredNumbers,
+      mystery: uncoloredMysteries,
+    };
+  }, [recentProjects]);
+
+  const activeUncoloredCount = uncoloredPools[surpriseMode].length;
+  const activeModeUnit =
+    surpriseMode === 'freehand'
+      ? activeUncoloredCount === 1
+        ? 'page'
+        : 'pages'
+      : surpriseMode === 'numbers'
+      ? activeUncoloredCount === 1
+        ? 'puzzle'
+        : 'puzzles'
+      : activeUncoloredCount === 1
+      ? 'mystery'
+      : 'mysteries';
+
+  // Fanned mini-deck previews behind "Surprise Me" (dynamically matches selected mode)
+  const fannedFreehandPages = useMemo(() => {
+    const pool =
+      uncoloredPools.freehand.length >= 3 ? uncoloredPools.freehand : STOCK_COLORING_PAGES;
+    const picks: StockColoringPage[] = [];
+    const seen = new Set<ColoringCategory>();
+    for (const p of pool) {
+      if (!seen.has(p.category)) {
+        picks.push(p);
+        seen.add(p.category);
+      }
+      if (picks.length === 3) break;
+    }
+    return picks.length === 3 ? picks : pool.slice(0, 3);
+  }, [uncoloredPools.freehand]);
+
+  const fannedNumberPages = useMemo(() => {
+    const pool =
+      uncoloredPools.numbers.length >= 3 ? uncoloredPools.numbers : COLOR_BY_NUMBER_PAGES;
+    const picks: ColorByNumberPageDef[] = [];
+    const seen = new Set<string>();
+    for (const p of pool) {
+      if (!seen.has(p.category)) {
+        picks.push(p);
+        seen.add(p.category);
+      }
+      if (picks.length === 3) break;
+    }
+    return picks.length === 3 ? picks : pool.slice(0, 3);
+  }, [uncoloredPools.numbers]);
+
+  // 3. Unified "Continue Coloring" strip (real Freehand saves + active CBN + zero-spoiler active Mysteries)
+  const continueItems = useMemo<ContinueCardItem[]>(() => {
+    const active: ContinueCardItem[] = [];
+
+    for (const project of recentProjects.slice(0, 4)) {
+      active.push({
+        kind: 'freehand-project',
+        id: `proj_${project.id}`,
+        title: project.title,
+        subtitle: `Freehand · ${formatShortDate(project.updatedAtMs)}`,
+        updatedAtMs: project.updatedAtMs,
+        thumbUrl: project.thumbnailDataUrl || '',
+        project,
+      });
+    }
+
+    for (const page of COLOR_BY_NUMBER_PAGES) {
+      const std = readCbnSavedMeta(page.id, 'standard');
+      const mp = readCbnSavedMeta(page.id, 'masterpiece');
+      const latest =
+        std && mp
+          ? std.updatedAt >= mp.updatedAt
+            ? std
+            : mp
+          : std || mp;
+      if (latest && latest.filledCount > 0 && latest.percent < 100) {
+        active.push({
+          kind: 'cbn-progress',
+          id: `cbn_${page.id}`,
+          title: page.title,
+          subtitle: 'Color by Number',
+          updatedAtMs: latest.updatedAt || 1,
+          percent: Math.max(1, Math.min(99, Math.round(latest.percent))),
+          thumbUrl: page.thumbUrl,
+          page,
+        });
+      }
+    }
+
+    for (const item of MYSTERY_MOSAIC_ITEMS) {
+      const meta = readMosaicSavedMeta(item.id);
+      if (meta && meta.filledCount > 0 && !meta.completed && meta.percent < 100) {
+        active.push({
+          kind: 'mosaic-progress',
+          id: `mosaic_${item.id}`,
+          title: `Mystery #${String(item.mysteryNumber).padStart(2, '0')}`,
+          subtitle: `${item.category} · Hidden`,
+          updatedAtMs: meta.updatedAt || 1,
+          percent: Math.max(1, Math.min(99, Math.round(meta.percent))),
+          thumbUrl: readMosaicPreviewUrl(item.id),
+          item,
+        });
+      }
+    }
+
+    active.sort((a, b) => {
+      const aTime = 'updatedAtMs' in a ? a.updatedAtMs : 0;
+      const bTime = 'updatedAtMs' in b ? b.updatedAtMs : 0;
+      return bTime - aTime;
+    });
+
+    const top = active.slice(0, 3);
+    if (top.length < 3) {
+      const starters = [
+        STOCK_COLORING_PAGES.find((p) => p.category === 'Cozy Winter'),
+        STOCK_COLORING_PAGES.find((p) => p.category === 'Weenie Dogs'),
+        STOCK_COLORING_PAGES.find((p) => p.category === 'Cute Couples'),
+      ].filter((p): p is StockColoringPage => Boolean(p));
+
+      for (const page of starters) {
+        if (top.length >= 3) break;
+        if (top.some((item) => item.kind === 'freehand-project' && item.project.stockPageId === page.id)) {
+          continue;
+        }
+        top.push({
+          kind: 'starter-sheet',
+          id: `starter_${page.id}`,
+          title: page.title,
+          subtitle: `${page.category} · Ready to start`,
+          thumbUrl: getStockPagePreviewUrl(page),
+          page,
+        });
+      }
+    }
+
+    return top;
+  }, [recentProjects]);
+
+  // 4. Primary Studio Book covers + Category Bookshop collections
+  const freehandBookCover = useMemo(() => {
+    return (
+      STOCK_COLORING_PAGES.find((p) => p.featured && p.category === 'Cozy Winter') ||
+      STOCK_COLORING_PAGES.find((p) => p.featured) ||
+      STOCK_COLORING_PAGES[0]
+    );
+  }, []);
+
+  const cbnBookCover = useMemo(() => {
+    return (
+      COLOR_BY_NUMBER_PAGES.find((p) => p.id === 'cbn-gingerbread-bakery-scene') ||
+      COLOR_BY_NUMBER_PAGES.find((p) => p.id === 'cbn-cozy-fireplace-scene') ||
+      COLOR_BY_NUMBER_PAGES[0]
+    );
+  }, []);
+
+  const freehandCategoryBooks = useMemo(() => {
     return COLORING_CATEGORIES.map((category) => {
       const pages = STOCK_COLORING_PAGES.filter((p) => p.category === category);
       const cover = pages.find((p) => p.featured) || pages[0];
       return {
         category,
         count: pages.length,
-        cover,
+        coverUrl: cover ? getStockPagePreviewUrl(cover) : '',
       };
     });
   }, []);
 
-  const cbnCategoryPreviews = useMemo(() => {
+  const cbnCategoryBooks = useMemo(() => {
     const grouped = new Map<string, ColorByNumberPageDef[]>();
     for (const p of COLOR_BY_NUMBER_PAGES) {
       const list = grouped.get(p.category) || [];
@@ -97,51 +404,21 @@ export const HomeView: React.FC<HomeViewProps> = ({
     return Array.from(grouped.entries()).map(([category, items]) => ({
       category,
       count: items.length,
-      cover: items[0],
+      coverUrl: items[0]?.thumbUrl || '',
     }));
   }, []);
 
-  // Curated CBN showcase trio featuring diverse masterpieces including refreshed Jumping Spiders
-  const cbnSpotlightTrio = useMemo(() => {
-    const picked = edition.spotlights
-      .map((id) => COLOR_BY_NUMBER_PAGES.find((p) => p.id === id))
-      .filter((p): p is ColorByNumberPageDef => Boolean(p));
-    return picked.length === 3 ? picked : COLOR_BY_NUMBER_PAGES.slice(0, 3);
-  }, []);
-
-  const freehandFanPages = useMemo(() => {
-    const picks: StockColoringPage[] = [];
-    const seen = new Set<ColoringCategory>();
-    for (const page of STOCK_COLORING_PAGES) {
-      if (page.featured && !seen.has(page.category)) {
-        picks.push(page);
-        seen.add(page.category);
-      }
-      if (picks.length === 3) break;
+  const mosaicCategoryBooks = useMemo(() => {
+    const grouped = new Map<string, MysteryMosaicItem[]>();
+    for (const m of MYSTERY_MOSAIC_ITEMS) {
+      const list = grouped.get(m.category) || [];
+      list.push(m);
+      grouped.set(m.category, list);
     }
-    return picks.length === 3 ? picks : STOCK_COLORING_PAGES.slice(0, 3);
-  }, []);
-
-  const featuredHighlights = useMemo(() => {
-    const featured = STOCK_COLORING_PAGES.filter((p) => p.featured);
-    const picks: StockColoringPage[] = [];
-    const seenCats = new Set<ColoringCategory>();
-    for (const page of featured) {
-      if (!seenCats.has(page.category)) {
-        picks.push(page);
-        seenCats.add(page.category);
-      }
-      if (picks.length === 5) break;
-    }
-    return picks.length === 5 ? picks : STOCK_COLORING_PAGES.slice(0, 5);
-  }, []);
-
-  const topThreeRecents = recentProjects.slice(0, 3);
-  const starterSuggestions = useMemo(() => {
-    const picked = edition.starters
-      .map(category => STOCK_COLORING_PAGES.find(page => page.category === category))
-      .filter((page): page is StockColoringPage => Boolean(page));
-    return picked.length === 3 ? picked : STOCK_COLORING_PAGES.slice(0, 3);
+    return Array.from(grouped.entries()).map(([category, items]) => ({
+      category,
+      count: items.length,
+    }));
   }, []);
 
   const openCbnItem = (item: ColorByNumberPageDef) => {
@@ -152,670 +429,818 @@ export const HomeView: React.FC<HomeViewProps> = ({
     }
   };
 
+  const handleDealSurprise = () => {
+    setDealingFeedback(true);
+    window.setTimeout(() => setDealingFeedback(false), 260);
+
+    if (surpriseMode === 'freehand') {
+      const pool =
+        uncoloredPools.freehand.length > 0 ? uncoloredPools.freehand : STOCK_COLORING_PAGES;
+      if (pool.length === 0) return;
+      const picked = pool[Math.floor(Math.random() * pool.length)];
+      if (onStartStockPage) {
+        onStartStockPage(picked);
+      } else {
+        onPreviewStockPage(picked);
+      }
+      return;
+    }
+
+    if (surpriseMode === 'numbers') {
+      const pool =
+        uncoloredPools.numbers.length > 0 ? uncoloredPools.numbers : COLOR_BY_NUMBER_PAGES;
+      if (pool.length === 0) return;
+      const picked = pool[Math.floor(Math.random() * pool.length)];
+      openCbnItem(picked);
+      return;
+    }
+
+    const pool =
+      uncoloredPools.mystery.length > 0 ? uncoloredPools.mystery : MYSTERY_MOSAIC_ITEMS;
+    if (pool.length === 0) return;
+    const picked = pool[Math.floor(Math.random() * pool.length)];
+    if (onOpenMosaic) {
+      onOpenMosaic(picked);
+    } else {
+      onNavigate('mysteries');
+    }
+  };
+
+  const handleContinueClick = (item: ContinueCardItem) => {
+    if (item.kind === 'freehand-project') {
+      onOpenProject(item.project);
+    } else if (item.kind === 'cbn-progress') {
+      openCbnItem(item.page);
+    } else if (item.kind === 'mosaic-progress') {
+      if (onOpenMosaic) onOpenMosaic(item.item);
+      else onNavigate('mysteries');
+    } else {
+      onPreviewStockPage(item.page);
+    }
+  };
+
   return (
     <main className="w-full pb-16">
-      {/* 1. Split Editorial Atelier Hero */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 sm:pt-12 lg:pt-14 pb-12 lg:pb-16">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-stretch">
-          {/* Left Editorial Proposition */}
-          <div className="lg:col-span-6 flex flex-col justify-between py-1">
-            <div>
-              <p className="text-xs sm:text-sm font-medium text-[#1E4D3B] dark:text-[#74C6A3] tracking-wide mb-4">
-                {edition.dedication} · Freehand &amp; Color by Number
-              </p>
-
-              <h1 className="font-display text-4xl sm:text-5xl lg:text-[54px] font-semibold text-[#1F1D1B] dark:text-[#F3F0EA] tracking-tight leading-[1.06] [text-wrap:balance] mb-5">
-                Hand-inked pages and numbered masterpieces, built for unhurried coloring.
-              </h1>
-
-              <p className="text-base sm:text-[17px] text-[#57524A] dark:text-[#B3ACA2] leading-relaxed max-w-xl mb-8">
-                Blend wet watercolor, alcohol markers, and living light effects with Apple Pencil
-                pressure across {STOCK_COLORING_PAGES.length} hand-inked sheets—or unwind with{' '}
-                {COLOR_BY_NUMBER_PAGES.length} curated Color-by-Number mask-reveal puzzles in
-                Standard and Masterpiece+ detail.
-              </p>
-
-              <div className="flex flex-wrap items-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => onNavigate('library')}
-                  className="min-h-[48px] px-5 sm:px-6 py-3 rounded-xl bg-[#1E4D3B] hover:bg-[#173D2E] text-white text-sm font-semibold active:scale-[0.99] transition-all inline-flex items-center gap-2 cursor-pointer whitespace-nowrap shadow-[0_6px_20px_rgba(30,77,59,0.22)]"
-                >
-                  <BookOpen className="w-4 h-4" />
-                  <span>Coloring Library</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onNavigate('numbers')}
-                  className="min-h-[48px] px-4 sm:px-5 py-3 rounded-xl border border-[#D8D3C9] dark:border-[#34302B] bg-white dark:bg-[#1D1C1A] hover:border-[#1E4D3B]/60 dark:hover:border-[#74C6A3]/60 text-[#1F1D1B] dark:text-[#F3F0EA] text-sm font-semibold transition-colors inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
-                >
-                  <Grid2x2 className="w-4 h-4 text-[#1E4D3B] dark:text-[#74C6A3]" />
-                  <span>Color by Number</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onNavigate('mysteries')}
-                  className="min-h-[48px] px-4 sm:px-5 py-3 rounded-xl border border-[#2C2A32] bg-[#141418] hover:bg-[#1D1D24] text-[#F4F1EA] text-sm font-semibold transition-colors inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
-                >
-                  <Grid3x3 className="w-4 h-4 text-[#74C6A3]" />
-                  <span>Mystery Mosaics</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Quiet Real-Data Studio Ledger (No Pill Enclosures) */}
-            <div className="mt-10 pt-6 border-t border-[#E6E2DA] dark:border-[#2C2926] grid grid-cols-2 sm:grid-cols-4 gap-4">
-              <div>
-                <p className="font-display text-2xl font-semibold text-[#1F1D1B] dark:text-[#F3F0EA] tabular-nums">
-                  {STOCK_COLORING_PAGES.length}
-                </p>
-                <p className="text-xs text-[#6B655D] dark:text-[#9E978C] mt-0.5">
-                  Hand-inked sheets
-                </p>
-              </div>
-              <div>
-                <p className="font-display text-2xl font-semibold text-[#1F1D1B] dark:text-[#F3F0EA] tabular-nums">
-                  {COLOR_BY_NUMBER_PAGES.length}
-                </p>
-                <p className="text-xs text-[#6B655D] dark:text-[#9E978C] mt-0.5">
-                  Numbered puzzles
-                </p>
-              </div>
-              <div>
-                <p className="font-display text-2xl font-semibold text-[#1F1D1B] dark:text-[#F3F0EA] tabular-nums">
-                  {MYSTERY_MOSAIC_ITEMS.length}
-                </p>
-                <p className="text-xs text-[#6B655D] dark:text-[#9E978C] mt-0.5">
-                  Mystery mosaics
-                </p>
-              </div>
-              <div>
-                <p className="font-display text-2xl font-semibold text-[#1F1D1B] dark:text-[#F3F0EA] tabular-nums">
-                  {totalSavedCount > 0 ? totalSavedCount : '76+'}
-                </p>
-                <p className="text-xs text-[#6B655D] dark:text-[#9E978C] mt-0.5">
-                  {totalSavedCount > 0 ? 'Saved in book' : 'Artisan brushes'}
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {/* Right Dominant Visual Anchor: Sunlit Atelier Spread */}
-          <div className="lg:col-span-6 flex">
-            <div className="relative w-full min-h-[300px] sm:min-h-[380px] lg:h-full rounded-2xl overflow-hidden border border-[#E2DDD4] dark:border-white/20 bg-[#231F1B] shadow-[0_18px_46px_rgba(31,29,27,0.12)] dark:shadow-[0_0_32px_rgba(255,255,255,0.08),0_22px_50px_rgba(0,0,0,0.6)]">
-              {!heroImgFailed ? (
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-8 space-y-10 sm:space-y-12">
+        {/* ═══════════════════════════════════════════════════════════════════
+            BEAT 1: ASYMMETRIC HERO STAGE (8:4) — DAILY PICK + SURPRISE ME
+           ═══════════════════════════════════════════════════════════════════ */}
+        <section
+          aria-label="Daily Pick and Randomizer"
+          className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-stretch"
+        >
+          {/* Left 8 Cols: Today's Daily Pick with Automatic Diagonal Painted/Sketch Reveal */}
+          {dailyPick && (
+            <div className="lg:col-span-8 relative rounded-3xl overflow-hidden border border-[#1B4233]/25 dark:border-[#342F29] bg-[#1E4636] dark:bg-[#1E1C19] shadow-[0_14px_38px_rgba(31,26,20,0.12)] dark:shadow-[0_18px_46px_rgba(0,0,0,0.52)] min-h-[270px] sm:min-h-[300px] flex">
+              {/* Right Artwork Stage (Full bleed behind smooth left gradient) */}
+              <div className="absolute inset-0">
+                {/* Layer A: Real Full-Color Painted Artwork */}
                 <img
-                  src={edition.hero}
-                  alt="Open linen coloring book on a walnut desk with winter botanical pages, Apple Pencil, ceramic watercolor wells, and tea"
+                  src={dailyPick.artImageUrl}
+                  alt={dailyPick.title}
                   referrerPolicy="no-referrer"
-                  onError={() => setHeroImgFailed(true)}
-                  className="w-full h-full object-cover object-center"
+                  className="w-full h-full object-cover object-center sm:object-[68%_center]"
                 />
-              ) : (
-                <div className="w-full h-full bg-gradient-to-br from-[#2B3A32] via-[#231F1B] to-[#3A2E24] flex items-center justify-center p-8 text-[#EFE6D7] font-display text-xl">
-                  {edition.appName} Atelier
+
+                {/* Layer B: Automatic Diagonal Uncolored Sketch Half (zero extra assets needed!) */}
+                <div
+                  aria-hidden="true"
+                  className="absolute inset-0 bg-[#F7F3EA]"
+                  style={{
+                    clipPath: 'polygon(74% 0%, 100% 0%, 100% 100%, 56% 100%)',
+                  }}
+                >
+                  <img
+                    src={dailyPick.artImageUrl}
+                    alt=""
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover object-center sm:object-[68%_center] grayscale contrast-[1.45] brightness-[1.28] opacity-75 mix-blend-multiply"
+                  />
                 </div>
-              )}
 
-              {/* Measured bottom contrast scrim + single tactile quick-entry */}
-              <div
-                aria-hidden="true"
-                className="absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-black/75 via-black/35 to-transparent pointer-events-none"
-              />
-              <div className="absolute inset-x-0 bottom-0 p-5 sm:p-6 flex items-end justify-between gap-4">
-                <div className="min-w-0">
-                  <p className="text-xs font-medium text-[#EAE2D6]/90">
-                    1200% focal zoom · Wet pigment blending · Dark mode canvas
-                  </p>
-                  <p className="font-display text-lg text-white font-semibold mt-0.5 truncate">
-                    Ready whenever inspiration strikes
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={onStartBlankCanvas}
-                  className="shrink-0 min-h-[42px] px-4 rounded-xl bg-[#FAF9F7]/95 hover:bg-white text-[#1F1D1B] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap shadow-sm"
+                {/* Crisp Diagonal Split Seam Line */}
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 100 100"
+                  preserveAspectRatio="none"
+                  className="absolute inset-0 w-full h-full pointer-events-none"
                 >
-                  <Palette className="w-3.5 h-3.5 text-[#1E4D3B]" />
-                  <span>Blank Sketchpad</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
+                  <line
+                    x1="74"
+                    y1="0"
+                    x2="56"
+                    y2="100"
+                    stroke="rgba(255,250,240,0.85)"
+                    strokeWidth="0.35"
+                  />
+                </svg>
 
-      {/* Main Content Container */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-16">
-        {/* 2. Asymmetric Studio Capabilities Bento */}
-        <section
-          aria-labelledby="studio-pillars-heading"
-          className="pt-10 border-t border-[#E6E2DA] dark:border-[#2C2926]"
-        >
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-7">
-            <div>
-              <h2
-                id="studio-pillars-heading"
-                className="font-display text-2xl sm:text-3xl font-semibold text-[#1F1D1B] dark:text-[#F3F0EA]"
-              >
-                Inside the Studio
-              </h2>
-              <p className="text-sm text-[#6B655D] dark:text-[#A39C92] mt-1">
-                Every workflow in one calm workspace—from pressure-sensitive painting to keepsake
-                framing.
-              </p>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-            {/* 01. Freehand Studio (Wide Marquee Card) */}
-            <div className="lg:col-span-7 bg-white dark:bg-[#1B1A18] rounded-2xl border border-[#E6E2DA] dark:border-[#2E2B27] p-6 sm:p-7 flex flex-col justify-between gap-6">
-              <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-                <div className="max-w-md">
-                  <p className="text-xs font-medium text-[#1E4D3B] dark:text-[#74C6A3] mb-1.5">
-                    01. Freehand Studio
-                  </p>
-                  <h3 className="font-display text-xl sm:text-2xl font-semibold text-[#1F1D1B] dark:text-[#F3F0EA]">
-                    76+ Tactile Brushes &amp; Living Light FX
-                  </h3>
-                  <p className="text-sm text-[#6B655D] dark:text-[#A39C92] mt-2 leading-relaxed">
-                    Layer alcohol markers, wet watercolor, liquid chrome, weathered rust, and
-                    animated fairy-light accents under crisp multiply ink—then frame your finished
-                    piece or export a painting timelapse.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => onNavigate('library')}
-                  className="shrink-0 min-h-[42px] px-4 rounded-xl border border-[#DFDBD2] dark:border-[#34302B] hover:border-[#1E4D3B] dark:hover:border-[#74C6A3] text-xs font-semibold text-[#1F1D1B] dark:text-[#F3F0EA] inline-flex items-center gap-1.5 cursor-pointer self-start whitespace-nowrap transition-colors"
-                >
-                  <span>Open Library</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
+                {/* Atmospheric Forest-Pine (Light) / Fireside Espresso (Dark) Editorial Scrim */}
+                <div
+                  aria-hidden="true"
+                  className="absolute inset-0 bg-gradient-to-r from-[#173B2D] via-[#1B4333]/94 via-[44%] to-transparent dark:from-[#171512] dark:via-[#1C1915]/94 dark:via-[44%] dark:to-transparent"
+                />
+                <div
+                  aria-hidden="true"
+                  className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent sm:hidden"
+                />
               </div>
 
-              {/* Live 3-Sheet Hand-Inked Visual Preview */}
-              <div className="grid grid-cols-3 gap-3">
-                {freehandFanPages.map((page) => (
-                  <button
-                    key={page.id}
-                    type="button"
-                    onClick={() => onPreviewStockPage(page)}
-                    className="group text-left rounded-xl overflow-hidden border border-[#ECE8E0] dark:border-[#302D29] bg-[#F6F3ED] dark:bg-[#242220] p-2 hover:border-[#1E4D3B]/50 dark:hover:border-[#74C6A3]/55 transition-colors cursor-pointer"
-                  >
-                    <div className="aspect-[3/4] rounded-lg overflow-hidden bg-white">
-                      <img
-                        src={getStockPagePreviewUrl(page)}
-                        alt={page.title}
-                        loading="lazy"
-                        referrerPolicy="no-referrer"
-                        className="w-full h-full object-contain transition-transform duration-200 group-hover:scale-[1.04]"
-                      />
-                    </div>
-                    <p className="text-[11px] font-medium text-[#1F1D1B] dark:text-[#F3F0EA] truncate mt-2 px-0.5">
-                      {page.title}
-                    </p>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* 02. Color-by-Number Puzzles (High-Craft Companion Card) */}
-            <div className="lg:col-span-5 bg-white dark:bg-[#1B1A18] rounded-2xl border border-[#E6E2DA] dark:border-[#2E2B27] p-6 sm:p-7 flex flex-col justify-between gap-6">
-              <div>
-                <div className="flex items-center justify-between gap-2 mb-1.5">
-                  <p className="text-xs font-medium text-[#1E4D3B] dark:text-[#74C6A3]">
-                    02. Color by Number
-                  </p>
-                  <span className="text-xs text-[#6B655D] dark:text-[#9E978C] tabular-nums">
-                    {COLOR_BY_NUMBER_PAGES.length} puzzles
-                  </span>
-                </div>
-                <h3 className="font-display text-xl sm:text-2xl font-semibold text-[#1F1D1B] dark:text-[#F3F0EA]">
-                  Mask-Reveal Masterpieces
-                </h3>
-                <p className="text-sm text-[#6B655D] dark:text-[#A39C92] mt-2 leading-relaxed">
-                  Tap or swipe numbered facets to uncover full gouache artwork. Switch any puzzle to
-                  Masterpiece+ for up to 950+ intricate shapes, 800% retina zoom, and guided hints.
-                </p>
-              </div>
-
-              {/* Direct-Launch CBN Trio */}
-              <div className="grid grid-cols-3 gap-2.5">
-                {cbnSpotlightTrio.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => openCbnItem(item)}
-                    className="group text-left rounded-xl overflow-hidden border border-[#ECE8E0] dark:border-[#302D29] bg-[#F6F3ED] dark:bg-[#242220] hover:border-[#1E4D3B] dark:hover:border-[#74C6A3] transition-colors cursor-pointer"
-                  >
-                    <div className="aspect-[3/4] overflow-hidden">
-                      <img
-                        src={item.thumbUrl}
-                        alt={item.title}
-                        loading="lazy"
-                        referrerPolicy="no-referrer"
-                        className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
-                      />
-                    </div>
-                  </button>
-                ))}
-              </div>
-
-              <div className="flex items-center justify-between pt-1">
-                <span className="text-xs text-[#6B655D] dark:text-[#9E978C]">
-                  Includes refreshed Jumping Spiders &amp; Cozy Homes
-                </span>
-                <button
-                  type="button"
-                  onClick={() => onNavigate('numbers')}
-                  className="text-xs font-semibold text-[#1E4D3B] dark:text-[#74C6A3] hover:underline inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
-                >
-                  <span>Explore All</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-
-            {/* 03. Mystery Pixel Mosaics (Full-Width Zero-Spoiler Obsidian Feature Strip) */}
-            <div className="lg:col-span-12 rounded-2xl border border-[#2C2A32] bg-[#131317] text-[#F4F1EA] p-6 sm:p-7 flex flex-col lg:flex-row lg:items-center justify-between gap-6 relative overflow-hidden">
-              <div
-                aria-hidden="true"
-                className="absolute inset-0 opacity-20 pointer-events-none"
-                style={{
-                  backgroundImage: 'radial-gradient(rgba(255,255,255,0.2) 1px, transparent 1px)',
-                  backgroundSize: '18px 18px',
-                }}
-              />
-              <div className="relative z-10 max-w-xl">
-                <p className="text-xs font-medium text-[#74C6A3] inline-flex items-center gap-1.5 mb-1.5">
-                  <EyeOff className="w-3.5 h-3.5" />
-                  <span>03. Mystery Mosaics · Zero Spoilers</span>
-                </p>
-                <h3 className="font-display text-xl sm:text-2xl font-semibold text-white">
-                  {MYSTERY_MOSAIC_ITEMS.length} Hidden Pixel Mysteries — Squares, Dots &amp; Diamonds
-                </h3>
-                <p className="text-sm text-[#B7B2A8] mt-2 leading-relaxed">
-                  Inspired by black-background mosaic coloring books. Only the category shows before
-                  you start—paint tile by tile or sweep clusters with the wand until the hidden
-                  picture and its title emerge, then replay your slow timelapse.
-                </p>
-              </div>
-
-              <div className="relative z-10 flex flex-wrap sm:flex-nowrap items-center gap-3 shrink-0">
-                {[
-                  { num: '#01', label: 'Squares', accent: '#74C6A3' },
-                  { num: '#02', label: 'Dots', accent: '#E8B86D' },
-                  { num: '#03', label: 'Diamonds', accent: '#8AB4F8' },
-                ].map((tile) => (
-                  <button
-                    key={tile.num}
-                    type="button"
-                    onClick={() => onNavigate('mysteries')}
-                    className="w-[74px] h-[94px] rounded-xl border border-white/15 bg-white/[0.04] hover:border-[#74C6A3] transition-colors flex flex-col items-center justify-center gap-1 cursor-pointer"
-                  >
-                    <span
-                      className="font-display text-xl font-semibold leading-none"
-                      style={{ color: tile.accent }}
-                    >
-                      ?
-                    </span>
-                    <span className="text-[11px] font-semibold text-white tabular-nums">
-                      {tile.num}
-                    </span>
-                    <span className="text-[10px] text-white/60">{tile.label}</span>
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  onClick={() => onNavigate('mysteries')}
-                  className="min-h-[46px] px-5 rounded-xl bg-[#1E4D3B] hover:bg-[#256049] text-white text-xs font-semibold inline-flex items-center gap-2 cursor-pointer whitespace-nowrap transition-colors ml-1"
-                >
-                  <span>Start a Mystery</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-
-            {/* 04. Photo-to-Line-Art & Custom Sheets */}
-            <div className="lg:col-span-5 bg-white dark:bg-[#1B1A18] rounded-2xl border border-[#E6E2DA] dark:border-[#2E2B27] p-6 sm:p-7 flex flex-col justify-between gap-5">
-              <div>
-                <p className="text-xs font-medium text-[#1E4D3B] dark:text-[#74C6A3] mb-1.5">
-                  04. Custom Sheets
-                </p>
-                <h3 className="font-display text-xl font-semibold text-[#1F1D1B] dark:text-[#F3F0EA]">
-                  Turn Any Photo or Drawing Into Line Art
-                </h3>
-                <p className="text-sm text-[#6B655D] dark:text-[#A39C92] mt-2 leading-relaxed">
-                  Import a clean printable coloring page directly, or convert a family snapshot,
-                  pet portrait, or travel photo into crisp transparent ink ready for coloring.
-                </p>
-              </div>
-
-              <div className="pt-4 border-t border-[#EFECE4] dark:border-[#2B2825] flex items-center justify-between gap-3">
-                <span className="text-xs text-[#6B655D] dark:text-[#9E978C]">
-                  Bold, fine, or direct ink modes
-                </span>
-                <button
-                  type="button"
-                  onClick={() => onNavigate('custom')}
-                  className="min-h-[42px] px-4 rounded-xl border border-[#DFDBD2] dark:border-[#34302B] hover:border-[#1E4D3B] dark:hover:border-[#74C6A3] text-xs font-semibold text-[#1F1D1B] dark:text-[#F3F0EA] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
-                >
-                  <ImagePlus className="w-3.5 h-3.5 text-[#1E4D3B] dark:text-[#74C6A3]" />
-                  <span>Upload Image</span>
-                </button>
-              </div>
-            </div>
-
-            {/* 04. Your Living Coloring Book (Recent Projects / Starter Spread) */}
-            <div className="lg:col-span-7 bg-white dark:bg-[#1B1A18] rounded-2xl border border-[#E6E2DA] dark:border-[#2E2B27] p-6 sm:p-7 flex flex-col justify-between gap-5">
-              <div className="flex items-start justify-between gap-4">
+              {/* Left Editorial Overlay Content */}
+              <div className="relative z-10 flex flex-col justify-between p-6 sm:p-8 lg:p-9 max-w-md">
                 <div>
-                  <p className="text-xs font-medium text-[#1E4D3B] dark:text-[#74C6A3] mb-1.5">
-                    05. Your Coloring Book
+                  <p className="text-[11px] sm:text-xs font-semibold tracking-[0.14em] text-[#E4B872] uppercase mb-2.5">
+                    Today’s Daily Pick · {dailyDateLabel}
                   </p>
-                  <h3 className="font-display text-xl font-semibold text-[#1F1D1B] dark:text-[#F3F0EA]">
-                    {topThreeRecents.length > 0 ? 'Pick Up Where You Left Off' : 'Start Your First Page'}
-                  </h3>
-                  <p className="text-xs text-[#6B655D] dark:text-[#A39C92] mt-1">
-                    {topThreeRecents.length > 0
-                      ? 'Chronological page-flip opening with automatic cloud & local backups'
-                      : 'Every finished and in-progress sheet saves chronologically into your book'}
+                  <h1 className="font-display text-3xl sm:text-4xl lg:text-[40px] font-semibold text-[#FAF6EE] leading-[1.08] tracking-tight">
+                    {dailyPick.title}
+                  </h1>
+                  <p className="text-xs sm:text-sm text-[#DFD8CA]/90 mt-3 leading-relaxed line-clamp-2">
+                    {dailyPick.description}
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => onNavigate('gallery')}
-                  className="shrink-0 min-h-[40px] px-3.5 rounded-xl border border-[#DFDBD2] dark:border-[#34302B] hover:border-[#1E4D3B] dark:hover:border-[#74C6A3] text-xs font-semibold text-[#1F1D1B] dark:text-[#F3F0EA] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
-                >
-                  <FolderHeart className="w-3.5 h-3.5 text-[#1E4D3B] dark:text-[#74C6A3]" />
-                  <span>Open Book</span>
-                </button>
+
+                <div className="mt-6 flex flex-col items-start gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => openCbnItem(dailyPick)}
+                    className="min-h-[46px] px-5 sm:px-6 rounded-xl bg-[#FAF6EE] hover:bg-white text-[#1C1A17] text-sm font-semibold inline-flex items-center gap-2 shadow-[0_6px_18px_rgba(0,0,0,0.2)] active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap"
+                  >
+                    <span>
+                      {dailyMeta && dailyMeta.filledCount > 0 && dailyMeta.percent < 100
+                        ? `Continue (${Math.round(dailyMeta.percent)}%)`
+                        : 'Color Today’s Page'}
+                    </span>
+                    <ArrowRight className="w-4 h-4 text-[#1E4D3B]" />
+                  </button>
+
+                  <p className="text-xs text-[#D4CEC0]/85 tabular-nums">
+                    Color by Number · {dailyPick.palette.length} colors · {dailyPick.difficulty}
+                    {dailyMeta && dailyMeta.percent >= 100 ? ' · Completed' : ''}
+                  </p>
+                </div>
               </div>
-
-              {topThreeRecents.length > 0 ? (
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-                  {topThreeRecents.map((project) => (
-                    <button
-                      key={project.id}
-                      type="button"
-                      onClick={() => onOpenProject(project)}
-                      className="group text-left rounded-xl border border-[#ECE8E0] dark:border-[#302D29] bg-[#FAF9F7] dark:bg-[#22201E] overflow-hidden hover:border-[#1E4D3B]/50 dark:hover:border-[#74C6A3]/55 transition-colors cursor-pointer"
-                    >
-                      <div className="aspect-[4/3] bg-[#F3EFE7] dark:bg-[#292623] p-2 flex items-center justify-center overflow-hidden">
-                        {project.thumbnailDataUrl ? (
-                          <img
-                            src={project.thumbnailDataUrl}
-                            alt={project.title}
-                            referrerPolicy="no-referrer"
-                            className="w-full h-full object-contain rounded bg-white transition-transform duration-200 group-hover:scale-[1.03]"
-                          />
-                        ) : (
-                          <span className="text-xs text-[#7A746B] dark:text-[#A39C92]">
-                            Saved Sketch
-                          </span>
-                        )}
-                      </div>
-                      <div className="p-2.5">
-                        <p className="text-xs font-semibold text-[#1F1D1B] dark:text-[#F3F0EA] truncate">
-                          {project.title}
-                        </p>
-                        <p className="text-[11px] text-[#6B655D] dark:text-[#9E978C] mt-0.5 inline-flex items-center gap-1 tabular-nums">
-                          <Clock className="w-3 h-3" />
-                          {formatShortDate(project.updatedAtMs)}
-                        </p>
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-                  {starterSuggestions.map((page) => (
-                    <button
-                      key={page.id}
-                      type="button"
-                      onClick={() => onPreviewStockPage(page)}
-                      className="group text-left rounded-xl border border-[#ECE8E0] dark:border-[#302D29] bg-[#FAF9F7] dark:bg-[#22201E] overflow-hidden hover:border-[#1E4D3B]/50 dark:hover:border-[#74C6A3]/55 transition-colors cursor-pointer"
-                    >
-                      <div className="aspect-[4/3] bg-[#F3EFE7] dark:bg-[#292623] p-2 overflow-hidden">
-                        <img
-                          src={getStockPagePreviewUrl(page)}
-                          alt={page.title}
-                          referrerPolicy="no-referrer"
-                          className="w-full h-full object-contain rounded bg-white transition-transform duration-200 group-hover:scale-[1.03]"
-                        />
-                      </div>
-                      <div className="p-2.5">
-                        <p className="text-xs font-semibold text-[#1F1D1B] dark:text-[#F3F0EA] truncate">
-                          {page.title}
-                        </p>
-                        <p className="text-[11px] text-[#6B655D] dark:text-[#9E978C] mt-0.5 truncate">
-                          {page.category} · Ready to color
-                        </p>
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-        </section>
-
-        {/* 3. Unified Collections & Worlds Browser */}
-        <section
-          aria-labelledby="worlds-heading"
-          className="pt-10 border-t border-[#E6E2DA] dark:border-[#2C2926]"
-        >
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
-            <div>
-              <h2
-                id="worlds-heading"
-                className="font-display text-2xl sm:text-3xl font-semibold text-[#1F1D1B] dark:text-[#F3F0EA]"
-              >
-                Explore Curated Worlds
-              </h2>
-              <p className="text-sm text-[#6B655D] dark:text-[#A39C92] mt-1">
-                {worldsTab === 'freehand'
-                  ? `Jump straight into any of our ${COLORING_CATEGORIES.length} hand-inked collections`
-                  : worldsTab === 'numbers'
-                  ? `Browse ${cbnCategoryPreviews.length} illustrated Color-by-Number worlds`
-                  : `Choose a hidden theme — zero previews until you uncover every tile`}
-              </p>
-            </div>
-
-            {/* Interactive Segmented Control */}
-            <div className="inline-flex flex-wrap items-center p-1 rounded-xl bg-[#EFECE5] dark:bg-[#1F1E1C] border border-[#E2DDD4] dark:border-[#2F2C28] self-start sm:self-auto">
-              <button
-                type="button"
-                onClick={() => setWorldsTab('freehand')}
-                className={`min-h-[38px] px-3.5 sm:px-4 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                  worldsTab === 'freehand'
-                    ? 'bg-white dark:bg-[#141312] text-[#1F1D1B] dark:text-[#F3F0EA] shadow-xs'
-                    : 'text-[#6B655D] dark:text-[#A39C92] hover:text-[#1F1D1B] dark:hover:text-[#F3F0EA]'
-                }`}
-              >
-                Freehand ({STOCK_COLORING_PAGES.length})
-              </button>
-              <button
-                type="button"
-                onClick={() => setWorldsTab('numbers')}
-                className={`min-h-[38px] px-3.5 sm:px-4 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                  worldsTab === 'numbers'
-                    ? 'bg-white dark:bg-[#141312] text-[#1F1D1B] dark:text-[#F3F0EA] shadow-xs'
-                    : 'text-[#6B655D] dark:text-[#A39C92] hover:text-[#1F1D1B] dark:hover:text-[#F3F0EA]'
-                }`}
-              >
-                Color by Number ({COLOR_BY_NUMBER_PAGES.length})
-              </button>
-              <button
-                type="button"
-                onClick={() => setWorldsTab('mysteries')}
-                className={`min-h-[38px] px-3.5 sm:px-4 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                  worldsTab === 'mysteries'
-                    ? 'bg-[#141418] text-white shadow-xs'
-                    : 'text-[#6B655D] dark:text-[#A39C92] hover:text-[#1F1D1B] dark:hover:text-[#F3F0EA]'
-                }`}
-              >
-                Mysteries ({MYSTERY_MOSAIC_ITEMS.length})
-              </button>
-            </div>
-          </div>
-
-          {worldsTab === 'freehand' ? (
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-              {collectionPreviews.map(({ category, count, cover }) => (
-                <button
-                  key={category}
-                  type="button"
-                  onClick={() => onOpenCategory(category)}
-                  className="group text-left bg-white dark:bg-[#1B1A18] rounded-2xl border border-[#E6E2DA] dark:border-[#2E2B27] overflow-hidden hover:border-[#1E4D3B]/50 dark:hover:border-[#74C6A3]/55 transition-colors cursor-pointer flex items-center gap-3.5 p-3"
-                >
-                  <div className="w-16 h-20 rounded-xl bg-[#F5F2EC] dark:bg-[#262421] p-1 shrink-0 overflow-hidden border border-[#ECE8E0] dark:border-[#34302C]">
-                    {cover ? (
-                      <img
-                        src={getStockPagePreviewUrl(cover)}
-                        alt={category}
-                        loading="lazy"
-                        referrerPolicy="no-referrer"
-                        className="w-full h-full object-contain rounded-lg bg-white transition-transform duration-200 group-hover:scale-105"
-                      />
-                    ) : (
-                      <div className="w-full h-full rounded-lg bg-white" />
-                    )}
-                  </div>
-                  <div className="min-w-0 flex-1 pr-1">
-                    <h3 className="text-sm font-semibold text-[#1F1D1B] dark:text-[#F3F0EA] truncate group-hover:text-[#1E4D3B] dark:group-hover:text-[#74C6A3] transition-colors">
-                      {category}
-                    </h3>
-                    <p className="text-xs text-[#6B655D] dark:text-[#A39C92] mt-1 tabular-nums">
-                      {count} {count === 1 ? 'page' : 'pages'}
-                    </p>
-                  </div>
-                </button>
-              ))}
-            </div>
-          ) : worldsTab === 'numbers' ? (
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-              {cbnCategoryPreviews.map(({ category, count, cover }) => (
-                <button
-                  key={category}
-                  type="button"
-                  onClick={() => {
-                    if (onOpenCbnCategory) onOpenCbnCategory(category);
-                    else onNavigate('numbers');
-                  }}
-                  className="group text-left bg-white dark:bg-[#1B1A18] rounded-2xl border border-[#E6E2DA] dark:border-[#2E2B27] overflow-hidden hover:border-[#1E4D3B]/50 dark:hover:border-[#74C6A3]/55 transition-colors cursor-pointer flex items-center gap-3.5 p-3"
-                >
-                  <div className="w-16 h-20 rounded-xl bg-[#F5F2EC] dark:bg-[#262421] shrink-0 overflow-hidden border border-[#ECE8E0] dark:border-[#34302C]">
-                    {cover && (
-                      <img
-                        src={cover.thumbUrl}
-                        alt={category}
-                        loading="lazy"
-                        referrerPolicy="no-referrer"
-                        className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-105"
-                      />
-                    )}
-                  </div>
-                  <div className="min-w-0 flex-1 pr-1">
-                    <h3 className="text-sm font-semibold text-[#1F1D1B] dark:text-[#F3F0EA] truncate group-hover:text-[#1E4D3B] dark:group-hover:text-[#74C6A3] transition-colors">
-                      {category}
-                    </h3>
-                    <p className="text-xs text-[#6B655D] dark:text-[#A39C92] mt-1 tabular-nums">
-                      {count} {count === 1 ? 'puzzle' : 'puzzles'}
-                    </p>
-                  </div>
-                </button>
-              ))}
-            </div>
-          ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-              {cbnCategoryPreviews.map(({ category, count }, idx) => (
-                <button
-                  key={category}
-                  type="button"
-                  onClick={() => {
-                    if (onOpenMosaicCategory) onOpenMosaicCategory(category);
-                    else onNavigate('mysteries');
-                  }}
-                  className="group text-left bg-white dark:bg-[#1B1A18] rounded-2xl border border-[#E6E2DA] dark:border-[#2E2B27] overflow-hidden hover:border-[#1E4D3B]/60 dark:hover:border-[#74C6A3]/60 transition-colors cursor-pointer flex items-center gap-3.5 p-3"
-                >
-                  <div className="w-16 h-20 rounded-xl bg-[#121216] shrink-0 overflow-hidden border border-[#2C2A32] flex flex-col items-center justify-center relative">
-                    <span className="font-display text-xl font-semibold text-[#74C6A3] leading-none">
-                      ?
-                    </span>
-                    <span className="text-[9px] uppercase tracking-wider text-white/55 mt-1">
-                      {idx % 3 === 0 ? 'Squares' : idx % 3 === 1 ? 'Dots' : 'Diamonds'}
-                    </span>
-                  </div>
-                  <div className="min-w-0 flex-1 pr-1">
-                    <h3 className="text-sm font-semibold text-[#1F1D1B] dark:text-[#F3F0EA] truncate group-hover:text-[#1E4D3B] dark:group-hover:text-[#74C6A3] transition-colors">
-                      {category}
-                    </h3>
-                    <p className="text-xs text-[#6B655D] dark:text-[#A39C92] mt-1 tabular-nums">
-                      {count} hidden {count === 1 ? 'mystery' : 'mysteries'}
-                    </p>
-                  </div>
-                </button>
-              ))}
             </div>
           )}
-        </section>
 
-        {/* 4. Signature Studio Highlights Strip */}
-        <section
-          aria-labelledby="featured-collection-heading"
-          className="pt-10 border-t border-[#E6E2DA] dark:border-[#2C2926]"
-        >
-          <div className="flex items-end justify-between mb-6">
-            <div>
-              <h2
-                id="featured-collection-heading"
-                className="font-display text-2xl sm:text-3xl font-semibold text-[#1F1D1B] dark:text-[#F3F0EA]"
+          {/* Right 4 Cols: Playful "Surprise Me" Fanned-Deck Randomizer */}
+          <div className="lg:col-span-4 rounded-3xl border border-[#DFD6C7] dark:border-[#312D28] bg-[#FAF7F0] dark:bg-[#201E1B] shadow-[0_10px_28px_rgba(31,26,20,0.06)] dark:shadow-[0_14px_34px_rgba(0,0,0,0.4)] overflow-hidden flex flex-col justify-between">
+            {/* Top Fanned Card-Deck Preview Shelf (Mode-Aware) */}
+            <div className="relative h-28 sm:h-32 bg-[#ECE4D6]/85 dark:bg-[#191714] border-b border-[#E3DACB] dark:border-[#2C2824] flex items-end justify-center pt-4 overflow-hidden">
+              <div
+                className={`relative w-48 h-24 flex items-end justify-center transition-transform duration-200 ${
+                  dealingFeedback ? 'scale-95 -translate-y-1' : ''
+                }`}
               >
-                Signature Sheets
-              </h2>
-              <p className="text-sm text-[#6B655D] dark:text-[#A39C92] mt-1">
-                Tap any illustration to preview full screen before opening the canvas
+                {surpriseMode === 'freehand' &&
+                  fannedFreehandPages.map((page, idx) => {
+                    const pose =
+                      idx === 0
+                        ? '-translate-x-10 translate-y-2 -rotate-12 z-10'
+                        : idx === 1
+                        ? 'translate-y-0.5 rotate-0 z-20 scale-105'
+                        : 'translate-x-10 translate-y-2 rotate-12 z-10';
+                    return (
+                      <div
+                        key={page.id}
+                        className={`absolute bottom-0 w-16 h-22 rounded-lg bg-white p-1 border border-[#DDD4C5] shadow-[0_4px_12px_rgba(31,26,20,0.14)] transition-transform duration-200 ${pose}`}
+                      >
+                        <img
+                          src={getStockPagePreviewUrl(page)}
+                          alt=""
+                          aria-hidden="true"
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-contain rounded-sm"
+                        />
+                      </div>
+                    );
+                  })}
+
+                {surpriseMode === 'numbers' &&
+                  fannedNumberPages.map((page, idx) => {
+                    const pose =
+                      idx === 0
+                        ? '-translate-x-10 translate-y-2 -rotate-12 z-10'
+                        : idx === 1
+                        ? 'translate-y-0.5 rotate-0 z-20 scale-105'
+                        : 'translate-x-10 translate-y-2 rotate-12 z-10';
+                    return (
+                      <div
+                        key={page.id}
+                        className={`absolute bottom-0 w-16 h-22 rounded-lg bg-white p-0.5 border border-[#DDD4C5] shadow-[0_4px_12px_rgba(31,26,20,0.16)] overflow-hidden transition-transform duration-200 ${pose}`}
+                      >
+                        <img
+                          src={page.thumbUrl}
+                          alt=""
+                          aria-hidden="true"
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover rounded-[5px]"
+                        />
+                      </div>
+                    );
+                  })}
+
+                {surpriseMode === 'mystery' &&
+                  [
+                    { label: 'Squares', accent: '#74C6A3', pose: '-translate-x-10 translate-y-2 -rotate-12 z-10' },
+                    { label: 'Dots', accent: '#D4A259', pose: 'translate-y-0.5 rotate-0 z-20 scale-105' },
+                    { label: 'Diamonds', accent: '#8AB4F8', pose: 'translate-x-10 translate-y-2 rotate-12 z-10' },
+                  ].map((tile) => (
+                    <div
+                      key={tile.label}
+                      className={`absolute bottom-0 w-16 h-22 rounded-lg bg-[#16161B] border border-white/15 shadow-[0_6px_14px_rgba(0,0,0,0.35)] flex flex-col items-center justify-center gap-0.5 transition-transform duration-200 ${tile.pose}`}
+                    >
+                      <span
+                        className="font-display text-lg font-semibold leading-none"
+                        style={{ color: tile.accent }}
+                      >
+                        ?
+                      </span>
+                      <span className="text-[8px] text-white/55 tracking-wide">{tile.label}</span>
+                    </div>
+                  ))}
+              </div>
+            </div>
+
+            {/* Bottom Controls */}
+            <div className="p-5 sm:p-6 flex flex-col items-center text-center gap-3.5">
+              <div>
+                <h2 className="font-display text-2xl font-semibold text-[#1F1C18] dark:text-[#F2ECE2]">
+                  Surprise Me
+                </h2>
+                <p className="text-xs text-[#6B6358] dark:text-[#A49B8F] mt-0.5">
+                  Pick a mode for a fresh, uncolored sheet
+                </p>
+              </div>
+
+              {/* 3-Way Segmented Mode Selector */}
+              <div
+                role="tablist"
+                aria-label="Random mode selector"
+                className="w-full grid grid-cols-3 p-1 rounded-xl bg-[#EFE9DC] dark:bg-[#161513] border border-[#E2D9C9] dark:border-[#2E2A26]"
+              >
+                {(
+                  [
+                    { id: 'freehand', label: 'Freehand' },
+                    { id: 'numbers', label: 'Numbers' },
+                    { id: 'mystery', label: 'Mystery' },
+                  ] as const
+                ).map((tab) => {
+                  const active = surpriseMode === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => setSurpriseMode(tab.id)}
+                      className={`min-h-[38px] rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
+                        active
+                          ? 'bg-[#FAF7F0] dark:bg-[#282521] text-[#1F1C18] dark:text-[#F2ECE2] shadow-xs'
+                          : 'text-[#6B6358] dark:text-[#9E9589] hover:text-[#1F1C18] dark:hover:text-[#F2ECE2]'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Deal CTA */}
+              <button
+                type="button"
+                onClick={handleDealSurprise}
+                className="w-full min-h-[46px] px-4 rounded-xl bg-[#1E4D3B] hover:bg-[#173D2E] dark:bg-[#74C6A3] dark:hover:bg-[#86D2B2] text-white dark:text-[#12261E] text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-[0_6px_16px_rgba(30,77,59,0.2)] dark:shadow-none active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap"
+              >
+                <Shuffle className="w-4 h-4" />
+                <span>Deal a Fresh Page</span>
+              </button>
+
+              <p className="text-xs text-[#736B60] dark:text-[#9B9286] tabular-nums">
+                {activeUncoloredCount > 0
+                  ? `${activeUncoloredCount} uncolored ${activeModeUnit} waiting`
+                  : 'All colored — tap to replay a random favorite'}
               </p>
             </div>
+          </div>
+        </section>
+
+        {/* ═══════════════════════════════════════════════════════════════════
+            BEAT 2: CONTINUE COLORING STRIP + STITCHED QUICK-START TILES
+           ═══════════════════════════════════════════════════════════════════ */}
+        <section aria-labelledby="continue-coloring-heading">
+          <div className="flex items-end justify-between gap-4 mb-4">
+            <h2
+              id="continue-coloring-heading"
+              className="font-display text-2xl sm:text-[26px] font-semibold text-[#1F1C18] dark:text-[#F2ECE2]"
+            >
+              Continue Coloring
+            </h2>
             <button
               type="button"
-              onClick={() => onNavigate('library')}
-              className="min-h-[44px] px-3 text-sm font-medium text-[#1E4D3B] dark:text-[#74C6A3] hover:underline inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              onClick={() => onNavigate('gallery')}
+              className="min-h-[40px] px-2 text-xs sm:text-sm font-medium text-[#1E4D3B] dark:text-[#74C6A3] hover:underline inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
-              <span>All {STOCK_COLORING_PAGES.length} Pages</span>
-              <ArrowRight className="w-4 h-4" />
+              <span>Open My Book</span>
+              <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
-            {featuredHighlights.map((page) => (
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-stretch">
+            {/* Left 9 Cols: 3 Tactile Art-Mat Progress Cards */}
+            <div className="md:col-span-9 grid grid-cols-1 sm:grid-cols-3 gap-4">
+              {continueItems.map((item) => {
+                const pct =
+                  item.kind === 'cbn-progress' || item.kind === 'mosaic-progress'
+                    ? item.percent
+                    : null;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => handleContinueClick(item)}
+                    className="group text-left rounded-2xl border border-[#DFD6C7] dark:border-[#312D28] bg-[#FAF7F0] dark:bg-[#201E1B] hover:border-[#1E4D3B]/55 dark:hover:border-[#74C6A3]/55 p-3 flex flex-col justify-between gap-2.5 shadow-[0_4px_14px_rgba(31,26,20,0.04)] transition-all hover:-translate-y-0.5 cursor-pointer"
+                  >
+                    {/* Archival Paper Thumbnail Frame */}
+                    <div
+                      className={`aspect-[16/10] w-full rounded-xl overflow-hidden border border-[#E7DFD2] dark:border-[#2E2A25] flex items-center justify-center ${
+                        item.kind === 'mosaic-progress'
+                          ? 'bg-[#131317]'
+                          : 'bg-[#F3EDE2] dark:bg-[#282521]'
+                      }`}
+                    >
+                      {item.thumbUrl ? (
+                        <img
+                          src={item.thumbUrl}
+                          alt={item.title}
+                          referrerPolicy="no-referrer"
+                          className={`w-full h-full transition-transform duration-200 group-hover:scale-[1.04] ${
+                            item.kind === 'cbn-progress'
+                              ? 'object-cover'
+                              : 'object-contain p-1.5 bg-white dark:bg-[#FAF7F0]'
+                          }`}
+                        />
+                      ) : item.kind === 'mosaic-progress' ? (
+                        <div className="flex flex-col items-center justify-center gap-1">
+                          <span className="font-display text-2xl font-semibold text-[#74C6A3] leading-none">
+                            ?
+                          </span>
+                          <span className="text-[10px] text-white/60">Zero-Spoiler Grid</span>
+                        </div>
+                      ) : (
+                        <span className="text-xs text-[#7D7469] dark:text-[#9E9589]">
+                          Saved Sheet
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Title + Progress Hairline */}
+                    <div className="space-y-1.5 px-0.5">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <p className="text-sm font-semibold text-[#1F1C18] dark:text-[#F2ECE2] truncate group-hover:text-[#1E4D3B] dark:group-hover:text-[#74C6A3] transition-colors">
+                          {item.title}
+                        </p>
+                        {pct !== null && (
+                          <span className="text-[11px] font-semibold text-[#1E4D3B] dark:text-[#74C6A3] tabular-nums shrink-0">
+                            {pct}%
+                          </span>
+                        )}
+                      </div>
+
+                      {pct !== null ? (
+                        <div className="w-full h-1.5 rounded-full bg-[#E8E0D2] dark:bg-[#2E2A25] overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-gradient-to-r from-[#B77F32] to-[#1E4D3B] dark:from-[#D4A259] dark:to-[#74C6A3]"
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                      ) : (
+                        <p className="text-[11px] text-[#736B60] dark:text-[#9B9286] inline-flex items-center gap-1 truncate max-w-full">
+                          {item.kind === 'freehand-project' && <Clock className="w-3 h-3 shrink-0" />}
+                          <span className="truncate">{item.subtitle}</span>
+                        </p>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Right 3 Cols: Stitched-Notebook Quick-Start Tiles (Blank Sheet & Photo to Ink) */}
+            <div className="md:col-span-3 grid grid-cols-2 gap-3">
               <button
-                key={page.id}
                 type="button"
-                onClick={() => onPreviewStockPage(page)}
-                className="group text-left bg-white dark:bg-[#1B1A18] rounded-2xl border border-[#E6E2DA] dark:border-[#2E2B27] overflow-hidden hover:border-[#1E4D3B]/50 dark:hover:border-[#74C6A3]/55 transition-colors cursor-pointer"
+                onClick={onStartBlankCanvas}
+                className="group relative rounded-2xl border border-[#DDD4C5] dark:border-[#312D28] bg-[#FAF7F0] dark:bg-[#201E1B] hover:border-[#1E4D3B]/60 dark:hover:border-[#74C6A3]/60 pl-5 pr-3 py-4 flex flex-col items-center justify-center gap-2 text-center shadow-[0_4px_14px_rgba(31,26,20,0.04)] transition-all hover:-translate-y-0.5 cursor-pointer min-h-[120px]"
               >
-                <div className="aspect-[3/4] bg-[#F5F2EC] dark:bg-[#252320] p-2.5 overflow-hidden">
-                  <img
-                    src={getStockPagePreviewUrl(page)}
-                    alt={page.title}
-                    loading="lazy"
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full object-contain rounded-lg bg-white transition-transform duration-200 group-hover:scale-[1.03]"
-                  />
-                </div>
-                <div className="p-3.5 border-t border-[#F0ECE4] dark:border-[#2B2825]">
-                  <h3 className="text-sm font-medium text-[#1F1D1B] dark:text-[#F3F0EA] truncate group-hover:text-[#1E4D3B] dark:group-hover:text-[#74C6A3]">
-                    {page.title}
-                  </h3>
-                  <p className="text-xs text-[#6B655D] dark:text-[#A39C92] mt-0.5 truncate">
-                    {page.category}
-                  </p>
-                </div>
+                {/* Stitched Notebook Seam */}
+                <span
+                  aria-hidden="true"
+                  className="absolute left-2.5 inset-y-3 border-l border-dashed border-[#CBBFA9] dark:border-[#3F3A33]"
+                />
+                <span className="w-9 h-9 rounded-xl bg-[#EFE9DC] dark:bg-[#2A2622] text-[#1E4D3B] dark:text-[#74C6A3] flex items-center justify-center group-hover:scale-105 transition-transform">
+                  <Plus className="w-4 h-4" />
+                </span>
+                <span className="text-xs sm:text-[13px] font-semibold text-[#1F1C18] dark:text-[#F2ECE2] leading-tight">
+                  Blank Sheet
+                </span>
               </button>
-            ))}
+
+              <button
+                type="button"
+                onClick={() => onNavigate('custom')}
+                className="group relative rounded-2xl border border-[#DDD4C5] dark:border-[#312D28] bg-[#FAF7F0] dark:bg-[#201E1B] hover:border-[#1E4D3B]/60 dark:hover:border-[#74C6A3]/60 pl-5 pr-3 py-4 flex flex-col items-center justify-center gap-2 text-center shadow-[0_4px_14px_rgba(31,26,20,0.04)] transition-all hover:-translate-y-0.5 cursor-pointer min-h-[120px]"
+              >
+                {/* Stitched Notebook Seam */}
+                <span
+                  aria-hidden="true"
+                  className="absolute left-2.5 inset-y-3 border-l border-dashed border-[#CBBFA9] dark:border-[#3F3A33]"
+                />
+                <span className="w-9 h-9 rounded-xl bg-[#EFE9DC] dark:bg-[#2A2622] text-[#1E4D3B] dark:text-[#74C6A3] flex items-center justify-center group-hover:scale-105 transition-transform">
+                  <ImagePlus className="w-4 h-4" />
+                </span>
+                <span className="text-xs sm:text-[13px] font-semibold text-[#1F1C18] dark:text-[#F2ECE2] leading-tight">
+                  Photo to Ink
+                </span>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        {/* ═══════════════════════════════════════════════════════════════════
+            BEAT 3: THE COLORING BOOKSHOP — UPRIGHT HARDCOVERS ON A SHELF LEDGE
+           ═══════════════════════════════════════════════════════════════════ */}
+        <section
+          aria-labelledby="bookshop-heading"
+          className="pt-2 space-y-10"
+        >
+          {/* Primary 3 Studio Hardcover Volumes resting on a Warm Oak/Walnut Shelf */}
+          <div>
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 mb-6">
+              <div>
+                <h2
+                  id="bookshop-heading"
+                  className="font-display text-2xl sm:text-[28px] font-semibold text-[#1F1C18] dark:text-[#F2ECE2]"
+                >
+                  The Coloring Bookshop
+                </h2>
+                <p className="text-xs sm:text-sm text-[#6B6358] dark:text-[#A49B8F] mt-0.5">
+                  Pick up a studio volume or pull a category book straight off the shelf
+                </p>
+              </div>
+            </div>
+
+            <div className="relative pt-2 pb-5">
+              {/* Upright Portrait Hardcover Books Row */}
+              <div className="relative z-10 grid grid-cols-1 sm:grid-cols-3 gap-6 sm:gap-8 lg:gap-10 max-w-4xl mx-auto px-2 sm:px-6 items-end">
+                {/* VOLUME 1: Freehand Books (Warm Cream Linen Hardcover) */}
+                <button
+                  type="button"
+                  onClick={() => onNavigate('library')}
+                  className="group relative mx-auto w-full max-w-[240px] aspect-[3/4] text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E4D3B] rounded-r-2xl rounded-l-md transition-transform duration-200 hover:-translate-y-2"
+                >
+                  {/* Silk Bookmark Ribbon peeking below the cover */}
+                  <span
+                    aria-hidden="true"
+                    className="absolute -bottom-3.5 left-8 w-3.5 h-6 bg-[#B77F32] dark:bg-[#D4A259] shadow-sm transition-transform duration-200 group-hover:translate-y-0.5"
+                    style={{ clipPath: 'polygon(0 0, 100% 0, 100% 100%, 50% 78%, 0 100%)' }}
+                  />
+
+                  {/* Physical Hardcover Shell */}
+                  <div className="relative w-full h-full rounded-r-2xl rounded-l-[5px] bg-[#F4ECE0] border border-[#D8CEBC] shadow-[6px_12px_24px_rgba(31,26,20,0.16),inset_12px_0_16px_-10px_rgba(31,26,20,0.16)] overflow-hidden flex flex-col justify-between p-4 pl-6">
+                    {/* Embossed Spine Groove */}
+                    <span
+                      aria-hidden="true"
+                      className="absolute left-0 top-0 bottom-0 w-4 bg-gradient-to-r from-[#DDD2BF] via-[#ECE2D1] to-transparent border-r border-[#D1C5B0]/70"
+                    />
+                    {/* Stacked Page Edge Accent */}
+                    <span
+                      aria-hidden="true"
+                      className="absolute right-0 top-2 bottom-2 w-[3px] bg-gradient-to-b from-[#FAF6EE] via-[#E5DAC8] to-[#FAF6EE]"
+                    />
+
+                    <div className="relative z-10 text-center pt-1">
+                      <p className="font-display text-xl font-semibold text-[#1F1C18] leading-tight">
+                        Freehand
+                        <br />
+                        Books
+                      </p>
+                    </div>
+
+                    {/* Framed Hand-Inked Artwork on Cloth Cover */}
+                    <div className="relative z-10 my-2 flex-1 rounded-lg bg-white/85 border border-[#DDD3C2] p-2 overflow-hidden flex items-center justify-center">
+                      {freehandBookCover && (
+                        <img
+                          src={getStockPagePreviewUrl(freehandBookCover)}
+                          alt="Freehand coloring books"
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-contain transition-transform duration-300 group-hover:scale-105"
+                        />
+                      )}
+                    </div>
+
+                    <p className="relative z-10 text-center text-[11px] font-medium text-[#6B6256] tabular-nums">
+                      {STOCK_COLORING_PAGES.length} hand-inked sheets
+                    </p>
+                  </div>
+                </button>
+
+                {/* VOLUME 2: Color by Number (Botanical Forest Hardcover with Storybook Art) */}
+                <button
+                  type="button"
+                  onClick={() => onNavigate('numbers')}
+                  className="group relative mx-auto w-full max-w-[240px] aspect-[3/4] text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E4D3B] rounded-r-2xl rounded-l-md transition-transform duration-200 hover:-translate-y-2"
+                >
+                  {/* Silk Bookmark Ribbon */}
+                  <span
+                    aria-hidden="true"
+                    className="absolute -bottom-3.5 left-8 w-3.5 h-6 bg-[#1E4D3B] dark:bg-[#74C6A3] shadow-sm transition-transform duration-200 group-hover:translate-y-0.5"
+                    style={{ clipPath: 'polygon(0 0, 100% 0, 100% 100%, 50% 78%, 0 100%)' }}
+                  />
+
+                  <div className="relative w-full h-full rounded-r-2xl rounded-l-[5px] bg-[#244A39] border border-[#1B3A2C] shadow-[6px_12px_24px_rgba(31,26,20,0.22),inset_12px_0_16px_-10px_rgba(0,0,0,0.3)] overflow-hidden flex flex-col justify-between p-3.5 pl-6">
+                    {/* Spine Groove */}
+                    <span
+                      aria-hidden="true"
+                      className="absolute left-0 top-0 bottom-0 w-4 bg-gradient-to-r from-[#173326] via-[#2B5744] to-transparent border-r border-white/10"
+                    />
+                    {/* Gold Foil Inner Frame */}
+                    <span
+                      aria-hidden="true"
+                      className="absolute inset-2.5 left-5 rounded-r-xl rounded-l-[3px] border border-[#D4A259]/45 pointer-events-none"
+                    />
+
+                    <div className="relative z-10 text-center pt-1.5">
+                      <p className="font-display text-xl font-semibold text-[#FAF6EE] leading-tight">
+                        Color by
+                        <br />
+                        Number
+                      </p>
+                    </div>
+
+                    {/* Full-Color Painted Illustration Plate */}
+                    <div className="relative z-10 my-2 flex-1 rounded-lg overflow-hidden border border-[#D4A259]/40 shadow-inner">
+                      {cbnBookCover && (
+                        <img
+                          src={cbnBookCover.thumbUrl}
+                          alt="Color by Number puzzles"
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+                        />
+                      )}
+                    </div>
+
+                    <p className="relative z-10 text-center text-[11px] font-medium text-[#D8E2DC] tabular-nums">
+                      {COLOR_BY_NUMBER_PAGES.length} painted puzzles
+                    </p>
+                  </div>
+                </button>
+
+                {/* VOLUME 3: Mystery Mosaics (Matte Obsidian Gold-Foil Hardcover) */}
+                <button
+                  type="button"
+                  onClick={() => onNavigate('mysteries')}
+                  className="group relative mx-auto w-full max-w-[240px] aspect-[3/4] text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#74C6A3] rounded-r-2xl rounded-l-md transition-transform duration-200 hover:-translate-y-2"
+                >
+                  {/* Silk Bookmark Ribbon */}
+                  <span
+                    aria-hidden="true"
+                    className="absolute -bottom-3.5 left-8 w-3.5 h-6 bg-[#C48B3B] shadow-sm transition-transform duration-200 group-hover:translate-y-0.5"
+                    style={{ clipPath: 'polygon(0 0, 100% 0, 100% 100%, 50% 78%, 0 100%)' }}
+                  />
+
+                  <div className="relative w-full h-full rounded-r-2xl rounded-l-[5px] bg-[#16161B] border border-[#2D2B33] shadow-[6px_12px_26px_rgba(0,0,0,0.32),inset_12px_0_16px_-10px_rgba(255,255,255,0.06)] overflow-hidden flex flex-col justify-between p-4 pl-6">
+                    {/* Spine Groove */}
+                    <span
+                      aria-hidden="true"
+                      className="absolute left-0 top-0 bottom-0 w-4 bg-gradient-to-r from-[#0B0B0E] via-[#23222A] to-transparent border-r border-white/10"
+                    />
+
+                    <div className="relative z-10 text-center pt-1">
+                      <p className="font-display text-xl font-semibold text-[#E8C589] leading-tight">
+                        Mystery
+                        <br />
+                        Mosaics
+                      </p>
+                    </div>
+
+                    {/* Zero-Spoiler Geometric Pixel Grid & Embossed ? Emblem */}
+                    <div className="relative z-10 my-2 flex-1 flex items-center justify-center">
+                      <div className="relative w-28 h-28 rounded-xl border border-[#D4A259]/30 bg-[#111116] p-2.5 flex items-center justify-center overflow-hidden">
+                        <div
+                          aria-hidden="true"
+                          className="absolute inset-0 opacity-35"
+                          style={{
+                            backgroundImage:
+                              'linear-gradient(to right, rgba(212,162,89,0.28) 1px, transparent 1px), linear-gradient(to bottom, rgba(212,162,89,0.28) 1px, transparent 1px)',
+                            backgroundSize: '12px 12px',
+                          }}
+                        />
+                        <div className="relative z-10 w-14 h-14 rounded-lg bg-[#16161B]/95 border border-[#74C6A3]/40 flex items-center justify-center shadow-[0_0_18px_rgba(116,198,163,0.18)]">
+                          <span className="font-display text-3xl font-semibold text-[#74C6A3] leading-none">
+                            ?
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <p className="relative z-10 text-center text-[11px] font-medium text-[#A9A39A] tabular-nums">
+                      {MYSTERY_MOSAIC_ITEMS.length} hidden grids
+                    </p>
+                  </div>
+                </button>
+              </div>
+
+              {/* Architectural Warm Oak / Walnut Bookshop Shelf Ledge */}
+              <div
+                aria-hidden="true"
+                className="relative z-0 -mt-1.5 mx-auto max-w-5xl h-3.5 rounded-full bg-gradient-to-b from-[#DFD3BF] via-[#CEBE9F] to-[#BBA988] dark:from-[#302B25] dark:via-[#25211C] dark:to-[#1A1714] shadow-[0_8px_18px_rgba(31,26,20,0.14)] dark:shadow-[0_10px_22px_rgba(0,0,0,0.55)]"
+              />
+            </div>
+          </div>
+
+          {/* ─────────────────────────────────────────────────────────────────
+              CATEGORY BOOKS SHELF — Dedicated Miniature Hardcover per Category
+             ───────────────────────────────────────────────────────────────── */}
+          <div className="pt-4 border-t border-[#E3DACB] dark:border-[#2C2824]">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
+              <div>
+                <h3 className="font-display text-xl sm:text-2xl font-semibold text-[#1F1C18] dark:text-[#F2ECE2]">
+                  Browse by Category Book
+                </h3>
+                <p className="text-xs sm:text-sm text-[#6B6358] dark:text-[#A49B8F] mt-0.5">
+                  {booksTab === 'freehand'
+                    ? `${freehandCategoryBooks.length} hand-inked category books ready to open`
+                    : booksTab === 'numbers'
+                    ? `${cbnCategoryBooks.length} painted Color-by-Number collections`
+                    : `${mosaicCategoryBooks.length} zero-spoiler Mystery Mosaic themes`}
+                </p>
+              </div>
+
+              {/* Mode Filter Segmented Tabs */}
+              <div className="inline-flex items-center p-1 rounded-xl bg-[#EAE2D3] dark:bg-[#1E1C19] border border-[#DDD3C1] dark:border-[#302C27] self-start sm:self-auto">
+                {(
+                  [
+                    { id: 'freehand', label: `Freehand (${STOCK_COLORING_PAGES.length})` },
+                    { id: 'numbers', label: `Numbers (${COLOR_BY_NUMBER_PAGES.length})` },
+                    { id: 'mystery', label: `Mystery (${MYSTERY_MOSAIC_ITEMS.length})` },
+                  ] as const
+                ).map((tab) => {
+                  const active = booksTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setBooksTab(tab.id)}
+                      className={`min-h-[36px] px-3 sm:px-3.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
+                        active
+                          ? tab.id === 'mystery'
+                            ? 'bg-[#16161B] text-[#FAF6EE] shadow-xs'
+                            : 'bg-[#FAF7F0] dark:bg-[#2A2622] text-[#1F1C18] dark:text-[#F2ECE2] shadow-xs'
+                          : 'text-[#6B6358] dark:text-[#A49B8F] hover:text-[#1F1C18] dark:hover:text-[#F2ECE2]'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Category Mini Hardcover Books Grid */}
+            {booksTab === 'freehand' && (
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4 sm:gap-5">
+                {freehandCategoryBooks.map((book, idx) => {
+                  const palette = CATEGORY_BOOK_PALETTES[idx % CATEGORY_BOOK_PALETTES.length];
+                  return (
+                    <button
+                      key={book.category}
+                      type="button"
+                      onClick={() => onOpenCategory(book.category)}
+                      className={`group relative aspect-[3/4] rounded-r-2xl rounded-l-[5px] border ${palette.border} ${palette.coverBg} shadow-[4px_8px_16px_rgba(31,26,20,0.09)] dark:shadow-[4px_8px_18px_rgba(0,0,0,0.35)] p-3 pl-5 flex flex-col justify-between text-left transition-transform duration-200 hover:-translate-y-1.5 cursor-pointer overflow-hidden`}
+                    >
+                      {/* Spine Crease */}
+                      <span
+                        aria-hidden="true"
+                        className={`absolute left-0 top-0 bottom-0 w-3 ${palette.spineBg} border-r border-black/10 dark:border-white/10`}
+                      />
+                      <div className="relative z-10">
+                        <p className={`font-display text-sm sm:text-[15px] font-semibold leading-tight line-clamp-2 ${palette.title}`}>
+                          {book.category}
+                        </p>
+                      </div>
+
+                      <div className="relative z-10 my-2 flex-1 rounded-lg bg-white/90 border border-black/8 p-1.5 overflow-hidden flex items-center justify-center">
+                        {book.coverUrl && (
+                          <img
+                            src={book.coverUrl}
+                            alt={book.category}
+                            loading="lazy"
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-contain transition-transform duration-200 group-hover:scale-105"
+                          />
+                        )}
+                      </div>
+
+                      <p className={`relative z-10 text-[11px] font-medium tabular-nums ${palette.meta}`}>
+                        {book.count} {book.count === 1 ? 'page' : 'pages'}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {booksTab === 'numbers' && (
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4 sm:gap-5">
+                {cbnCategoryBooks.map((book, idx) => {
+                  const palette = CATEGORY_BOOK_PALETTES[(idx + 1) % CATEGORY_BOOK_PALETTES.length];
+                  return (
+                    <button
+                      key={book.category}
+                      type="button"
+                      onClick={() => {
+                        if (onOpenCbnCategory) onOpenCbnCategory(book.category);
+                        else onNavigate('numbers');
+                      }}
+                      className={`group relative aspect-[3/4] rounded-r-2xl rounded-l-[5px] border ${palette.border} ${palette.coverBg} shadow-[4px_8px_16px_rgba(31,26,20,0.09)] dark:shadow-[4px_8px_18px_rgba(0,0,0,0.35)] p-3 pl-5 flex flex-col justify-between text-left transition-transform duration-200 hover:-translate-y-1.5 cursor-pointer overflow-hidden`}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={`absolute left-0 top-0 bottom-0 w-3 ${palette.spineBg} border-r border-black/10 dark:border-white/10`}
+                      />
+                      <div className="relative z-10">
+                        <p className={`font-display text-sm sm:text-[15px] font-semibold leading-tight line-clamp-2 ${palette.title}`}>
+                          {book.category}
+                        </p>
+                      </div>
+
+                      <div className="relative z-10 my-2 flex-1 rounded-lg overflow-hidden border border-black/10">
+                        {book.coverUrl && (
+                          <img
+                            src={book.coverUrl}
+                            alt={book.category}
+                            loading="lazy"
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-105"
+                          />
+                        )}
+                      </div>
+
+                      <p className={`relative z-10 text-[11px] font-medium tabular-nums ${palette.meta}`}>
+                        {book.count} {book.count === 1 ? 'puzzle' : 'puzzles'}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {booksTab === 'mystery' && (
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4 sm:gap-5">
+                {mosaicCategoryBooks.map((book, idx) => {
+                  const accent =
+                    idx % 3 === 0 ? '#74C6A3' : idx % 3 === 1 ? '#D4A259' : '#8AB4F8';
+                  const styleName =
+                    idx % 3 === 0 ? 'Squares' : idx % 3 === 1 ? 'Dots' : 'Diamonds';
+                  return (
+                    <button
+                      key={book.category}
+                      type="button"
+                      onClick={() => {
+                        if (onOpenMosaicCategory) onOpenMosaicCategory(book.category);
+                        else onNavigate('mysteries');
+                      }}
+                      className="group relative aspect-[3/4] rounded-r-2xl rounded-l-[5px] border border-[#2E2C34] bg-[#16161B] shadow-[4px_8px_18px_rgba(0,0,0,0.28)] p-3 pl-5 flex flex-col justify-between text-left transition-transform duration-200 hover:-translate-y-1.5 cursor-pointer overflow-hidden"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="absolute left-0 top-0 bottom-0 w-3 bg-[#0E0E12] border-r border-white/10"
+                      />
+                      <div className="relative z-10">
+                        <p className="font-display text-sm sm:text-[15px] font-semibold leading-tight text-[#F2ECE2] line-clamp-2">
+                          {book.category}
+                        </p>
+                      </div>
+
+                      <div className="relative z-10 my-2 flex-1 rounded-lg bg-[#101015] border border-white/10 flex flex-col items-center justify-center gap-1">
+                        <span
+                          className="font-display text-3xl font-semibold leading-none transition-transform duration-200 group-hover:scale-110"
+                          style={{ color: accent }}
+                        >
+                          ?
+                        </span>
+                        <span className="text-[10px] text-white/50">{styleName}</span>
+                      </div>
+
+                      <p className="relative z-10 text-[11px] font-medium text-[#A6A096] tabular-nums">
+                        {book.count} hidden {book.count === 1 ? 'mystery' : 'mysteries'}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </section>
       </div>
