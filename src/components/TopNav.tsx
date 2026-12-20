@@ -1,3 +1,4 @@
+import { ComfortButton } from './ComfortButton';
 import { edition } from '../data/edition';
 import React from 'react';
 import type { User } from 'firebase/auth';
@@ -50,7 +51,7 @@ export const TopNav: React.FC<TopNavProps> = ({
         {/* Zone 2: Clean single-line typography nav links */}
         <nav
           aria-label="Primary"
-          className="hidden min-[1160px]:flex items-center gap-7 text-sm font-medium"
+          className="hidden xl:flex items-center gap-7 text-sm font-medium"
         >
           {NAV_ITEMS.map((item) => {
             const isActive = activeView === item.id;
@@ -79,6 +80,7 @@ export const TopNav: React.FC<TopNavProps> = ({
 
         {/* Zone 3: Install App + Theme Toggle + Auth Action */}
         <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+          <ComfortButton dark={isDarkMode} />
           <PWAInstallButton />
           <button
             type="button"
@@ -133,7 +135,7 @@ export const TopNav: React.FC<TopNavProps> = ({
       {/* Keep controls reachable when the full header cannot fit on one row. */}
       <nav
         aria-label="Mobile Navigation"
-        className="min-[1160px]:hidden border-t border-[#ECE8E0] dark:border-[#2C2926] px-2 py-1.5 flex items-center justify-start sm:justify-around gap-1 overflow-x-auto studio-scroll max-w-full"
+        className="xl:hidden border-t border-[#ECE8E0] dark:border-[#2C2926] px-2 py-1.5 flex items-center justify-start sm:justify-around gap-1 overflow-x-auto studio-scroll max-w-full"
       >
         {NAV_ITEMS.map((item) => {
           const isActive = activeView === item.id;

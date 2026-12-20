@@ -1,3 +1,4 @@
+import { edition } from '../data/edition';
 import React, { useMemo, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
@@ -297,11 +298,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
       const std = readCbnSavedMeta(page.id, 'standard');
       const mp = readCbnSavedMeta(page.id, 'masterpiece');
       const latest =
-        std && mp
+        std?.filledCount && mp?.filledCount
           ? std.updatedAt >= mp.updatedAt
             ? std
             : mp
-          : std || mp;
+          : std?.filledCount ? std : mp;
       if (latest && latest.filledCount > 0 && latest.percent < 100) {
         active.push({
           kind: 'cbn-progress',
@@ -339,7 +340,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
     });
 
     const top = active.slice(0, 3);
-    if (top.length < 3) {
+    if (!top.length) {
       const starters = [
         STOCK_COLORING_PAGES.find((p) => p.category === 'Cozy Winter'),
         STOCK_COLORING_PAGES.find((p) => p.category === 'Weenie Dogs'),
@@ -552,6 +553,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   <p className="text-[11px] sm:text-xs font-semibold tracking-[0.14em] text-[#E4B872] uppercase mb-2.5">
                     Today’s Daily Pick · {dailyDateLabel}
                   </p>
+                  <p className="text-xs text-white">{edition.dedication}</p>
                   <h1 className="font-display text-3xl sm:text-4xl lg:text-[40px] font-semibold text-[#FAF6EE] leading-[1.08] tracking-tight">
                     {dailyPick.title}
                   </h1>
@@ -603,14 +605,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     return (
                       <div
                         key={page.id}
-                        className={`absolute bottom-0 w-16 h-22 rounded-lg bg-white p-1 border border-[#DDD4C5] shadow-[0_4px_12px_rgba(31,26,20,0.14)] transition-transform duration-200 ${pose}`}
+                        className={`absolute bottom-0 w-16 h-[88px] rounded-lg bg-white p-1 border border-[#DDD4C5] shadow-[0_4px_12px_rgba(31,26,20,0.14)] transition-transform duration-200 ${pose}`}
                       >
                         <img
                           src={getStockPagePreviewUrl(page)}
-                          alt=""
-                          aria-hidden="true"
+                          alt={page.title}
                           referrerPolicy="no-referrer"
-                          className="w-full h-full object-contain rounded-sm"
+                          className="block w-full h-full object-cover rounded-sm"
                         />
                       </div>
                     );
@@ -627,12 +628,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     return (
                       <div
                         key={page.id}
-                        className={`absolute bottom-0 w-16 h-22 rounded-lg bg-white p-0.5 border border-[#DDD4C5] shadow-[0_4px_12px_rgba(31,26,20,0.16)] overflow-hidden transition-transform duration-200 ${pose}`}
+                        className={`absolute bottom-0 w-16 h-[88px] rounded-lg bg-white p-0.5 border border-[#DDD4C5] shadow-[0_4px_12px_rgba(31,26,20,0.16)] overflow-hidden transition-transform duration-200 ${pose}`}
                       >
                         <img
                           src={page.thumbUrl}
-                          alt=""
-                          aria-hidden="true"
+                          alt={page.title}
                           referrerPolicy="no-referrer"
                           className="w-full h-full object-cover rounded-[5px]"
                         />
@@ -648,7 +648,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   ].map((tile) => (
                     <div
                       key={tile.label}
-                      className={`absolute bottom-0 w-16 h-22 rounded-lg bg-[#16161B] border border-white/15 shadow-[0_6px_14px_rgba(0,0,0,0.35)] flex flex-col items-center justify-center gap-0.5 transition-transform duration-200 ${tile.pose}`}
+                      className={`absolute bottom-0 w-16 h-[88px] rounded-lg bg-[#16161B] border border-white/15 shadow-[0_6px_14px_rgba(0,0,0,0.35)] flex flex-col items-center justify-center gap-0.5 transition-transform duration-200 ${tile.pose}`}
                     >
                       <span
                         className="font-display text-lg font-semibold leading-none"
@@ -734,7 +734,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               id="continue-coloring-heading"
               className="font-display text-2xl sm:text-[26px] font-semibold text-[#1F1C18] dark:text-[#F2ECE2]"
             >
-              Continue Coloring
+              {continueItems[0]?.kind === 'starter-sheet' ? 'Pick Your First Page' : 'Continue Coloring'}
             </h2>
             <button
               type="button"
@@ -763,7 +763,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   >
                     {/* Archival Paper Thumbnail Frame */}
                     <div
-                      className={`aspect-[16/10] w-full rounded-xl overflow-hidden border border-[#E7DFD2] dark:border-[#2E2A25] flex items-center justify-center ${
+                      className={`aspect-[16/10] w-full shrink-0 rounded-xl overflow-hidden border border-[#E7DFD2] dark:border-[#2E2A25] flex items-center justify-center ${
                         item.kind === 'mosaic-progress'
                           ? 'bg-[#131317]'
                           : 'bg-[#F3EDE2] dark:bg-[#282521]'
@@ -777,7 +777,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                           className={`w-full h-full transition-transform duration-200 group-hover:scale-[1.04] ${
                             item.kind === 'cbn-progress'
                               ? 'object-cover'
-                              : 'object-contain p-1.5 bg-white dark:bg-[#FAF7F0]'
+                              : 'object-contain p-1.5 dark:brightness-90'
                           }`}
                         />
                       ) : item.kind === 'mosaic-progress' ? (

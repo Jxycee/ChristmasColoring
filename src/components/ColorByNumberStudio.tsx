@@ -1,3 +1,4 @@
+import { ComfortButton } from './ComfortButton';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   describeHexColor,
@@ -41,6 +42,7 @@ import {
   clearCbnProgress,
   loadBakedCbnPuzzle,
   restorePuzzle,
+  readCbnSavedMeta,
   loadCbnProgress,
   renderMaskAndOverlayRect,
   saveCbnProgress,
@@ -231,7 +233,9 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
     // Respect existing progress in either mode; default cleanly to freshly baked Standard regions
     const stdProgress = loadCbnProgress(page.id, 'standard');
     const mpProgress = loadCbnProgress(page.id, 'masterpiece');
-    if (mpProgress.size > 0 && stdProgress.size === 0) return 'masterpiece';
+    if (mpProgress.size > 0 && (stdProgress.size === 0 ||
+      (readCbnSavedMeta(page.id, 'masterpiece')?.updatedAt ?? 0) >
+      (readCbnSavedMeta(page.id, 'standard')?.updatedAt ?? 0))) return 'masterpiece';
     return 'standard';
   });
   const detailModeRef = useRef<CbnDetailMode>(detailMode);
@@ -1883,6 +1887,7 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
             >
               <ArrowLeft className="w-4 h-4" />
             </button>
+            <ComfortButton dark={isDark} puzzle />
             <div className="min-w-0 flex-1 max-w-[260px] sm:max-w-[320px]">
               <div className="flex items-center gap-1.5 min-w-0">
                 <h1 className="font-display text-sm sm:text-base font-semibold truncate">
@@ -2131,7 +2136,7 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
           <button
             type="button"
             onPointerDown={(e) => e.stopPropagation()}
-            onClick={() => animateCameraTo(1, 0, 0, 260)}
+            onClick={() => animateCameraTo(1, 0, 0, 0)}
             className="absolute top-3 right-3 z-20 min-h-[40px] px-3.5 rounded-xl bg-[#FAF9F7]/95 dark:bg-[#22201E]/95 border border-[#DFDBD2] dark:border-[#34302C] shadow-md text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer tabular-nums"
           >
             <Maximize2 className="w-3.5 h-3.5" />
@@ -2219,7 +2224,7 @@ export const ColorByNumberStudio: React.FC<ColorByNumberStudioProps> = ({
                 }`}
               >
                 <FastForward className="w-3 h-3" />
-                <span>Auto</span>
+                <span title="Move to the next color when this one is finished">Auto-advance</span>
               </button>
             </div>
           </div>

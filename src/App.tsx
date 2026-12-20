@@ -1,3 +1,4 @@
+import { useAccessibilityPrefs } from './lib/accessibility';
 import { edition } from './data/edition';
 import {pendingPuzzles} from './lib/scratchMode';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -101,10 +102,11 @@ function StudioAppShell() {
       </Suspense>
     );
   }
+  useAccessibilityPrefs();
   const [initialCbnTestPage] = useState<ColorByNumberPageDef | null>(() =>
     resolveInitialCbnTestPage()
   );
-  const [view, setView] = useState<AppView>(() =>
+  const [view, showView] = useState<AppView>(() =>
     initialCbnTestPage ? 'numbers-studio' : 'home'
   );
   const [user, setUser] = useState<User | null>(null);
@@ -175,6 +177,18 @@ function StudioAppShell() {
     pendingSession: StudioSession;
   } | null>(null);
 
+  const leaveStudio = useRef<null | (() => Promise<boolean>)>(null);
+  const setView = useCallback((next:AppView, id?:string) => {
+    const section=next==='numbers-studio'?'numbers':next==='mystery-studio'?'mysteries':next;
+    const hash='#/'+section+(id?'/'+encodeURIComponent(id):'');
+    if(location.hash!==hash) history.pushState(null,'',hash);
+    showView(next);
+  },[]);
+  const previewStock = (page:StockColoringPage) => {
+    setView('library',page.id);
+    setPreviewPage(page);
+  };
+
   const handleNavigate = useCallback((nextView: AppView) => {
     if (nextView === 'library') {
       setLibraryCategory('All');
@@ -213,7 +227,7 @@ function StudioAppShell() {
       return;
     }
     setActiveCbnPage(page);
-    setView('numbers-studio');
+    setView('numbers-studio',page.id);
   }, []);
 
   const handleOpenMosaic = useCallback((item: MysteryMosaicItem) => {
@@ -222,8 +236,45 @@ function StudioAppShell() {
       return;
     }
     setActiveMosaic(item);
-    setView('mystery-studio');
+    setView('mystery-studio',item.id);
   }, []);
+
+  useEffect(()=>{
+    if(initialCbnTestPage) return;
+    let disposed=false;
+    async function followLocation(){
+      const target=location.hash;
+      if(leaveStudio.current && !(await leaveStudio.current())){
+        if(!disposed) history.replaceState(null,'','#/studio');
+        return;
+      }
+      if(disposed || target!==location.hash)return;
+      const [section,key]=target.slice(2).split('/');
+      setPreviewPage(null);
+      setBookFlipState(null);
+      if(section==='numbers' && key){
+        const page=COLOR_BY_NUMBER_PAGES.find(p=>encodeURIComponent(p.id)===key);
+        if(page){handleOpenCbnPage(page);return}
+      }
+      if(section==='mysteries' && key){
+        const item=MYSTERY_MOSAIC_ITEMS.find(p=>encodeURIComponent(p.id)===key);
+        if(item){handleOpenMosaic(item);return}
+      }
+      if(section==='library'){
+        setLibraryCategory('All');
+        setPreviewPage(STOCK_COLORING_PAGES.find(p=>encodeURIComponent(p.id)===key)??null);
+      }
+      if(section==='numbers')setCbnCategory('All');
+      if(section==='mysteries')setMosaicCategory('All');
+      // Private freehand data stays out of links. Restore from Saved Projects.
+      if(section==='studio')history.replaceState(null,'','#/gallery');
+      showView(section==='studio'?'gallery':
+        section==='gallery'||section==='custom'||section==='library'||section==='numbers'||section==='mysteries'?section:'home');
+    }
+    if(location.hash.startsWith('#/'))void followLocation();
+    window.addEventListener('hashchange',followLocation);
+    return ()=>{disposed=true;window.removeEventListener('hashchange',followLocation)};
+  },[initialCbnTestPage,handleOpenCbnPage,handleOpenMosaic]);
 
   // Load device IndexedDB projects immediately on mount
   const refreshLocalProjects = useCallback(async () => {
@@ -499,7 +550,7 @@ function StudioAppShell() {
           </div>
         }
       >
-        <ColorByNumberStudio
+        <ColorByNumberStudio key={activeCbnPage.id}
           page={activeCbnPage}
           isDarkMode={isDarkMode}
           onToggleDarkMode={handleToggleDarkMode}
@@ -519,7 +570,7 @@ function StudioAppShell() {
           </div>
         }
       >
-        <MysteryMosaicStudio
+        <MysteryMosaicStudio key={activeMosaic.id}
           item={activeMosaic}
           isDarkMode={isDarkMode}
           onToggleDarkMode={handleToggleDarkMode}
@@ -539,7 +590,7 @@ function StudioAppShell() {
           </div>
         }
       >
-        <ColoringStudio
+        <ColoringStudio leaveStudio={leaveStudio}
           session={activeSession}
           user={user}
           isDarkMode={isDarkMode}
@@ -616,7 +667,7 @@ function StudioAppShell() {
             onOpenMosaicCategory={handleOpenMosaicCategory}
             onOpenMosaic={handleOpenMosaic}
             onOpenProject={handleOpenSavedProject}
-            onPreviewStockPage={setPreviewPage}
+            onPreviewStockPage={previewStock}
             onStartStockPage={handleStartStockPage}
             onStartBlankCanvas={handleStartBlankCanvas}
             onSignIn={() => void handleSignIn()}
@@ -634,7 +685,7 @@ function StudioAppShell() {
           {view === 'library' && (
           <LibraryView
             initialCategory={libraryCategory}
-            onPreviewPage={setPreviewPage}
+            onPreviewPage={previewStock}
             onQuickColorPage={handleStartStockPage}
           />
         )}
@@ -655,6 +706,8 @@ function StudioAppShell() {
 
         {view === 'gallery' && (
           <GalleryView
+            onOpenNumbers={handleOpenCbnPage}
+            onOpenMystery={handleOpenMosaic}
             user={user}
             projects={mergedProjects}
             syncingCloud={syncingCloud}
@@ -691,7 +744,7 @@ function StudioAppShell() {
 
       <PagePreviewModal
         page={previewPage}
-        onClose={() => setPreviewPage(null)}
+        onClose={() => {setPreviewPage(null);history.replaceState(null,'','#/library')}}
         onStartColoring={handleStartStockPage}
       />
 

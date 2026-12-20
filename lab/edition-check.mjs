@@ -132,7 +132,7 @@ try {
           }
           assert(!(await page.locator('body').innerText()).includes(pair.find((g) => g !== f).title));
           await page
-            .getByText(puzzle ? 'Color by Number' : 'Open Library', { exact: true })
+            .getByText(puzzle ? 'Color by Number' : 'Library', { exact: true })
             .first()
             .click();
           await page

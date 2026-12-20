@@ -82,7 +82,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 setSearchQuery(e.target.value);
                 setVisibleCount(PAGE_BATCH_SIZE);
               }}
-              placeholder="Search couples, dachshunds, hamsters, 2000s…"
+              placeholder="Search pages"
               aria-label="Search coloring pages"
               className="w-full min-h-[44px] pl-10 pr-9 py-2 rounded-xl border border-[#DFDBD2] dark:border-[#35312D] bg-white dark:bg-[#1E1D1B] text-sm text-[#1F1D1B] dark:text-[#F3F0EA] placeholder:text-[#8E877D] dark:placeholder:text-[#7A746B] focus:outline-none focus:ring-2 focus:ring-[#1E4D3B]/30 dark:focus:ring-[#74C6A3]/30 focus:border-[#1E4D3B] dark:focus:border-[#74C6A3]"
             />
@@ -132,7 +132,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       </div>
 
       {/* Category Filter Tabs */}
-      <div className="flex items-center gap-2 overflow-x-auto py-5 studio-scroll">
+      <div className="flex items-center gap-2 flex-wrap py-5">
         <button
           type="button"
           onClick={() => handleCategoryChange('All')}

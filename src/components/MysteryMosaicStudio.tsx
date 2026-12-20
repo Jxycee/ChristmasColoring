@@ -1,3 +1,4 @@
+import { ComfortButton } from './ComfortButton';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
@@ -294,10 +295,12 @@ export const MysteryMosaicStudio: React.FC<MysteryMosaicStudioProps> = ({
   } | null>(null);
 
   // Persist progress + live spoiler-free thumbnail debounced cleanly
+  const pendingCommit = useRef<null | (()=>void)>(null);
   const scheduleSave = useCallback(
     (targetGrid: MysteryMosaicGrid, nextGridStyle: MosaicGridStyle, nextBackdrop: MosaicBackdrop, immediate = false) => {
       if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current);
       const commit = () => {
+        pendingCommit.current=null;
         const thumb = renderMosaicProgressThumb(
           targetGrid,
           filledSetRef.current,
@@ -315,7 +318,10 @@ export const MysteryMosaicStudio: React.FC<MysteryMosaicStudioProps> = ({
         );
       };
       if (immediate) commit();
-      else saveTimerRef.current = window.setTimeout(commit, 320);
+      else {
+        pendingCommit.current=commit;
+        saveTimerRef.current = window.setTimeout(commit, 320);
+      }
     },
     [item]
   );
@@ -348,6 +354,7 @@ export const MysteryMosaicStudio: React.FC<MysteryMosaicStudioProps> = ({
         setLoading(false);
       });
     return () => {
+      if(filledSetRef.current.size) pendingCommit.current?.();
       ac.abort();
       if (cameraRafRef.current !== null) cancelAnimationFrame(cameraRafRef.current);
       if (animRafRef.current !== null) cancelAnimationFrame(animRafRef.current);
@@ -484,6 +491,7 @@ export const MysteryMosaicStudio: React.FC<MysteryMosaicStudioProps> = ({
     return c;
   }, [paletteStats]);
 
+  const paletteStrip = useRef<HTMLDivElement>(null);
   const visiblePalette = useMemo(() => {
     if (!grid) return [];
     if (!hideDone) return grid.palette;
@@ -1936,6 +1944,7 @@ export const MysteryMosaicStudio: React.FC<MysteryMosaicStudioProps> = ({
             >
               <ArrowLeft className="w-4 h-4" />
             </button>
+            <ComfortButton dark={isDarkMode} puzzle />
             <div className="min-w-0 flex-1 max-w-[260px] sm:max-w-[320px]">
               <div className="flex items-center gap-1.5 min-w-0">
                 <h1 className="font-display text-sm sm:text-base font-semibold truncate">
@@ -2250,13 +2259,16 @@ export const MysteryMosaicStudio: React.FC<MysteryMosaicStudioProps> = ({
                 }`}
               >
                 <FastForward className="w-3 h-3" />
-                <span>Auto</span>
+                <span title="Move to the next color when this one is finished">Auto-advance</span>
               </button>
             </div>
           </div>
 
           {/* Sculpted Circular Paint Wells with Live Completion Rings */}
-          <div className="max-w-5xl mx-auto flex items-center gap-2 overflow-x-auto studio-scroll py-1.5 px-1">
+          <div className="max-w-5xl mx-auto flex items-center gap-1">
+            <button type="button" aria-label="Previous colors" className="shrink-0 w-11 h-11 rounded-full bg-white/10 text-xl cursor-pointer"
+              onClick={()=>paletteStrip.current?.scrollBy({left:-paletteStrip.current.clientWidth*.8})}>‹</button>
+          <div ref={paletteStrip} aria-label="Mosaic colors" role="group" className="min-w-0 flex-1 flex items-center gap-2 overflow-x-auto studio-scroll py-1.5 px-1">
             {visiblePalette.map((sw) => {
               const stat = paletteStats.get(sw.num) || { filled: 0, total: 0, done: false };
               const isSelected = selectedColor === sw.num && !isComplete;
@@ -2330,6 +2342,9 @@ export const MysteryMosaicStudio: React.FC<MysteryMosaicStudioProps> = ({
                 </button>
               );
             })}
+          </div>
+            <button type="button" aria-label="More colors" className="shrink-0 w-11 h-11 rounded-full bg-white/10 text-xl cursor-pointer"
+              onClick={()=>paletteStrip.current?.scrollBy({left:paletteStrip.current.clientWidth*.8})}>›</button>
           </div>
         </footer>
       )}

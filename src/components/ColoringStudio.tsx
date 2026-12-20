@@ -150,6 +150,7 @@ interface ColoringStudioProps {
   user: User | null;
   isDarkMode: boolean;
   onToggleDarkMode: () => void;
+  leaveStudio?: React.MutableRefObject<null | (() => Promise<boolean>)>;
   onExit: () => void;
   onCloudSettled: () => Promise<void>;
   onProjectSaved: (project: SavedProject) => void;
@@ -216,7 +217,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
   user,
   isDarkMode,
   onToggleDarkMode,
-  onExit,
+  onExit, leaveStudio,
   onProjectSaved,
   onCloudSettled,
 }) => {
@@ -2303,7 +2304,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
     }, TITLE_AUTOSAVE_DEBOUNCE_MS);
   };
 
-  const handleExitStudio = async () => {
+  const flushBeforeExit = async () => {
     if (titleAutosaveTimerRef.current !== null) {
       window.clearTimeout(titleAutosaveTimerRef.current);
       titleAutosaveTimerRef.current = null;
@@ -2316,9 +2317,17 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
       pending = localSaveChainRef.current;
       await pending;
     } while (pending !== localSaveChainRef.current);
-    if (failedSave.current || titleAutosaveTimerRef.current !== null) return;
+    if (failedSave.current || titleAutosaveTimerRef.current !== null) return false;
     void flushPendingCloudSync();
-    onExit();
+    return true;
+  };
+  React.useLayoutEffect(()=>{
+    if(!leaveStudio)return;
+    leaveStudio.current=flushBeforeExit;
+    return ()=>{leaveStudio.current=null};
+  });
+  const handleExitStudio = async () => {
+    if (await flushBeforeExit()) onExit();
   };
 
   const handleHighResExport = async () => {
@@ -2648,7 +2657,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
           {/* Right: Theme Toggle, Focus Mode, Save, Mood, Finish & Palette Drawer Toggle */}
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {saveNotice && (
-              <span role="status" className="pointer-events-none fixed top-20 left-1/2 -translate-x-1/2 bg-white dark:bg-stone-900 rounded-xl p-2 xl:static xl:translate-x-0 inline-flex items-center gap-1 text-xs font-medium text-[#1E4D3B] dark:text-[#74C6A3] mr-1 whitespace-nowrap">
+              <span role="status" className="pointer-events-none fixed top-20 left-1/2 -translate-x-1/2 bg-white dark:bg-stone-900 rounded-xl p-2 inline-flex items-center gap-1 text-xs font-medium text-[#1E4D3B] dark:text-[#74C6A3] mr-1 whitespace-nowrap">
                 {saveNotice.startsWith('Saved') && <Check className="w-3.5 h-3.5" />}
                 {saveNotice}
               </span>
@@ -2745,7 +2754,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
               className="min-h-[42px] min-w-[42px] px-2.5 sm:px-3.5 py-2 rounded-xl border border-[#DFDBD2] dark:border-[#322F2B] bg-white dark:bg-[#22201E] text-[#1F1D1B] dark:text-[#F3F0EA] text-xs font-semibold hover:bg-[#F3F0EA] dark:hover:bg-[#2B2926] transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
               <Save className="w-4 h-4 text-[#1E4D3B] dark:text-[#74C6A3]" />
-              <span className="hidden sm:inline">{saving ? 'Saving…' : 'Save'}</span>
+              <span className="hidden sm:inline-block w-14">{saving ? 'Saving…' : 'Save'}</span>
             </button>
 
             <div className="hidden md:block relative" data-studio-overlay="true">
@@ -2873,7 +2882,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
         {!focusMode && (
           <aside
             aria-label="Favorites Brush Rail"
-            className="w-[76px] sm:w-[88px] bg-[#FAF9F7] dark:bg-[#181715] border-r border-[#DFDBD2] dark:border-[#2C2926] py-2.5 px-2 flex flex-col items-center gap-1.5 overflow-y-auto studio-scroll shrink-0 z-30 transition-colors"
+            className="w-[76px] sm:w-[88px] bg-[#FAF9F7] dark:bg-[#181715] border-r border-[#DFDBD2] dark:border-[#2C2926] pt-2.5 pb-[max(1rem,env(safe-area-inset-bottom))] px-2 flex flex-col items-center gap-1.5 [&>*]:shrink-0 overflow-y-auto studio-scroll shrink-0 z-30 transition-colors"
           >
             {/* Primary Brush Library Drawer Trigger */}
             <button
@@ -2888,7 +2897,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
               }`}
             >
               <Layers className="w-4 h-4" />
-              <span className="text-[10px] font-semibold leading-none tracking-tight whitespace-nowrap">
+              <span className="text-[10px] font-semibold leading-tight tracking-tight text-center">
                 Brushes
               </span>
             </button>
@@ -2918,7 +2927,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
                     }`}
                   >
                     <Icon className="w-4 h-4" />
-                    <span className="text-[10px] font-medium leading-none tracking-tight whitespace-nowrap">
+                    <span className="text-[10px] font-medium leading-tight tracking-tight text-center">
                       {preset.shortLabel}
                     </span>
                     {preset.isAnimatedFx && !active && (
@@ -2985,8 +2994,8 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
                   }`}
                 >
                   <Lock className="w-4 h-4" />
-                  <span className="text-[10px] font-medium leading-none tracking-tight whitespace-nowrap">
-                    {stayInLines ? 'Locked' : 'Freehand'}
+                  <span className="text-[10px] font-medium leading-tight tracking-tight text-center">
+                    {stayInLines ? 'Stay in Lines' : 'Freehand'}
                   </span>
                 </button>
               )}
@@ -3016,7 +3025,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
                     }`}
                   >
                     <Icon className="w-4 h-4" />
-                    <span className="text-[10px] font-medium leading-none tracking-tight whitespace-nowrap">
+                    <span className="text-[10px] font-medium leading-tight tracking-tight text-center">
                       {preset.shortLabel}
                     </span>
                   </button>
@@ -3061,6 +3070,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
           />
         )}
 
+        <div className="flex-1 min-w-0 flex flex-col min-h-0">
         {/* Center Drafting Board & 4-Layer Canvas (Full-Area Multi-Touch & Focal Zoom) */}
         <div
           ref={viewportRef}
@@ -3071,7 +3081,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
           onPointerCancel={handleViewportPointerUpOrCancel}
           onLostPointerCapture={handleViewportPointerUpOrCancel}
           onDoubleClick={handleViewportDoubleClick}
-          className="flex-1 relative flex items-center justify-center overflow-hidden p-3 sm:p-6 touch-none dark:bg-[radial-gradient(circle_at_center,#191816_0%,#0C0B0A_78%)]"
+          className="flex-1 min-h-0 [container-type:size] relative flex items-center justify-center overflow-hidden p-2 touch-none dark:bg-[radial-gradient(circle_at_center,#191816_0%,#0C0B0A_78%)]"
         >
           {/* Mini Corner Navigator (auto-appears when zoomed in beyond 165%) */}
           <MiniNavigator
@@ -3218,12 +3228,123 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
             </div>
           )}
 
+          {/* Paper Canvas Container with Focal Pinch-Zoom (up to 1200%), Rotation & Floating White-Glow Facade Border in Dark Mode */}
+          <div
+            ref={paperContainerRef}
+            style={{
+              transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom}) rotate(${rotation}deg)`,
+              transformOrigin: 'center center',
+            }}
+            className={`relative aspect-[3/4] ${
+              focusMode
+                ? 'w-[min(100%,75cqh,720px)] max-h-full'
+                : 'w-[min(100%,75cqh,640px)] max-h-full'
+            } h-auto shrink-0 rounded-lg overflow-hidden border border-[#DCD6CB] dark:border-white/60 shadow-[0_14px_40px_rgba(31,29,27,0.14)] dark:shadow-[0_0_0_1px_rgba(255,255,255,0.68),0_0_24px_rgba(255,255,255,0.32),0_0_64px_rgba(255,253,248,0.18),0_28px_64px_rgba(0,0,0,0.82)] transition-[box-shadow,border-color] duration-300`}
+          >
+            {/* Keep the selected surface outside the editable pixels. */}
+            <div className="absolute inset-0 pointer-events-none" data-paper={paper} style={surfaceStyle} />
+
+            {/* Layer 1: Interactive Paint Canvas (Classic, Metals, Rust, Nature, Cozy, Whimsy, Gel Pen) */}
+            <canvas
+              ref={paintCanvasRef}
+              width={CANVAS_W}
+              height={CANVAS_H}
+              className="studio-canvas-surface relative w-full h-full block cursor-crosshair"
+            />
+
+            {/* Layer 1.5: Pooled Buffered Stroke Live Preview (Glaze + Color-Lock) */}
+            <canvas
+              ref={strokePreviewCanvasRef}
+              width={CANVAS_W}
+              height={CANVAS_H}
+              className="absolute inset-0 w-full h-full pointer-events-none"
+            />
+
+            {/* Layer 2: 60fps Animated Light FX Layer (Flame, Water Shimmer, Glitter, Sparkles, Glow, Butterflies) */}
+            <canvas
+              ref={fxCanvasRef}
+              width={CANVAS_W}
+              height={CANVAS_H}
+              className="absolute inset-0 w-full h-full pointer-events-none"
+            />
+
+            {/* Layer 3: Crisp Black Ink Line Art Overlay (always protected on top!) */}
+            <canvas
+              ref={lineArtCanvasRef}
+              width={CANVAS_W}
+              height={CANVAS_H}
+              className="absolute inset-0 w-full h-full pointer-events-none"
+            />
+
+            {/* Apple Pencil Hover Brush Ring */}
+            {hoverRing.visible && brush.type !== 'fill' && brush.type !== 'eyedropper' && (
+              <svg
+                viewBox={`0 0 ${CANVAS_W} ${CANVAS_H}`}
+                className="absolute inset-0 w-full h-full pointer-events-none"
+              >
+                <circle
+                  cx={hoverRing.x}
+                  cy={hoverRing.y}
+                  r={Math.max(2, brush.size / 2)}
+                  fill="none"
+                  stroke={brush.type === 'eraser' ? '#C05621' : '#1E4D3B'}
+                  strokeWidth={Math.max(1.2, 1.5 / Math.max(1, zoom))}
+                  strokeDasharray={brush.type === 'eraser' ? '5 4' : undefined}
+                  opacity={0.85}
+                />
+              </svg>
+            )}
+
+            {/* Live Drag-Directed Fade Vector Guide */}
+            {fadeDragGuide && (
+              <svg
+                viewBox={`0 0 ${CANVAS_W} ${CANVAS_H}`}
+                className="absolute inset-0 w-full h-full pointer-events-none"
+              >
+                <line
+                  x1={fadeDragGuide.startX}
+                  y1={fadeDragGuide.startY}
+                  x2={fadeDragGuide.endX}
+                  y2={fadeDragGuide.endY}
+                  stroke="#1E4D3B"
+                  strokeWidth={3}
+                  strokeDasharray="8 6"
+                  strokeLinecap="round"
+                />
+                <circle
+                  cx={fadeDragGuide.startX}
+                  cy={fadeDragGuide.startY}
+                  r={8}
+                  fill={brush.color}
+                  stroke="#FFFFFF"
+                  strokeWidth={2.5}
+                />
+                <circle
+                  cx={fadeDragGuide.endX}
+                  cy={fadeDragGuide.endY}
+                  r={6}
+                  fill="#FAF9F7"
+                  stroke="#1E4D3B"
+                  strokeWidth={2.5}
+                />
+              </svg>
+            )}
+
+            {pageLoading && (
+              <div className="absolute inset-0 bg-[#FAF9F7]/90 dark:bg-[#1B1A18]/90 flex items-center justify-center">
+                <span className="text-sm font-medium text-[#1E4D3B] dark:text-[#74C6A3]">
+                  {loadFailed ? 'Could not open all layers. Go Back and retry. Your original is unchanged.' : 'Preparing your coloring page…'}
+                </span>
+              </div>
+            )}
+          </div>
+        </div>
           {/* Floating Compact Brush Slider Bar at Bottom of Canvas (Hidden in Focus Mode) */}
           {!focusMode && (
             <div
               data-studio-overlay="true"
               onPointerDown={(e) => e.stopPropagation()}
-              className="absolute bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-20 bg-[#FAF9F7]/96 dark:bg-[#1B1A18]/96 border border-[#DFDBD2] dark:border-[#34302C] rounded-2xl shadow-lg dark:shadow-[0_14px_36px_rgba(0,0,0,0.65)] px-3 sm:px-4 py-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 sm:gap-4 w-max max-w-[calc(100%-16px)]"
+              className="relative mx-auto shrink-0 mb-[max(0.5rem,env(safe-area-inset-bottom))] z-20 bg-[#FAF9F7]/96 dark:bg-[#1B1A18]/96 border border-[#DFDBD2] dark:border-[#34302C] rounded-2xl shadow-lg dark:shadow-[0_14px_36px_rgba(0,0,0,0.65)] px-3 sm:px-4 py-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 sm:gap-4 w-max max-w-[calc(100%-16px)]"
             >
               <button
                 type="button"
@@ -3477,116 +3598,6 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
             </div>
           )}
 
-          {/* Paper Canvas Container with Focal Pinch-Zoom (up to 1200%), Rotation & Floating White-Glow Facade Border in Dark Mode */}
-          <div
-            ref={paperContainerRef}
-            style={{
-              transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom}) rotate(${rotation}deg)`,
-              transformOrigin: 'center center',
-            }}
-            className={`relative aspect-[3/4] ${
-              focusMode
-                ? 'w-[min(calc(100%-16px),calc((100dvh-56px)*0.75),720px)] max-h-[calc(100%-16px)]'
-                : 'w-[min(calc(100%-16px),calc((100dvh-160px)*0.75),640px)] max-h-[calc(100%-76px)]'
-            } h-auto shrink-0 rounded-lg overflow-hidden border border-[#DCD6CB] dark:border-white/60 shadow-[0_14px_40px_rgba(31,29,27,0.14)] dark:shadow-[0_0_0_1px_rgba(255,255,255,0.68),0_0_24px_rgba(255,255,255,0.32),0_0_64px_rgba(255,253,248,0.18),0_28px_64px_rgba(0,0,0,0.82)] transition-[box-shadow,border-color] duration-300`}
-          >
-            {/* Keep the selected surface outside the editable pixels. */}
-            <div className="absolute inset-0 pointer-events-none" data-paper={paper} style={surfaceStyle} />
-
-            {/* Layer 1: Interactive Paint Canvas (Classic, Metals, Rust, Nature, Cozy, Whimsy, Gel Pen) */}
-            <canvas
-              ref={paintCanvasRef}
-              width={CANVAS_W}
-              height={CANVAS_H}
-              className="studio-canvas-surface relative w-full h-full block cursor-crosshair"
-            />
-
-            {/* Layer 1.5: Pooled Buffered Stroke Live Preview (Glaze + Color-Lock) */}
-            <canvas
-              ref={strokePreviewCanvasRef}
-              width={CANVAS_W}
-              height={CANVAS_H}
-              className="absolute inset-0 w-full h-full pointer-events-none"
-            />
-
-            {/* Layer 2: 60fps Animated Light FX Layer (Flame, Water Shimmer, Glitter, Sparkles, Glow, Butterflies) */}
-            <canvas
-              ref={fxCanvasRef}
-              width={CANVAS_W}
-              height={CANVAS_H}
-              className="absolute inset-0 w-full h-full pointer-events-none"
-            />
-
-            {/* Layer 3: Crisp Black Ink Line Art Overlay (always protected on top!) */}
-            <canvas
-              ref={lineArtCanvasRef}
-              width={CANVAS_W}
-              height={CANVAS_H}
-              className="absolute inset-0 w-full h-full pointer-events-none"
-            />
-
-            {/* Apple Pencil Hover Brush Ring */}
-            {hoverRing.visible && brush.type !== 'fill' && brush.type !== 'eyedropper' && (
-              <svg
-                viewBox={`0 0 ${CANVAS_W} ${CANVAS_H}`}
-                className="absolute inset-0 w-full h-full pointer-events-none"
-              >
-                <circle
-                  cx={hoverRing.x}
-                  cy={hoverRing.y}
-                  r={Math.max(2, brush.size / 2)}
-                  fill="none"
-                  stroke={brush.type === 'eraser' ? '#C05621' : '#1E4D3B'}
-                  strokeWidth={Math.max(1.2, 1.5 / Math.max(1, zoom))}
-                  strokeDasharray={brush.type === 'eraser' ? '5 4' : undefined}
-                  opacity={0.85}
-                />
-              </svg>
-            )}
-
-            {/* Live Drag-Directed Fade Vector Guide */}
-            {fadeDragGuide && (
-              <svg
-                viewBox={`0 0 ${CANVAS_W} ${CANVAS_H}`}
-                className="absolute inset-0 w-full h-full pointer-events-none"
-              >
-                <line
-                  x1={fadeDragGuide.startX}
-                  y1={fadeDragGuide.startY}
-                  x2={fadeDragGuide.endX}
-                  y2={fadeDragGuide.endY}
-                  stroke="#1E4D3B"
-                  strokeWidth={3}
-                  strokeDasharray="8 6"
-                  strokeLinecap="round"
-                />
-                <circle
-                  cx={fadeDragGuide.startX}
-                  cy={fadeDragGuide.startY}
-                  r={8}
-                  fill={brush.color}
-                  stroke="#FFFFFF"
-                  strokeWidth={2.5}
-                />
-                <circle
-                  cx={fadeDragGuide.endX}
-                  cy={fadeDragGuide.endY}
-                  r={6}
-                  fill="#FAF9F7"
-                  stroke="#1E4D3B"
-                  strokeWidth={2.5}
-                />
-              </svg>
-            )}
-
-            {pageLoading && (
-              <div className="absolute inset-0 bg-[#FAF9F7]/90 dark:bg-[#1B1A18]/90 flex items-center justify-center">
-                <span className="text-sm font-medium text-[#1E4D3B] dark:text-[#74C6A3]">
-                  {loadFailed ? 'Could not open all layers. Go Back and retry. Your original is unchanged.' : 'Preparing your coloring page…'}
-                </span>
-              </div>
-            )}
-          </div>
         </div>
 
         {/* Right Collapsible Color Studio Drawer (Floating Popover on < lg Portrait/Split View, Docked on >= lg) */}
@@ -3675,7 +3686,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
                           style={{ backgroundColor: step.hex }}
                         />
                         <span className="text-[9px] font-medium text-[#6B655D] dark:text-[#A39C92] leading-none">
-                          {step.label === 'Highlight' ? 'Hi' : step.label}
+                          {step.label}
                         </span>
                       </button>
                     );

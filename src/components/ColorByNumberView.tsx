@@ -60,7 +60,7 @@ export const ColorByNumberView: React.FC<ColorByNumberViewProps> = ({
       const stdMeta = readCbnSavedMeta(p.id, 'standard');
       const mpMeta = readCbnSavedMeta(p.id, 'masterpiece');
       const best =
-        mpMeta && (!stdMeta || mpMeta.updatedAt >= stdMeta.updatedAt) ? mpMeta : stdMeta;
+        mpMeta?.filledCount && (!stdMeta?.filledCount || mpMeta.updatedAt > stdMeta.updatedAt) ? mpMeta : stdMeta;
       if (best) {
         map.set(p.id, {
           percent: best.percent,
@@ -292,7 +292,7 @@ export const ColorByNumberView: React.FC<ColorByNumberViewProps> = ({
         {/* Category & Difficulty Interactive Filter Tabs */}
         <div className="flex flex-wrap items-center gap-2 pt-0.5">
           {categories.length > 1 && (
-            <div className="flex items-center gap-1.5 overflow-x-auto studio-scroll max-w-full">
+            <div className="flex items-center gap-1.5 flex-wrap max-w-full">
               {categories.map((cat) => (
                 <button
                   key={cat}
@@ -315,6 +315,7 @@ export const ColorByNumberView: React.FC<ColorByNumberViewProps> = ({
 
           {difficulties.length > 2 && (
             <div className="flex items-center gap-1.5 ml-auto">
+              <span className="px-2 text-xs font-semibold">Difficulty</span>
               {difficulties.map((diff) => (
                 <button
                   key={diff}
@@ -406,7 +407,7 @@ export const ColorByNumberView: React.FC<ColorByNumberViewProps> = ({
                 )}
                 {!done && pct > 0 && (
                   <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-lg bg-[#1F1D1B]/85 text-white text-[11px] font-semibold tabular-nums">
-                    {pct}%
+                    In progress · {pct}%
                   </span>
                 )}
               </div>

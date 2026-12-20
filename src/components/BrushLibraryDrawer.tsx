@@ -744,7 +744,7 @@ export const BrushLibraryDrawer: React.FC<BrushLibraryDrawerProps> = ({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search glitter, neon, cozy…"
+              placeholder="Search brushes"
               aria-label="Search brushes"
               className={`w-full min-h-[40px] pl-10 pr-9 rounded-full border text-base sm:text-xs transition-colors focus:outline-none ${
                 isDark
@@ -902,7 +902,7 @@ export const BrushLibraryDrawer: React.FC<BrushLibraryDrawerProps> = ({
                       }`}
                     />
                   </span>
-                  <span className="text-[13px] leading-tight truncate flex-1">
+                  <span className="text-[13px] leading-tight whitespace-normal break-words flex-1">
                     {theme.label}
                   </span>
                   <span
@@ -937,7 +937,7 @@ export const BrushLibraryDrawer: React.FC<BrushLibraryDrawerProps> = ({
                     className="w-2.5 h-2.5 rounded-full shrink-0"
                     style={{ backgroundColor: activeHeaderMeta.accentHex }}
                   />
-                  <h3 className="text-sm font-semibold truncate">
+                  <h3 className="text-sm font-semibold whitespace-normal break-words">
                     {activeHeaderMeta.title}
                   </h3>
                   <span
@@ -1026,7 +1026,12 @@ export const BrushLibraryDrawer: React.FC<BrushLibraryDrawerProps> = ({
                             : 'bg-white border-[#E7E1D6] hover:border-[#CFC7B9] hover:shadow-[0_6px_20px_rgba(31,29,27,0.06)]'
                         }`}
                       >
-                        <div className="p-3 flex flex-col gap-2.5">
+                        <div className="p-3 h-full flex flex-col gap-2.5 cursor-pointer"
+                          onClick={e => {
+                            if ((e.target as Element).closest('button')) return;
+                            onSelectBrush(preset.id);
+                            onClose();
+                          }}>
                           {/* Card Header Row */}
                           <div className="flex items-center gap-2.5 min-w-0">
                             <button
@@ -1056,7 +1061,7 @@ export const BrushLibraryDrawer: React.FC<BrushLibraryDrawerProps> = ({
                               </span>
                               <div className="min-w-0 flex-1">
                                 <div className="flex items-center gap-1.5 min-w-0">
-                                  <span className="text-[13px] font-semibold truncate">
+                                  <span className="text-[13px] font-semibold whitespace-normal break-words">
                                     {preset.label}
                                   </span>
                                   {preset.isAnimatedFx && (
@@ -1074,7 +1079,7 @@ export const BrushLibraryDrawer: React.FC<BrushLibraryDrawerProps> = ({
                                   )}
                                 </div>
                                 <p
-                                  className={`text-[11px] truncate mt-0.5 ${
+                                  className={`text-[11px] whitespace-normal mt-0.5 ${
                                     isDark ? 'text-[#9BA3B0]' : 'text-[#736C62]'
                                   }`}
                                 >
@@ -1122,7 +1127,8 @@ export const BrushLibraryDrawer: React.FC<BrushLibraryDrawerProps> = ({
                               onSelectBrush(preset.id);
                               onClose();
                             }}
-                            className="w-full text-left cursor-pointer focus:outline-none group/swatch"
+                            aria-label={`Choose ${preset.label} from preview`}
+                            className="w-full flex-1 text-left cursor-pointer group/swatch"
                           >
                             <BrushPreviewThumb
                               preset={preset}

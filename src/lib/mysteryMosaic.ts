@@ -634,8 +634,9 @@ export function readMosaicSavedMeta(id: string): MosaicSavedMeta | null {
         revision: parsed.revision,
         filledCount: parsed.filledCount,
         totalCount: typeof parsed.totalCount === 'number' ? parsed.totalCount : 0,
-        percent: parsed.percent,
-        completed: Boolean(parsed.completed || parsed.percent >= 100),
+        percent: parsed.filledCount > 0 && parsed.filledCount < (parsed.totalCount ?? 0)
+          ? Math.min(99, Math.max(1, parsed.percent)) : parsed.percent,
+        completed: parsed.totalCount ? parsed.filledCount >= parsed.totalCount : Boolean(parsed.completed || parsed.percent >= 100),
         gridStyle: (parsed.gridStyle as MosaicGridStyle) || 'squares',
         backdrop: (parsed.backdrop as MosaicBackdrop) || 'black',
         updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : 0,

@@ -426,7 +426,7 @@ export const MysteryMosaicView: React.FC<MysteryMosaicViewProps> = ({
         </div>
 
         {/* Category Strip (Spoiler-Free Theme Filters) */}
-        <div className="flex items-center gap-2 overflow-x-auto studio-scroll pb-1">
+        <div className="flex items-center gap-2 flex-wrap pb-1">
           {categories.map((cat) => {
             const active = selectedCategory === cat.name;
             return (

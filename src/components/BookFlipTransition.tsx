@@ -1,3 +1,4 @@
+import { edition } from '../data/edition';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { SkipForward } from 'lucide-react';
 
@@ -592,7 +593,7 @@ export const BookFlipTransition: React.FC<BookFlipTransitionProps> = ({
                     </span>
                   </div>
                   <p className="font-display text-xs sm:text-sm text-[#5C574F]/75 tracking-wide">
-                    Christmas Coloring
+                    {edition.appName}
                   </p>
                   <div className="mt-2 w-8 h-[1.5px] bg-[#D9A043]/40 rounded-full" />
                 </div>

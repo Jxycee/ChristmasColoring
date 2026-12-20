@@ -1,3 +1,6 @@
+import { COLOR_BY_NUMBER_PAGES, type ColorByNumberPageDef } from '../data/colorByNumberPages';
+import { readCbnSavedMeta } from '../lib/colorByNumber';
+import { MYSTERY_MOSAIC_ITEMS, readMosaicSavedMeta, type MysteryMosaicItem } from '../lib/mysteryMosaic';
 import { edition } from '../data/edition';
 import { drawPaper, paperOrDefault } from '../lib/paper';
 import { parseFxStrokes, renderAnimatedFxLayer } from '../lib/animatedFx';
@@ -27,6 +30,8 @@ import { renderRasterLineArtToOverlay } from '../lib/lineArtConverter';
 import { exportLocalVaultBackup, importLocalVaultBackup } from '../lib/storage';
 
 interface GalleryViewProps {
+  onOpenNumbers: (page: ColorByNumberPageDef) => void;
+  onOpenMystery: (item: MysteryMosaicItem) => void;
   user: User | null;
   projects: ProjectCard[];
   syncingCloud?: boolean;
@@ -126,7 +131,7 @@ async function exportSavedProjectHighRes(
 
 export const GalleryView: React.FC<GalleryViewProps> = ({
   user,
-  projects,
+  projects, onOpenNumbers, onOpenMystery,
   syncingCloud = false,
   onSyncCloudNow,
   onOpenProject,
@@ -164,6 +169,26 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
     ordered.forEach((p, idx) => map.set(p.id, idx + 1));
     return map;
   }, [projects]);
+
+  // Device puzzle summaries respect staged vault restores and never reveal hidden art.
+  const puzzles = useMemo(() => {
+    const rows: {key:string; title:string; mode:string; updated:number; count:string; open:()=>void}[] = [];
+    for (const page of COLOR_BY_NUMBER_PAGES) {
+      const [meta] = (['standard','masterpiece'] as const)
+        .map(mode=>readCbnSavedMeta(page.id,mode)).filter(m=>m && m.filledCount>0)
+        .sort((a,b)=>(b?.updatedAt ?? 0)-(a?.updatedAt ?? 0));
+      if (meta) rows.push({key:'cbn-'+page.id,title:page.title,mode:'Color by Number',updated:meta.updatedAt,
+        count:meta.filledCount+' of '+meta.totalCount+' shapes',open:()=>onOpenNumbers(page)});
+    }
+    for (const item of MYSTERY_MOSAIC_ITEMS) {
+      const meta=readMosaicSavedMeta(item.id);
+      if (meta?.filledCount) rows.push({key:'mosaic-'+item.id,title:'Mystery #'+String(item.mysteryNumber).padStart(2,'0'),
+        mode:'Mystery Mosaic',updated:meta.updatedAt,count:meta.filledCount+(meta.filledCount===1?' tile':' tiles'),open:()=>onOpenMystery(item)});
+    }
+    return rows.sort((a,b)=>sortMode==='book'?a.updated-b.updated:b.updated-a.updated);
+  },[onOpenNumbers,onOpenMystery,sortMode,projects]);
+  const total=projects.length+puzzles.length;
+  const matches=puzzles.filter(row=>(row.title+' '+row.mode).toLowerCase().includes(search.trim().toLowerCase()));
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -203,8 +228,7 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
             Saved Projects Gallery
           </h1>
           <p className="text-sm text-[#5C574F] dark:text-[#A39C92] mt-1.5 tabular-nums">
-            {projects.length} saved {projects.length === 1 ? 'project' : 'projects'} · Reopen any
-            artwork to keep coloring or export a 2400×3200 high-resolution print file
+            {total} saved {total === 1 ? 'project' : 'projects'} · Puzzle progress stays on this device.
           </p>
         </div>
 
@@ -416,7 +440,7 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
               Projects are saved on this device
             </p>
             <p className="text-xs text-[#6B655D] dark:text-[#A39C92] mt-0.5">
-              Sign in with Google to automatically back up and sync your coloring projects across
+              Sign in with Google to back up and sync your freehand projects across
               your iPad and other devices.
             </p>
           </div>
@@ -431,7 +455,15 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
         </div>
       )}
 
-      {filtered.length === 0 ? (
+      {matches.length>0 && <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-label="Saved puzzles">
+        {matches.map(row=><button type="button" key={row.key} onClick={row.open}
+          className="rounded-2xl border border-current/15 p-4 text-left cursor-pointer hover:bg-emerald-600/10">
+          <span className="text-xs font-semibold">{row.mode}</span>
+          <strong className="block">{row.title}</strong>
+          <span className="text-sm">{row.count} · Reopen</span>
+        </button>)}
+      </section>}
+      {filtered.length === 0 && matches.length === 0 ? (
         <div className="bg-white dark:bg-[#1D1C1A] rounded-2xl border border-[#E6E2DA] dark:border-[#302D29] p-12 text-center">
           <h2 className="font-display text-2xl font-semibold text-[#1F1D1B] dark:text-[#F3F0EA] mb-2">
             {projects.length === 0 ? 'Your gallery is ready for its first artwork' : 'No matching projects'}
@@ -519,7 +551,7 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
                     ) : (
                       <div className="flex items-start justify-between gap-2">
                         <h2 className="text-base font-semibold text-[#1F1D1B] dark:text-[#F3F0EA] truncate">
-                          {project.title}
+                          <span className="block text-xs">Freehand</span><span>{project.title}</span>
                         </h2>
                         <button
                           type="button"

@@ -211,7 +211,7 @@ export const CustomArtView: React.FC<CustomArtViewProps> = ({
                 <Upload className="w-5 h-5" />
               </div>
               <span className="text-sm font-semibold text-[#1F1D1B] dark:text-[#F3F0EA]">
-                {sourceImage ? 'Upload a Different Image' : 'Choose Image from iPad or Drop Here'}
+                {sourceImage ? 'Upload a Different Image' : 'Choose an image or drop it here'}
               </span>
               <span className="text-xs text-[#6B655D] dark:text-[#A39C92] mt-1">
                 Existing coloring pages, line drawings, or photos · Private on-device
@@ -247,6 +247,7 @@ export const CustomArtView: React.FC<CustomArtViewProps> = ({
               </div>
             )}
 
+            {processing && <p role="status" className="flex items-center gap-2 text-sm"><span className="w-4 h-4 rounded-full border-2 border-current border-t-transparent motion-safe:animate-spin"/>Preparing your preview…</p>}
             {errorMsg && (
               <p className="mt-3 text-xs text-[#B5384B] dark:text-[#F4909F] font-medium">{errorMsg}</p>
             )}
@@ -566,7 +567,7 @@ export const CustomArtView: React.FC<CustomArtViewProps> = ({
                   <ImagePlus className="w-7 h-7" />
                 </div>
                 <h2 className="font-display text-xl font-semibold text-[#1F1D1B] mb-1.5">
-                  Upload any page or photo
+                  {processing ? 'Preparing your preview…' : 'Upload any page or photo'}
                 </h2>
                 <p className="text-xs text-[#6B655D] leading-relaxed">
                   Import your favorite printable coloring sheets directly with no edits, or turn
