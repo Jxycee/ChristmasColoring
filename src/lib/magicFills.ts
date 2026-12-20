@@ -136,6 +136,11 @@ function hslToRgb(h: number, s: number, l: number): RgbColor {
 }
 
 
+export function fadeCompanion(hex: string) {
+  const {r,g,b} = deriveCompanionSecondary(parseHex(hex));
+  return '#' + [r,g,b].map(n => Math.round(n).toString(16).padStart(2, '0')).join('').toUpperCase();
+}
+
 function deriveCompanionSecondary(primary: RgbColor): RgbColor {
   const hsl = rgbToHsl(primary.r, primary.g, primary.b);
   const shiftedHue = (hsl.h + 0.075) % 1;

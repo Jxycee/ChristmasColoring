@@ -130,7 +130,9 @@ import { describeHexColor, useAccessibilityPrefs } from '../lib/accessibility';
 import { AMBIENT_SOUNDSCAPES, useAmbientAudio } from '../lib/ambientAudio';
 import { MiniNavigator } from './MiniNavigator';
 import { FinishKeepsakeModal } from './FinishKeepsakeModal';
-import { applyMagicRegionFill, type MagicFillMode } from '../lib/magicFills';
+import { HexField, PinnedColors } from './StudioColors';
+import { GuideControls, PerspectiveGrid, projectPoint, type Guide } from './PerspectiveGrid';
+import { fadeCompanion, applyMagicRegionFill, type MagicFillMode } from '../lib/magicFills';
 import {
   AMBIENT_MOODS,
   renderAmbientOverlayFrame,
@@ -162,6 +164,13 @@ interface HistoryEntry {
   fxStrokes: FxStroke[];
 }
 
+const fillModes = [
+  { id: 'solid', label: 'Solid' },
+  { id: 'pillow', label: 'Pillow 3D' },
+  { id: 'fade', label: 'Fade (Drag)' },
+  { id: 'metallic', label: 'Metallic' },
+  { id: 'glitter', label: 'Glitter' },
+] as const;
 const CANVAS_W = 900;
 const CANVAS_H = 1200;
 const CLOUD_AUTOSAVE_DEBOUNCE_MS = 1800;
@@ -277,6 +286,9 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
   const [loadFailed, setLoadFailed] = useState(false);
   const [pageLoading, setPageLoading] = useState(true);
   const [showClearConfirm, setShowClearConfirm] = useState(false);
+  const [guide, setGuide] = useState<Guide>({visible:false, horizon:45, snap:'off'});
+  const guideStart = useRef({x:0, y:0});
+  const [fadeEnd, setFadeEnd] = useState<string>();
   const [magicFillMode, setMagicFillMode] = useState<MagicFillMode>('solid');
   const [fadeDragGuide, setFadeDragGuide] = useState<{
     startX: number;
@@ -1004,6 +1016,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
         else setFocusMode(false);
         return;
       }
+      if (isInput || target?.tagName === 'SELECT') return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault();
         if (e.shiftKey) {
@@ -1013,7 +1026,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
         }
         return;
       }
-      if (isInput || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
       const k = e.key.toLowerCase();
       if (k === 'e') {
         e.preventDefault();
@@ -1777,8 +1790,9 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
       rotationDeg: rotationRef.current,
     });
     return {
-      x: mapped.x,
-      y: mapped.y,
+      ...(drawingPointerIdRef.current === e.pointerId
+        ? projectPoint(mapped, guideStart.current, guide, canvas.width, canvas.height)
+        : {x:mapped.x, y:mapped.y}),
       pressure: e.pressure,
       tiltX: e.tiltX || 0,
       tiltY: e.tiltY || 0,
@@ -1899,6 +1913,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
       return;
     }
 
+    guideStart.current = pt;
     // Begin live Apple Pencil / brush stroke
     drawingPointerIdRef.current = e.pointerId;
     strokeStartMetaRef.current = {
@@ -2141,6 +2156,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
           endY: dist >= 8 ? drag.endY : undefined,
           primaryHex: brush.color,
           opacity: brush.opacity,
+          secondaryHex: fadeEnd,
           mode: 'fade',
         });
         if (filled) pushHistorySnapshot();
@@ -3281,6 +3297,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
               className="absolute inset-0 w-full h-full pointer-events-none"
             />
 
+            {guide.visible && <PerspectiveGrid guide={guide} width={CANVAS_W} height={CANVAS_H} />}
             {/* Apple Pencil Hover Brush Ring */}
             {hoverRing.visible && brush.type !== 'fill' && brush.type !== 'eyedropper' && (
               <svg
@@ -3392,23 +3409,26 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
                 </div>
               </button>
 
+              {guide.visible && guide.snap !== 'off' && brush.type !== 'fill' && (
+                <button type="button" className="text-xs rounded-lg border px-2 min-h-10"
+                  onClick={() => setGuide({...guide, snap:'off'})}>
+                  Snap {guide.snap} · Turn off
+                </button>
+              )}
               {/* Magic Fill Mode Selector Bar */}
               {brush.type === 'fill' && !focusMode && (
                 <div role="group" aria-label="Fill mode" className="flex items-center max-w-full overflow-x-auto gap-1">
-                  {(
-                    [
-                      { id: 'solid', label: 'Solid' },
-                      { id: 'pillow', label: 'Pillow 3D' },
-                      { id: 'fade', label: 'Fade (Drag)' },
-                      { id: 'metallic', label: 'Metallic' },
-                      { id: 'glitter', label: 'Glitter' },
-                    ] as const
-                  ).map((m) => (
+                  <select className="sm:hidden min-h-11 rounded-lg px-3 bg-transparent text-sm" aria-label="Fill effect"
+                    value={magicFillMode} onChange={e => setMagicFillMode(e.target.value as MagicFillMode)}>
+                    {fillModes.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}
+                  </select>
+                  {fillModes.map((m) => (
                     <button
                       key={m.id}
                       type="button"
                       onClick={() => setMagicFillMode(m.id)}
-                      className={`min-h-[44px] min-w-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                      aria-pressed={magicFillMode === m.id}
+                      className={`hidden sm:block shrink-0 min-h-[44px] min-w-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                         magicFillMode === m.id
                           ? 'bg-[#1E4D3B] text-white shadow-xs'
                           : 'text-[#5C574F] dark:text-[#B5AEA4] hover:bg-[#EFECE5] dark:hover:bg-[#2A2825]'
@@ -3420,6 +3440,21 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
                 </div>
               )}
 
+              {brush.type === 'fill' && magicFillMode === 'fade' && (
+                <div role="group" aria-label="Fade colors" className="flex gap-2 items-center text-xs">
+                  <label className="flex gap-1 items-center">Start
+                    <input className="w-9 h-9 bg-transparent" type="color" value={brush.color}
+                      onChange={e => selectColor(e.target.value)} />
+                  </label>
+                  <label className="flex gap-1 items-center">End
+                    <input className="w-9 h-9 bg-transparent" type="color" value={fadeEnd ?? fadeCompanion(brush.color)}
+                      onChange={e => setFadeEnd(e.target.value.toUpperCase())} />
+                  </label>
+                  <HexField label="Fade end hex" color={fadeEnd ?? fadeCompanion(brush.color)} select={setFadeEnd} />
+                  <button type="button" aria-pressed={!fadeEnd} className="underline min-h-10"
+                    onClick={() => setFadeEnd(undefined)}>Auto</button>
+                </div>
+              )}
               {styles && (
                 <select
                   aria-label={activePreset.label + ' style'}
@@ -3605,6 +3640,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
               )}
 
               {/* Quick 5-step Shade Strip when palette drawer is tucked away */}
+              {!showPaletteDrawer && activePreset.supportsColor && <HexField color={brush.color} select={selectColor} />}
               {!showPaletteDrawer && activePreset.supportsColor && (
                 <div className="flex items-center gap-1.5 pl-3 border-l border-[#E6E2DA] dark:border-[#322F2B] shrink-0">
                   {autoShadeStrip.map((step) => {
@@ -3672,7 +3708,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
                       Active Pigment
                     </p>
                     <p className="text-xs text-[#6B655D] dark:text-[#A39C92] font-mono tabular-nums">
-                      {brush.color}
+                      <HexField color={brush.color} select={selectColor} />
                     </p>
                   </div>
                 </div>
@@ -3688,6 +3724,8 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
                 </label>
               </div>
 
+              <PinnedColors key={user?.uid ?? 'guest'} storageKey={'hh_pins_v1_' + (user?.uid ?? 'guest')}
+                color={brush.color} select={selectColor} />
               {/* Auto Light-to-Dark Shading Strip (5 matching highlight -> shadow tones) */}
               <div className="pt-2.5 border-t border-[#F0ECE4] dark:border-[#302D29]">
                 <div className="flex items-center justify-between mb-2">
@@ -3867,6 +3905,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
                   {Object.entries(papers).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
                 </select>
               </label>
+              <GuideControls guide={guide} change={setGuide} />
             </div>
           </aside>
           </>
