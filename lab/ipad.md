@@ -16,6 +16,7 @@ Record the model, iPadOS version, Apple Pencil model, screen orientation and Saf
 - [ ] At Fit, check that all four page corners clear the brush controls. Scroll to Clear. Cancel it. Select a brush by tapping its stroke preview.
 - [ ] Use real Pencil pressure, tilt, palm contact, pinch and two-finger pan. Check Stay in Lines and then Freehand. Try animated snow and watercolor. Watch for gaps, lag or unintended marks.
 - [ ] Name the drawing. Immediately use Safari Back. Reopen it from Saved Projects, undo and redo, then export PNG. Compare with the drawing.
+- [ ] From Home, tap the gold picture button on Freehand Books. Pick your saved drawing. Rotate, reload and check the title and cover. Set a separate cover for Cozy Winter, then restore the original on the main book and check that Cozy Winter keeps its cover.
 - [ ] Color part of Two Panels and Mystery #01. Check Saved Projects for all three modes. Open the puzzle links again after reloading.
 - [ ] Save Cozy Winter offline in Library and Color by Number. Verify Ready offline. After a controlled reload stop the local server, reopen both packs and resume work. Restart the server for subsequent tests.
 - [ ] After ten minutes of drawing and switching apps, check temperature, pauses and whether Safari reloads. Include the last action and a synthetic screenshot for any failure.

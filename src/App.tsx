@@ -607,7 +607,7 @@ function StudioAppShell() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F3EDE2] dark:bg-[#161513] text-[#1F1C18] dark:text-[#F2ECE2] flex flex-col transition-colors">
+    <div className="reading-room min-h-screen bg-[#F3EDE2] dark:bg-[#161513] text-[#1F1C18] dark:text-[#F2ECE2] flex flex-col transition-colors">
       <TopNav
         activeView={view}
         onNavigate={handleNavigate}

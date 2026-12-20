@@ -109,6 +109,52 @@ export async function ipadCheck(browser, origin) {
       await page.setViewportSize({ width: 820, height: 1180 });
     }
     await page.goto(origin);
+    await page.getByRole('heading', { name: 'The Coloring Bookshop' }).waitFor();
+    await button('Sign In').waitFor();
+    for (const [width, height] of [
+      [1440, 900],
+      [820, 1180],
+      [1180, 820],
+      [390, 844],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await page
+        .locator('.jacket img')
+        .evaluateAll((images) => Promise.all(images.map((i) => i.decode())));
+      assert(
+        await page.evaluate(
+          () =>
+            document.querySelector('.nook-nav nav[aria-label="Mobile Navigation"]').scrollWidth <=
+            innerWidth,
+        ),
+      );
+      await page.screenshot({ path: '.scratch-qa/nook-' + width + '.png', scale: 'css' });
+      assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+    }
+    await page.setViewportSize({ width: 820, height: 1180 });
+    const change = button('Change cover of Freehand Books');
+    await change.tap();
+    await page.getByRole('dialog').getByText('Synthetic bear drawing').tap();
+    await page.reload();
+    const jacket = button('Open Freehand Books');
+    await jacket.locator('img').waitFor();
+    const category = button('Open Cozy Winter').locator('img');
+    const original = await category.getAttribute('src');
+    await button('Change cover of Cozy Winter').tap();
+    await page.getByRole('dialog').getByText('Synthetic bear drawing').tap();
+    assert.equal(await category.getAttribute('src'), await jacket.locator('img').getAttribute('src'));
+    await button('Switch to Dark Mode').tap();
+    await page.waitForTimeout(450);
+    await page.screenshot({ path: '.scratch-qa/nook-custom.png', scale: 'css' });
+    await button('Switch to Light Mode').tap();
+    await change.tap();
+    await button('Original cover').tap();
+    await jacket.locator('svg').waitFor();
+    assert.notEqual(await category.getAttribute('src'), original);
+    await button('Change cover of Cozy Winter').tap();
+    await button('Original cover').tap();
+    assert.equal(await category.getAttribute('src'), original);
+    console.log('PASS cover selection, reload and restoration');
     await button('Accessibility and comfort').tap();
     await page.getByText('Calm Motion', { exact: true }).waitFor();
     await button('Close accessibility and shortcuts modal').tap();
@@ -121,6 +167,30 @@ export async function ipadCheck(browser, origin) {
         'mosaic_meta_mystery-sample-panels',
         JSON.stringify({ filledCount: 1, totalCount: 7500, updatedAt: 4, percent: 0 }),
       );
+    });
+    await change.tap();
+    const optionCount = () => page.locator('.cover-options button').count();
+    await page.locator('.cover-options').waitFor();
+    const incomplete = await optionCount();
+    await button('Close cover picker').tap();
+    await page.evaluate(() => {
+      for (const key of ['cbn_meta_sample-panels', 'mosaic_meta_mystery-sample-panels']) {
+        const data = JSON.parse(localStorage.getItem(key));
+        localStorage.setItem(
+          key,
+          JSON.stringify({ ...data, filledCount: data.totalCount, percent: 100 }),
+        );
+      }
+    });
+    await change.tap();
+    await page.locator('.cover-options').waitFor();
+    assert.equal(await optionCount(), incomplete + 2);
+    await button('Close cover picker').tap();
+    await page.evaluate(() => {
+      for (const key of ['cbn_meta_sample-panels', 'mosaic_meta_mystery-sample-panels']) {
+        const data = JSON.parse(localStorage.getItem(key));
+        localStorage.setItem(key, JSON.stringify({ ...data, filledCount: 1, percent: 0 }));
+      }
     });
     await button('Saved Projects').tap();
     const saved = page.getByRole('region', { name: 'Saved puzzles' });

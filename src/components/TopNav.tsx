@@ -2,7 +2,7 @@ import { ComfortButton } from './ComfortButton';
 import { edition } from '../data/edition';
 import React from 'react';
 import type { User } from 'firebase/auth';
-import { LogIn, LogOut, Moon, Sun } from 'lucide-react';
+import { BookOpen, LogIn, LogOut, Moon, Sun } from 'lucide-react';
 import type { AppView } from '../types';
 import { PWAInstallButton } from './PWAInstallButton';
 
@@ -37,7 +37,7 @@ export const TopNav: React.FC<TopNavProps> = ({
   onSignOut,
 }) => {
   return (
-    <header className="sticky top-0 z-30 bg-[#F3EDE2]/95 dark:bg-[#161513]/95 backdrop-blur-md border-b border-[#E3DACB] dark:border-[#2C2824] shadow-[0_1px_10px_rgba(31,26,20,0.04)] dark:shadow-[0_1px_14px_rgba(0,0,0,0.4)] transition-colors">
+    <header className="nook-nav sticky top-0 z-30 bg-[#F3EDE2]/95 dark:bg-[#161513]/95 backdrop-blur-md border-b border-[#E3DACB] dark:border-[#2C2824] shadow-[0_1px_10px_rgba(31,26,20,0.04)] dark:shadow-[0_1px_14px_rgba(0,0,0,0.4)] transition-colors">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4 sm:gap-8">
         {/* Zone 1: Single-element Brand Wordmark */}
         <button
@@ -45,7 +45,7 @@ export const TopNav: React.FC<TopNavProps> = ({
           onClick={() => onNavigate('home')}
           className="font-display text-xl sm:text-2xl font-semibold tracking-tight text-[#1F1D1B] dark:text-[#F3F0EA] whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E4D3B] dark:focus-visible:ring-[#74C6A3] rounded-md"
         >
-          {edition.appName}
+          <BookOpen aria-hidden="true" size={22} className="inline-block mr-2"/>{edition.appName}
         </button>
 
         {/* Zone 2: Clean single-line typography nav links */}

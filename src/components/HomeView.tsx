@@ -1,4 +1,4 @@
-import { edition } from '../data/edition';
+import { Bookshop } from './Bookshop';
 import React, { useMemo, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
@@ -129,60 +129,8 @@ function formatShortDate(ms: number): string {
   }
 }
 
-/** Curated cloth-cover palettes for per-category hardcover books */
-const CATEGORY_BOOK_PALETTES = [
-  {
-    coverBg: 'bg-[#DCE5DF] dark:bg-[#223029]',
-    spineBg: 'bg-[#C4D4CA] dark:bg-[#19241F]',
-    border: 'border-[#C5D3C9] dark:border-[#32463C]',
-    title: 'text-[#193427] dark:text-[#DDEAE3]',
-    meta: 'text-[#426152] dark:text-[#96B7A6]',
-    ribbon: 'bg-[#1E4D3B] dark:bg-[#74C6A3]',
-  },
-  {
-    coverBg: 'bg-[#EADFD0] dark:bg-[#2F271F]',
-    spineBg: 'bg-[#D8C8B3] dark:bg-[#231D17]',
-    border: 'border-[#D9CBB7] dark:border-[#43372C]',
-    title: 'text-[#3A281A] dark:text-[#F0E4D4]',
-    meta: 'text-[#6F5844] dark:text-[#BBA791]',
-    ribbon: 'bg-[#B77F32] dark:bg-[#D4A259]',
-  },
-  {
-    coverBg: 'bg-[#EDDCD8] dark:bg-[#312322]',
-    spineBg: 'bg-[#DFC6C0] dark:bg-[#261B1A]',
-    border: 'border-[#DFC8C2] dark:border-[#473332]',
-    title: 'text-[#432220] dark:text-[#F4DFDC]',
-    meta: 'text-[#78514D] dark:text-[#C59E9A]',
-    ribbon: 'bg-[#9E4A42] dark:bg-[#D6827A]',
-  },
-  {
-    coverBg: 'bg-[#DAE2EA] dark:bg-[#212932]',
-    spineBg: 'bg-[#C4D0DD] dark:bg-[#181F26]',
-    border: 'border-[#C5D2DF] dark:border-[#333F4D]',
-    title: 'text-[#1E2E3E] dark:text-[#DCE6F0]',
-    meta: 'text-[#4B6177] dark:text-[#98AFC5]',
-    ribbon: 'bg-[#3A5A78] dark:bg-[#7CA4C7]',
-  },
-  {
-    coverBg: 'bg-[#ECE4CF] dark:bg-[#2D2A1E]',
-    spineBg: 'bg-[#DDD1B4] dark:bg-[#221F16]',
-    border: 'border-[#DDD3B8] dark:border-[#413C2B]',
-    title: 'text-[#3B3219] dark:text-[#EFE7D1]',
-    meta: 'text-[#6E6241] dark:text-[#B9AD8A]',
-    ribbon: 'bg-[#9C762B] dark:bg-[#D4AD5A]',
-  },
-  {
-    coverBg: 'bg-[#E5DFEC] dark:bg-[#282330]',
-    spineBg: 'bg-[#D2C8DF] dark:bg-[#1E1A25]',
-    border: 'border-[#D3CAE0] dark:border-[#3C3548]',
-    title: 'text-[#2D223B] dark:text-[#E8E0F2]',
-    meta: 'text-[#5E5070] dark:text-[#AE9FC2]',
-    ribbon: 'bg-[#5A4573] dark:bg-[#A48CC2]',
-  },
-];
-
 export const HomeView: React.FC<HomeViewProps> = ({
-  recentProjects,
+  user, recentProjects,
   onNavigate,
   onOpenCategory,
   onOpenCbnCategory,
@@ -195,7 +143,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onStartBlankCanvas,
 }) => {
   const [surpriseMode, setSurpriseMode] = useState<SurpriseMode>('freehand');
-  const [booksTab, setBooksTab] = useState<SurpriseMode>('freehand');
+
   const [dealingFeedback, setDealingFeedback] = useState(false);
 
   // 1. Date-seeded Today's Daily Pick (Color-by-Number masterpiece with automatic painted/sketch split)
@@ -367,22 +315,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
   }, [recentProjects]);
 
   // 4. Primary Studio Book covers + Category Bookshop collections
-  const freehandBookCover = useMemo(() => {
-    return (
-      STOCK_COLORING_PAGES.find((p) => p.featured && p.category === 'Cozy Winter') ||
-      STOCK_COLORING_PAGES.find((p) => p.featured) ||
-      STOCK_COLORING_PAGES[0]
-    );
-  }, []);
-
-  const cbnBookCover = useMemo(() => {
-    return (
-      COLOR_BY_NUMBER_PAGES.find((p) => p.id === 'cbn-gingerbread-bakery-scene') ||
-      COLOR_BY_NUMBER_PAGES.find((p) => p.id === 'cbn-cozy-fireplace-scene') ||
-      COLOR_BY_NUMBER_PAGES[0]
-    );
-  }, []);
-
   const freehandCategoryBooks = useMemo(() => {
     return COLORING_CATEGORIES.map((category) => {
       const pages = STOCK_COLORING_PAGES.filter((p) => p.category === category);
@@ -483,6 +415,60 @@ export const HomeView: React.FC<HomeViewProps> = ({
   return (
     <main className="w-full pb-16">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-8 space-y-10 sm:space-y-12">
+        <Bookshop
+          key={user?.uid ?? 'local'}
+          owner={user?.uid ?? 'local'}
+          projects={recentProjects}
+          volumes={[
+            {
+              id: 'freehand',
+              title: 'Freehand Books',
+              kind: 0,
+              count: STOCK_COLORING_PAGES.length,
+              open: () => onNavigate('library'),
+            },
+            {
+              id: 'numbers',
+              title: 'Color by Number',
+              kind: 1,
+              count: COLOR_BY_NUMBER_PAGES.length,
+              open: () => onNavigate('numbers'),
+            },
+            {
+              id: 'mystery',
+              title: 'Mystery Mosaics',
+              kind: 2,
+              count: MYSTERY_MOSAIC_ITEMS.length,
+              open: () => onNavigate('mysteries'),
+            },
+          ]}
+          categories={[
+            freehandCategoryBooks.map((b) => ({
+              id: 'freehand/' + b.category,
+              title: b.category,
+              image: b.coverUrl,
+              count: b.count,
+              kind: 0,
+              open: () => onOpenCategory(b.category),
+            })),
+            cbnCategoryBooks.map((b) => ({
+              id: 'numbers/' + b.category,
+              title: b.category,
+              image: b.coverUrl,
+              count: b.count,
+              kind: 1,
+              open: () => (onOpenCbnCategory ? onOpenCbnCategory(b.category) : onNavigate('numbers')),
+            })),
+            mosaicCategoryBooks.map((b) => ({
+              id: 'mystery/' + b.category,
+              title: b.category,
+              count: b.count,
+              kind: 2,
+              open: () =>
+                onOpenMosaicCategory ? onOpenMosaicCategory(b.category) : onNavigate('mysteries'),
+            })),
+          ]}
+        />
         {/* ═══════════════════════════════════════════════════════════════════
             BEAT 1: ASYMMETRIC HERO STAGE (8:4) — DAILY PICK + SURPRISE ME
            ═══════════════════════════════════════════════════════════════════ */}
@@ -553,10 +539,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   <p className="text-[11px] sm:text-xs font-semibold tracking-[0.14em] text-[#E4B872] uppercase mb-2.5">
                     Today’s Daily Pick · {dailyDateLabel}
                   </p>
-                  <p className="text-xs text-white">{edition.dedication}</p>
-                  <h1 className="font-display text-3xl sm:text-4xl lg:text-[40px] font-semibold text-[#FAF6EE] leading-[1.08] tracking-tight">
+                  <h2 className="font-display text-3xl sm:text-4xl lg:text-[40px] font-semibold text-[#FAF6EE] leading-[1.08] tracking-tight">
                     {dailyPick.title}
-                  </h1>
+                  </h2>
                   <p className="text-xs sm:text-sm text-[#DFD8CA]/90 mt-3 leading-relaxed line-clamp-2">
                     {dailyPick.description}
                   </p>
@@ -600,8 +585,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       idx === 0
                         ? '-translate-x-10 translate-y-2 -rotate-12 z-10'
                         : idx === 1
-                        ? 'translate-y-0.5 rotate-0 z-20 scale-105'
-                        : 'translate-x-10 translate-y-2 rotate-12 z-10';
+                          ? 'translate-y-0.5 rotate-0 z-20 scale-105'
+                          : 'translate-x-10 translate-y-2 rotate-12 z-10';
                     return (
                       <div
                         key={page.id}
@@ -623,8 +608,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       idx === 0
                         ? '-translate-x-10 translate-y-2 -rotate-12 z-10'
                         : idx === 1
-                        ? 'translate-y-0.5 rotate-0 z-20 scale-105'
-                        : 'translate-x-10 translate-y-2 rotate-12 z-10';
+                          ? 'translate-y-0.5 rotate-0 z-20 scale-105'
+                          : 'translate-x-10 translate-y-2 rotate-12 z-10';
                     return (
                       <div
                         key={page.id}
@@ -642,9 +627,21 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
                 {surpriseMode === 'mystery' &&
                   [
-                    { label: 'Squares', accent: '#74C6A3', pose: '-translate-x-10 translate-y-2 -rotate-12 z-10' },
-                    { label: 'Dots', accent: '#D4A259', pose: 'translate-y-0.5 rotate-0 z-20 scale-105' },
-                    { label: 'Diamonds', accent: '#8AB4F8', pose: 'translate-x-10 translate-y-2 rotate-12 z-10' },
+                    {
+                      label: 'Squares',
+                      accent: '#74C6A3',
+                      pose: '-translate-x-10 translate-y-2 -rotate-12 z-10',
+                    },
+                    {
+                      label: 'Dots',
+                      accent: '#D4A259',
+                      pose: 'translate-y-0.5 rotate-0 z-20 scale-105',
+                    },
+                    {
+                      label: 'Diamonds',
+                      accent: '#8AB4F8',
+                      pose: 'translate-x-10 translate-y-2 rotate-12 z-10',
+                    },
                   ].map((tile) => (
                     <div
                       key={tile.label}
@@ -751,9 +748,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             <div className="md:col-span-9 grid grid-cols-1 sm:grid-cols-3 gap-4">
               {continueItems.map((item) => {
                 const pct =
-                  item.kind === 'cbn-progress' || item.kind === 'mosaic-progress'
-                    ? item.percent
-                    : null;
+                  item.kind === 'cbn-progress' || item.kind === 'mosaic-progress' ? item.percent : null;
                 return (
                   <button
                     key={item.id}
@@ -788,9 +783,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                           <span className="text-[10px] text-white/60">Zero-Spoiler Grid</span>
                         </div>
                       ) : (
-                        <span className="text-xs text-[#7D7469] dark:text-[#9E9589]">
-                          Saved Sheet
-                        </span>
+                        <span className="text-xs text-[#7D7469] dark:text-[#9E9589]">Saved Sheet</span>
                       )}
                     </div>
 
@@ -864,383 +857,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 </span>
               </button>
             </div>
-          </div>
-        </section>
-
-        {/* ═══════════════════════════════════════════════════════════════════
-            BEAT 3: THE COLORING BOOKSHOP — UPRIGHT HARDCOVERS ON A SHELF LEDGE
-           ═══════════════════════════════════════════════════════════════════ */}
-        <section
-          aria-labelledby="bookshop-heading"
-          className="pt-2 space-y-10"
-        >
-          {/* Primary 3 Studio Hardcover Volumes resting on a Warm Oak/Walnut Shelf */}
-          <div>
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 mb-6">
-              <div>
-                <h2
-                  id="bookshop-heading"
-                  className="font-display text-2xl sm:text-[28px] font-semibold text-[#1F1C18] dark:text-[#F2ECE2]"
-                >
-                  The Coloring Bookshop
-                </h2>
-                <p className="text-xs sm:text-sm text-[#6B6358] dark:text-[#A49B8F] mt-0.5">
-                  Pick up a studio volume or pull a category book straight off the shelf
-                </p>
-              </div>
-            </div>
-
-            <div className="relative pt-2 pb-5">
-              {/* Upright Portrait Hardcover Books Row */}
-              <div className="relative z-10 grid grid-cols-1 sm:grid-cols-3 gap-6 sm:gap-8 lg:gap-10 max-w-4xl mx-auto px-2 sm:px-6 items-end">
-                {/* VOLUME 1: Freehand Books (Warm Cream Linen Hardcover) */}
-                <button
-                  type="button"
-                  onClick={() => onNavigate('library')}
-                  className="group relative mx-auto w-full max-w-[240px] aspect-[3/4] text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E4D3B] rounded-r-2xl rounded-l-md transition-transform duration-200 hover:-translate-y-2"
-                >
-                  {/* Silk Bookmark Ribbon peeking below the cover */}
-                  <span
-                    aria-hidden="true"
-                    className="absolute -bottom-3.5 left-8 w-3.5 h-6 bg-[#B77F32] dark:bg-[#D4A259] shadow-sm transition-transform duration-200 group-hover:translate-y-0.5"
-                    style={{ clipPath: 'polygon(0 0, 100% 0, 100% 100%, 50% 78%, 0 100%)' }}
-                  />
-
-                  {/* Physical Hardcover Shell */}
-                  <div className="relative w-full h-full rounded-r-2xl rounded-l-[5px] bg-[#F4ECE0] border border-[#D8CEBC] shadow-[6px_12px_24px_rgba(31,26,20,0.16),inset_12px_0_16px_-10px_rgba(31,26,20,0.16)] overflow-hidden flex flex-col justify-between p-4 pl-6">
-                    {/* Embossed Spine Groove */}
-                    <span
-                      aria-hidden="true"
-                      className="absolute left-0 top-0 bottom-0 w-4 bg-gradient-to-r from-[#DDD2BF] via-[#ECE2D1] to-transparent border-r border-[#D1C5B0]/70"
-                    />
-                    {/* Stacked Page Edge Accent */}
-                    <span
-                      aria-hidden="true"
-                      className="absolute right-0 top-2 bottom-2 w-[3px] bg-gradient-to-b from-[#FAF6EE] via-[#E5DAC8] to-[#FAF6EE]"
-                    />
-
-                    <div className="relative z-10 text-center pt-1">
-                      <p className="font-display text-xl font-semibold text-[#1F1C18] leading-tight">
-                        Freehand
-                        <br />
-                        Books
-                      </p>
-                    </div>
-
-                    {/* Framed Hand-Inked Artwork on Cloth Cover */}
-                    <div className="relative z-10 my-2 flex-1 rounded-lg bg-white/85 border border-[#DDD3C2] p-2 overflow-hidden flex items-center justify-center">
-                      {freehandBookCover && (
-                        <img
-                          src={getStockPagePreviewUrl(freehandBookCover)}
-                          alt="Freehand coloring books"
-                          referrerPolicy="no-referrer"
-                          className="w-full h-full object-contain transition-transform duration-300 group-hover:scale-105"
-                        />
-                      )}
-                    </div>
-
-                    <p className="relative z-10 text-center text-[11px] font-medium text-[#6B6256] tabular-nums">
-                      {STOCK_COLORING_PAGES.length} hand-inked sheets
-                    </p>
-                  </div>
-                </button>
-
-                {/* VOLUME 2: Color by Number (Botanical Forest Hardcover with Storybook Art) */}
-                <button
-                  type="button"
-                  onClick={() => onNavigate('numbers')}
-                  className="group relative mx-auto w-full max-w-[240px] aspect-[3/4] text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E4D3B] rounded-r-2xl rounded-l-md transition-transform duration-200 hover:-translate-y-2"
-                >
-                  {/* Silk Bookmark Ribbon */}
-                  <span
-                    aria-hidden="true"
-                    className="absolute -bottom-3.5 left-8 w-3.5 h-6 bg-[#1E4D3B] dark:bg-[#74C6A3] shadow-sm transition-transform duration-200 group-hover:translate-y-0.5"
-                    style={{ clipPath: 'polygon(0 0, 100% 0, 100% 100%, 50% 78%, 0 100%)' }}
-                  />
-
-                  <div className="relative w-full h-full rounded-r-2xl rounded-l-[5px] bg-[#244A39] border border-[#1B3A2C] shadow-[6px_12px_24px_rgba(31,26,20,0.22),inset_12px_0_16px_-10px_rgba(0,0,0,0.3)] overflow-hidden flex flex-col justify-between p-3.5 pl-6">
-                    {/* Spine Groove */}
-                    <span
-                      aria-hidden="true"
-                      className="absolute left-0 top-0 bottom-0 w-4 bg-gradient-to-r from-[#173326] via-[#2B5744] to-transparent border-r border-white/10"
-                    />
-                    {/* Gold Foil Inner Frame */}
-                    <span
-                      aria-hidden="true"
-                      className="absolute inset-2.5 left-5 rounded-r-xl rounded-l-[3px] border border-[#D4A259]/45 pointer-events-none"
-                    />
-
-                    <div className="relative z-10 text-center pt-1.5">
-                      <p className="font-display text-xl font-semibold text-[#FAF6EE] leading-tight">
-                        Color by
-                        <br />
-                        Number
-                      </p>
-                    </div>
-
-                    {/* Full-Color Painted Illustration Plate */}
-                    <div className="relative z-10 my-2 flex-1 rounded-lg overflow-hidden border border-[#D4A259]/40 shadow-inner">
-                      {cbnBookCover && (
-                        <img
-                          src={cbnBookCover.thumbUrl}
-                          alt="Color by Number puzzles"
-                          referrerPolicy="no-referrer"
-                          className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
-                        />
-                      )}
-                    </div>
-
-                    <p className="relative z-10 text-center text-[11px] font-medium text-[#D8E2DC] tabular-nums">
-                      {COLOR_BY_NUMBER_PAGES.length} painted puzzles
-                    </p>
-                  </div>
-                </button>
-
-                {/* VOLUME 3: Mystery Mosaics (Matte Obsidian Gold-Foil Hardcover) */}
-                <button
-                  type="button"
-                  onClick={() => onNavigate('mysteries')}
-                  className="group relative mx-auto w-full max-w-[240px] aspect-[3/4] text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#74C6A3] rounded-r-2xl rounded-l-md transition-transform duration-200 hover:-translate-y-2"
-                >
-                  {/* Silk Bookmark Ribbon */}
-                  <span
-                    aria-hidden="true"
-                    className="absolute -bottom-3.5 left-8 w-3.5 h-6 bg-[#C48B3B] shadow-sm transition-transform duration-200 group-hover:translate-y-0.5"
-                    style={{ clipPath: 'polygon(0 0, 100% 0, 100% 100%, 50% 78%, 0 100%)' }}
-                  />
-
-                  <div className="relative w-full h-full rounded-r-2xl rounded-l-[5px] bg-[#16161B] border border-[#2D2B33] shadow-[6px_12px_26px_rgba(0,0,0,0.32),inset_12px_0_16px_-10px_rgba(255,255,255,0.06)] overflow-hidden flex flex-col justify-between p-4 pl-6">
-                    {/* Spine Groove */}
-                    <span
-                      aria-hidden="true"
-                      className="absolute left-0 top-0 bottom-0 w-4 bg-gradient-to-r from-[#0B0B0E] via-[#23222A] to-transparent border-r border-white/10"
-                    />
-
-                    <div className="relative z-10 text-center pt-1">
-                      <p className="font-display text-xl font-semibold text-[#E8C589] leading-tight">
-                        Mystery
-                        <br />
-                        Mosaics
-                      </p>
-                    </div>
-
-                    {/* Zero-Spoiler Geometric Pixel Grid & Embossed ? Emblem */}
-                    <div className="relative z-10 my-2 flex-1 flex items-center justify-center">
-                      <div className="relative w-28 h-28 rounded-xl border border-[#D4A259]/30 bg-[#111116] p-2.5 flex items-center justify-center overflow-hidden">
-                        <div
-                          aria-hidden="true"
-                          className="absolute inset-0 opacity-35"
-                          style={{
-                            backgroundImage:
-                              'linear-gradient(to right, rgba(212,162,89,0.28) 1px, transparent 1px), linear-gradient(to bottom, rgba(212,162,89,0.28) 1px, transparent 1px)',
-                            backgroundSize: '12px 12px',
-                          }}
-                        />
-                        <div className="relative z-10 w-14 h-14 rounded-lg bg-[#16161B]/95 border border-[#74C6A3]/40 flex items-center justify-center shadow-[0_0_18px_rgba(116,198,163,0.18)]">
-                          <span className="font-display text-3xl font-semibold text-[#74C6A3] leading-none">
-                            ?
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-
-                    <p className="relative z-10 text-center text-[11px] font-medium text-[#A9A39A] tabular-nums">
-                      {MYSTERY_MOSAIC_ITEMS.length} hidden grids
-                    </p>
-                  </div>
-                </button>
-              </div>
-
-              {/* Architectural Warm Oak / Walnut Bookshop Shelf Ledge */}
-              <div
-                aria-hidden="true"
-                className="relative z-0 -mt-1.5 mx-auto max-w-5xl h-3.5 rounded-full bg-gradient-to-b from-[#DFD3BF] via-[#CEBE9F] to-[#BBA988] dark:from-[#302B25] dark:via-[#25211C] dark:to-[#1A1714] shadow-[0_8px_18px_rgba(31,26,20,0.14)] dark:shadow-[0_10px_22px_rgba(0,0,0,0.55)]"
-              />
-            </div>
-          </div>
-
-          {/* ─────────────────────────────────────────────────────────────────
-              CATEGORY BOOKS SHELF — Dedicated Miniature Hardcover per Category
-             ───────────────────────────────────────────────────────────────── */}
-          <div className="pt-4 border-t border-[#E3DACB] dark:border-[#2C2824]">
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
-              <div>
-                <h3 className="font-display text-xl sm:text-2xl font-semibold text-[#1F1C18] dark:text-[#F2ECE2]">
-                  Browse by Category Book
-                </h3>
-                <p className="text-xs sm:text-sm text-[#6B6358] dark:text-[#A49B8F] mt-0.5">
-                  {booksTab === 'freehand'
-                    ? `${freehandCategoryBooks.length} hand-inked category books ready to open`
-                    : booksTab === 'numbers'
-                    ? `${cbnCategoryBooks.length} painted Color-by-Number collections`
-                    : `${mosaicCategoryBooks.length} zero-spoiler Mystery Mosaic themes`}
-                </p>
-              </div>
-
-              {/* Mode Filter Segmented Tabs */}
-              <div className="inline-flex items-center p-1 rounded-xl bg-[#EAE2D3] dark:bg-[#1E1C19] border border-[#DDD3C1] dark:border-[#302C27] self-start sm:self-auto">
-                {(
-                  [
-                    { id: 'freehand', label: `Freehand (${STOCK_COLORING_PAGES.length})` },
-                    { id: 'numbers', label: `Numbers (${COLOR_BY_NUMBER_PAGES.length})` },
-                    { id: 'mystery', label: `Mystery (${MYSTERY_MOSAIC_ITEMS.length})` },
-                  ] as const
-                ).map((tab) => {
-                  const active = booksTab === tab.id;
-                  return (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      onClick={() => setBooksTab(tab.id)}
-                      className={`min-h-[36px] px-3 sm:px-3.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
-                        active
-                          ? tab.id === 'mystery'
-                            ? 'bg-[#16161B] text-[#FAF6EE] shadow-xs'
-                            : 'bg-[#FAF7F0] dark:bg-[#2A2622] text-[#1F1C18] dark:text-[#F2ECE2] shadow-xs'
-                          : 'text-[#6B6358] dark:text-[#A49B8F] hover:text-[#1F1C18] dark:hover:text-[#F2ECE2]'
-                      }`}
-                    >
-                      {tab.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Category Mini Hardcover Books Grid */}
-            {booksTab === 'freehand' && (
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4 sm:gap-5">
-                {freehandCategoryBooks.map((book, idx) => {
-                  const palette = CATEGORY_BOOK_PALETTES[idx % CATEGORY_BOOK_PALETTES.length];
-                  return (
-                    <button
-                      key={book.category}
-                      type="button"
-                      onClick={() => onOpenCategory(book.category)}
-                      className={`group relative aspect-[3/4] rounded-r-2xl rounded-l-[5px] border ${palette.border} ${palette.coverBg} shadow-[4px_8px_16px_rgba(31,26,20,0.09)] dark:shadow-[4px_8px_18px_rgba(0,0,0,0.35)] p-3 pl-5 flex flex-col justify-between text-left transition-transform duration-200 hover:-translate-y-1.5 cursor-pointer overflow-hidden`}
-                    >
-                      {/* Spine Crease */}
-                      <span
-                        aria-hidden="true"
-                        className={`absolute left-0 top-0 bottom-0 w-3 ${palette.spineBg} border-r border-black/10 dark:border-white/10`}
-                      />
-                      <div className="relative z-10">
-                        <p className={`font-display text-sm sm:text-[15px] font-semibold leading-tight line-clamp-2 ${palette.title}`}>
-                          {book.category}
-                        </p>
-                      </div>
-
-                      <div className="relative z-10 my-2 flex-1 rounded-lg bg-white/90 border border-black/8 p-1.5 overflow-hidden flex items-center justify-center">
-                        {book.coverUrl && (
-                          <img
-                            src={book.coverUrl}
-                            alt={book.category}
-                            loading="lazy"
-                            referrerPolicy="no-referrer"
-                            className="w-full h-full object-contain transition-transform duration-200 group-hover:scale-105"
-                          />
-                        )}
-                      </div>
-
-                      <p className={`relative z-10 text-[11px] font-medium tabular-nums ${palette.meta}`}>
-                        {book.count} {book.count === 1 ? 'page' : 'pages'}
-                      </p>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-
-            {booksTab === 'numbers' && (
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4 sm:gap-5">
-                {cbnCategoryBooks.map((book, idx) => {
-                  const palette = CATEGORY_BOOK_PALETTES[(idx + 1) % CATEGORY_BOOK_PALETTES.length];
-                  return (
-                    <button
-                      key={book.category}
-                      type="button"
-                      onClick={() => {
-                        if (onOpenCbnCategory) onOpenCbnCategory(book.category);
-                        else onNavigate('numbers');
-                      }}
-                      className={`group relative aspect-[3/4] rounded-r-2xl rounded-l-[5px] border ${palette.border} ${palette.coverBg} shadow-[4px_8px_16px_rgba(31,26,20,0.09)] dark:shadow-[4px_8px_18px_rgba(0,0,0,0.35)] p-3 pl-5 flex flex-col justify-between text-left transition-transform duration-200 hover:-translate-y-1.5 cursor-pointer overflow-hidden`}
-                    >
-                      <span
-                        aria-hidden="true"
-                        className={`absolute left-0 top-0 bottom-0 w-3 ${palette.spineBg} border-r border-black/10 dark:border-white/10`}
-                      />
-                      <div className="relative z-10">
-                        <p className={`font-display text-sm sm:text-[15px] font-semibold leading-tight line-clamp-2 ${palette.title}`}>
-                          {book.category}
-                        </p>
-                      </div>
-
-                      <div className="relative z-10 my-2 flex-1 rounded-lg overflow-hidden border border-black/10">
-                        {book.coverUrl && (
-                          <img
-                            src={book.coverUrl}
-                            alt={book.category}
-                            loading="lazy"
-                            referrerPolicy="no-referrer"
-                            className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-105"
-                          />
-                        )}
-                      </div>
-
-                      <p className={`relative z-10 text-[11px] font-medium tabular-nums ${palette.meta}`}>
-                        {book.count} {book.count === 1 ? 'puzzle' : 'puzzles'}
-                      </p>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-
-            {booksTab === 'mystery' && (
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4 sm:gap-5">
-                {mosaicCategoryBooks.map((book, idx) => {
-                  const accent =
-                    idx % 3 === 0 ? '#74C6A3' : idx % 3 === 1 ? '#D4A259' : '#8AB4F8';
-                  const styleName =
-                    idx % 3 === 0 ? 'Squares' : idx % 3 === 1 ? 'Dots' : 'Diamonds';
-                  return (
-                    <button
-                      key={book.category}
-                      type="button"
-                      onClick={() => {
-                        if (onOpenMosaicCategory) onOpenMosaicCategory(book.category);
-                        else onNavigate('mysteries');
-                      }}
-                      className="group relative aspect-[3/4] rounded-r-2xl rounded-l-[5px] border border-[#2E2C34] bg-[#16161B] shadow-[4px_8px_18px_rgba(0,0,0,0.28)] p-3 pl-5 flex flex-col justify-between text-left transition-transform duration-200 hover:-translate-y-1.5 cursor-pointer overflow-hidden"
-                    >
-                      <span
-                        aria-hidden="true"
-                        className="absolute left-0 top-0 bottom-0 w-3 bg-[#0E0E12] border-r border-white/10"
-                      />
-                      <div className="relative z-10">
-                        <p className="font-display text-sm sm:text-[15px] font-semibold leading-tight text-[#F2ECE2] line-clamp-2">
-                          {book.category}
-                        </p>
-                      </div>
-
-                      <div className="relative z-10 my-2 flex-1 rounded-lg bg-[#101015] border border-white/10 flex flex-col items-center justify-center gap-1">
-                        <span
-                          className="font-display text-3xl font-semibold leading-none transition-transform duration-200 group-hover:scale-110"
-                          style={{ color: accent }}
-                        >
-                          ?
-                        </span>
-                        <span className="text-[10px] text-white/50">{styleName}</span>
-                      </div>
-
-                      <p className="relative z-10 text-[11px] font-medium text-[#A6A096] tabular-nums">
-                        {book.count} hidden {book.count === 1 ? 'mystery' : 'mysteries'}
-                      </p>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
           </div>
         </section>
       </div>
