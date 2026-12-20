@@ -228,7 +228,7 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
             Saved Projects Gallery
           </h1>
           <p className="text-sm text-[#5C574F] dark:text-[#A39C92] mt-1.5 tabular-nums">
-            {total} saved {total === 1 ? 'project' : 'projects'} · Puzzle progress stays on this device.
+            {total} saved {total === 1 ? 'project' : 'projects'} · Puzzle progress and book covers stay in this browser or app.
           </p>
         </div>
 
@@ -440,8 +440,8 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
               Projects are saved on this device
             </p>
             <p className="text-xs text-[#6B655D] dark:text-[#A39C92] mt-0.5">
-              Sign in with Google to back up and sync your freehand projects across
-              your iPad and other devices.
+              Sign in with the same Google account in Safari and the Home Screen app before drawing.
+              Guest drawings stay where you created them. Confirm cloud sync before switching devices.
             </p>
           </div>
           <button

@@ -249,3 +249,9 @@ Build both synthetic editions as above. Run `node lab/edition-check.mjs $p --ipa
 See [the device checklist](ipad.md). Package only the audited Lantern build under website, the four generated PNGs under samples and the checklist. These tests do not measure Pencil or physical iPad behavior.
 
 Hash routes use `#/library/<page-id>`, `#/numbers/<puzzle-id>` and `#/mysteries/<mosaic-id>`. Reloading `#/studio` returns to Saved Projects to keep private drawing identifiers out of URLs.
+
+## Website and Home Screen storage isolation
+
+Run a dedicated demo-hearth Auth emulator on 127.0.0.1 port 9195 alongside Firestore on port 8185 with this checkout's rules. After the emulator suite finishes, run `node lab/cloud-browser.mjs $p`. Three isolated browser profiles use the same origin, mocked Google credentials and real project storage functions. The test compares PNG data after writes from both directions, reloads WebKit and queries as a second account. It skips the real OAuth popup and app UI.
+
+Before claiming production parity, compare the named database's active rules with the tested rules. The original 61919be policy rejects new transactional saves. On an approved test origin with synthetic data, verify Google sign-in in Safari and a separately installed iPhone Home Screen app, then check a new drawing, reverse edit, offline resume and account switch. Keep guest saves in their originating profile.
