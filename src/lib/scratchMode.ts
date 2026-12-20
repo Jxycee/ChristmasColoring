@@ -1,3 +1,4 @@
+import {readSetting,writeSetting} from './accountState';
 /**
  * Zero-pollution Scratch Mode isolation for QA runs (`?scratch=1` or `?cbnTest=`).
  *
@@ -72,7 +73,7 @@ export function safeReadLocalStorage(key: string): string | null {
   if (typeof window === 'undefined') return null;
   try {
     if (/^(cbn|mosaic)_/.test(key) && pendingPuzzles().includes(key)) return null;
-    return window.localStorage.getItem(key);
+    return readSetting(key);
   } catch {
     return null;
   }
@@ -88,7 +89,7 @@ export function safeWriteLocalStorage(key: string, value: string): void {
   }
   if (typeof window === 'undefined') return;
   try {
-    window.localStorage.setItem(key, value);
+    writeSetting(key, value);
   } catch {
     // Ignore quota / private mode
   }
@@ -104,7 +105,7 @@ export function safeRemoveLocalStorage(key: string): void {
   }
   if (typeof window === 'undefined') return;
   try {
-    window.localStorage.removeItem(key);
+    writeSetting(key,null);
   } catch {
     // Ignore
   }

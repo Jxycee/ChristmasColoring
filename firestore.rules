@@ -131,6 +131,23 @@ service cloud.firestore {
         && isOwner(userId);
     }
 
+    // Private, versioned app state. Payloads are opaque to other users.
+    match /users/{uid}/editions/{edition}/state/{key} {
+      function ownsState() {
+        return isVerified() && isOwner(uid) && isValidId(edition);
+      }
+      function validState() {
+        let d = incoming();
+        return key.matches('^(covers|theme|comfort|(cbn|mosaic)_[a-zA-Z0-9_-]{1,160})$')
+          && d.keys().hasOnly(['payload', 'version', 'updatedAt'])
+          && d.payload is string && d.payload.size() <= 300000
+          && d.version is int && d.updatedAt == request.time;
+      }
+      allow get, list: if ownsState();
+      allow create: if ownsState() && validState() && incoming().version == 1;
+      allow update: if ownsState() && validState() && incoming().version == existing().version + 1;
+    }
+
     // A delete and its timestamp-only receipt must commit together. No art,
     // profile or readable list is stored here. Retire IDs to prevent replay.
     match /projectDeletes/{projectId} {

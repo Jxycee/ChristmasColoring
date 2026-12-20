@@ -1,13 +1,14 @@
 import { useAccessibilityPrefs } from './lib/accessibility';
 import { edition } from './data/edition';
-import {pendingPuzzles} from './lib/scratchMode';
+import {connectState,type Conflict} from './lib/cloudState';
+import {isScratchSession,pendingPuzzles} from './lib/scratchMode';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
-import { auth, signInWithGoogle, signOutUser } from './lib/firebase';
+import { auth, db, signInWithGoogle, signOutUser } from './lib/firebase';
 import {
   cacheCloudProjectsLocally,
   deleteProjectHybrid,
-  loadGallery,
+  loadGallery, copyGuestDrawing,
   resolveProject,
   renameProjectHybrid,
   subscribeUserCloudProjects,
@@ -111,6 +112,14 @@ function StudioAppShell() {
   );
   const [user, setUser] = useState<User | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
+  const [drawingStatus,setDrawingStatus]=useState('');
+  const [progressStatus,setProgressStatus]=useState('');
+  const [conflict,setConflict]=useState<Conflict|null>(null);
+  const [stateRevision,refreshState]=useState(0);
+  const stateSync=useRef<ReturnType<typeof connectState>|null>(null);
+  const editing=useRef(false);
+  editing.current=view==='numbers-studio'||view==='mystery-studio';
+  useEffect(()=>{if(!editing.current)stateSync.current?.resume()},[view]);
   const [authMessage, setAuthMessage] = useState('');
   const [syncNotice, setSyncNotice] = useState('');
   const [syncingCloud, setSyncingCloud] = useState(false);
@@ -305,7 +314,7 @@ function StudioAppShell() {
             `Synced ${res.uploaded} drawing${res.uploaded === 1 ? '' : 's'} to Google Cloud.`
           );
         } else if (showFeedback) {
-          setSyncNotice('No pending uploads. Recovered copies stay on this device.');
+          setSyncNotice('No pending drawing uploads. Recovered copies stay on this device.');
         }
       } catch (err) {
         console.warn('Automatic cloud sync skipped:', err);
@@ -329,7 +338,30 @@ function StudioAppShell() {
       if (auth.currentUser) void runCloudUploadSync(auth.currentUser);
     };
     window.addEventListener('online',retryOnline);
+    let previousUid:string|null|undefined;
     const unsubAuth = onAuthStateChanged(auth, (currentUser) => {
+      const uid=currentUser?.uid??null;
+      if(previousUid!==undefined&&previousUid!==uid){
+        if(leaveStudio.current)void leaveStudio.current();
+        setBookFlipState(null);
+        setActiveSession(null);
+        setView('gallery');
+      }
+      previousUid=uid;
+      setDrawingStatus(uid?'Checking cloud drawings…':'');
+      stateSync.current?.close();
+      stateSync.current=null;
+      setConflict(null);
+      setProgressStatus('');
+      const changed=()=>{
+        refreshState(v=>v+1);
+        setThemePreference(loadThemePreference());
+        window.dispatchEvent(new Event('hearth-hue-a11y-change'));
+      };
+      if(currentUser?.emailVerified && !isScratchSession()){
+        stateSync.current=connectState(db,currentUser.uid,edition.id,changed,setProgressStatus,setConflict,()=>editing.current);
+      }
+      changed();
       setCloudProjects([]);
       setSyncNotice('');
       setUser(currentUser);
@@ -340,12 +372,13 @@ function StudioAppShell() {
         unsubCloud = null;
       }
 
-      if (currentUser) {
+      if (currentUser && !isScratchSession()) {
         void syncUserProfileToCloud(currentUser).catch((err) => {
           console.warn('Profile sync skipped:', err);
         });
         unsubCloud = subscribeUserCloudProjects(currentUser.uid, (projects) => {
           if (auth.currentUser?.uid !== currentUser.uid) return;
+          setDrawingStatus('Drawing list checked '+new Date().toLocaleTimeString());
           setCloudProjects(projects);
           // Mirror cloud artwork into local IndexedDB for seamless offline iPad access
           void cacheCloudProjectsLocally(projects).then((changed) => {
@@ -356,7 +389,7 @@ function StudioAppShell() {
             initialUploadTriggeredForUid = currentUser.uid;
             void runCloudUploadSync(currentUser, false);
           }
-        });
+        },()=>{if(auth.currentUser?.uid===currentUser.uid)setDrawingStatus('Cloud drawings unavailable. Check your connection and reload.')});
       } else {
         setCloudProjects([]);
         initialUploadTriggeredForUid = null;
@@ -365,6 +398,7 @@ function StudioAppShell() {
 
     return () => {
       window.removeEventListener('online',retryOnline);
+      stateSync.current?.close();
       unsubAuth();
       if (unsubCloud) unsubCloud();
     };
@@ -540,6 +574,7 @@ function StudioAppShell() {
     await refreshLocalProjects();
   };
 
+  if(authLoading && !isScratchSession())return <div role="status">Opening your library…</div>;
   // Fullscreen Tap-to-Color by Number Studio
   if (view === 'numbers-studio' && activeCbnPage) {
     return (
@@ -639,6 +674,35 @@ function StudioAppShell() {
         </div>
       )}
 
+      {user && view==='gallery' && <section className="max-w-7xl mx-auto w-full px-6 pt-4 text-sm">
+        <p role="status">{drawingStatus} · {progressStatus} · {mergedProjects.filter(p=>!p.syncedToCloud).length} drawings only on this device</p>
+        {user.emailVerified && pendingPuzzles().length===0 && <button className="underline py-2" onClick={()=>{
+          if(!window.confirm('Copy guest puzzles from this browser into '+user.email+'? Existing account progress will be skipped.'))return;
+          try{
+            if(auth.currentUser?.uid!==user.uid||!stateSync.current)return;
+            const count=stateSync.current.importGuest();
+            setSyncNotice('Copied '+count+' guest puzzles. Check progress sync before switching devices.');
+          }catch{setSyncNotice('Check connection and available space, then retry copying guest puzzles.')}
+        }}>Copy guest puzzles</button>}
+        {user.emailVerified && localProjects.some(p=>p.ownerId==='local'&&!p.pendingDelete)&&
+        <details className="my-2"><summary>Copy a guest drawing to this account</summary>
+        {localProjects.filter(p=>p.ownerId==='local'&&!p.pendingDelete).map(card=>
+          <button className="block p-3 underline" key={card.id} onClick={async()=>{
+            if(!window.confirm('Copy '+card.title+' to '+user.email+' and upload it? The guest original will stay here.'))return;
+            try{
+              if(auth.currentUser?.uid!==user.uid)return;
+              await copyGuestDrawing(card,user.uid);
+              if(auth.currentUser?.uid!==user.uid)return;
+              await refreshLocalProjects();
+              await runCloudUploadSync(user);
+            }catch{setSyncNotice('Copy interrupted. Check Saved Projects before trying again.')}
+          }}>Copy {card.title}</button>)}</details>}
+      </section>}
+      {conflict&&<div role="alert" className="mx-auto p-4">
+        Two devices changed {conflict.id}. Choose which version to keep on both.
+        <button className="p-3 underline" onClick={()=>conflict.choose(false)}>Keep this device</button>
+        <button className="p-3 underline" onClick={()=>conflict.choose(true)}>Use cloud version</button>
+      </div>}
       {syncNotice && (
         <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 pt-4">
           <div className="rounded-xl border border-[#1E4D3B]/25 dark:border-[#74C6A3]/30 bg-[#1E4D3B]/8 dark:bg-[#1E4D3B]/25 px-4 py-2.5 text-xs text-[#1E4D3B] dark:text-[#A5DFC4] flex items-center justify-between">
@@ -654,7 +718,7 @@ function StudioAppShell() {
         </div>
       )}
 
-      <div className="flex-1">
+      <div className="flex-1" key={stateRevision}>
         {view === 'home' && (
           <HomeView
             user={user}
@@ -713,6 +777,7 @@ function StudioAppShell() {
             syncingCloud={syncingCloud}
             onSyncCloudNow={async () => {
               if (user) {
+                stateSync.current?.resume();
                 await runCloudUploadSync(user, true);
               }
             }}

@@ -238,6 +238,27 @@ export async function importLocalVaultBackup(jsonText: string, ownerId: string):
   return recover(await openLocalDb(), jsonText, ownerId);
 }
 
+// Copy only an explicitly selected guest revision. Keep its original and history intact.
+export async function copyGuestDrawing(card: ProjectCard, uid: string) {
+  if (card.ownerId !== 'local' || card.pendingDelete || !uid || uid === 'local' || isScratchSession())
+    throw Error('Invalid guest selection');
+  const history = await loadLocalProjectHistory(card.id);
+  const project = await resolveProject(card);
+  if (project.ownerId !== 'local') throw Error('Guest owner changed');
+  const copy = {
+    ...project,
+    id: generateSafeProjectId(),
+    ownerId: uid,
+    localRevision: crypto.randomUUID(),
+    cloudBase: undefined,
+    recovered: false,
+    syncedToCloud: false,
+    updatedAtMs: Date.now(),
+  };
+  await saveLocalProject(copy, history ?? undefined, '');
+  return copy;
+}
+
 export function generateSafeProjectId(): string {
   const rand = Math.random().toString(36).slice(2, 10);
   const id = `proj_${Date.now()}_${rand}`;
@@ -408,6 +429,7 @@ function fromCloud(id: string, d: Record<string, unknown>): SavedProject {
 export function subscribeUserCloudProjects(
   uid: string,
   onProjects: (projects: SavedProject[]) => void,
+  onUnavailable?: () => void,
 ): Unsubscribe {
   const path = 'projects';
   const q = query(collection(db, path), where('ownerId', '==', uid));
@@ -425,7 +447,8 @@ export function subscribeUserCloudProjects(
       onProjects(items);
     },
     (error) => {
-      handleFirestoreError(error, OperationType.LIST, path);
+      if(onUnavailable) onUnavailable();
+      else handleFirestoreError(error, OperationType.LIST, path);
     },
   );
 }

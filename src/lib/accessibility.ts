@@ -1,3 +1,4 @@
+import {readSetting,writeSetting} from './accountState';
 import { useCallback, useEffect, useState } from 'react';
 
 export interface AccessibilityPrefs {
@@ -42,7 +43,7 @@ export function loadAccessibilityPrefs(): AccessibilityPrefs {
   const defaults = getDefaultAccessibilityPrefs();
   if (typeof window === 'undefined') return defaults;
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
+    const raw = readSetting(STORAGE_KEY);
     if (!raw) return defaults;
     const parsed = JSON.parse(raw) as Partial<AccessibilityPrefs>;
     return {
@@ -119,7 +120,7 @@ export function saveAccessibilityPrefs(prefs: AccessibilityPrefs): void {
   applyAccessibilityRootAttrs(prefs);
   if (typeof window === 'undefined') return;
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs));
+    writeSetting(STORAGE_KEY, JSON.stringify(prefs));
   } catch {
     // Ignore storage quota or private-mode restrictions
   }

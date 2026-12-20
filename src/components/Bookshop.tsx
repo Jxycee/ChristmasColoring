@@ -1,3 +1,4 @@
+import {readSetting,writeSetting} from '../lib/accountState';
 import React, { useMemo, useRef, useState } from 'react';
 import { ImagePlus, X, RotateCcw, Check } from 'lucide-react';
 import { CategoryPlate } from './CategoryPlate';
@@ -47,7 +48,7 @@ export function Bookshop({ owner, projects, volumes, categories }: Props) {
   const storageKey = JSON.stringify(['book-jackets-v1', edition.id, owner]);
   const [covers, setCovers] = useState<Record<string, string>>(() => {
     try {
-      const data = JSON.parse(localStorage.getItem(storageKey) || '{}');
+      const data = JSON.parse(readSetting(storageKey) || '{}');
       return data && typeof data === 'object' ? data : {};
     } catch {
       return {};
@@ -68,7 +69,7 @@ export function Bookshop({ owner, projects, volumes, categories }: Props) {
     if (art) next[target.id] = art.id;
     else delete next[target.id];
     try {
-      localStorage.setItem(storageKey, JSON.stringify(next));
+      writeSetting(storageKey, JSON.stringify(next));
       setCovers(next);
       dialog.current?.close();
     } catch {
@@ -169,7 +170,7 @@ export function Bookshop({ owner, projects, volumes, categories }: Props) {
         <h2 id="cover-heading">Cover for {target?.title}</h2>
         <p>
           Choose a saved drawing or completed puzzle. The title stays on top. Your choice follows the
-          artwork on this device.
+          artwork. Sign in to sync new cover choices.
         </p>
         {error && <p role="alert">{error}</p>}
         {target && (

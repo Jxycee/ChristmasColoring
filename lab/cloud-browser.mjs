@@ -15,6 +15,11 @@ import {app,db} from './firebase';
 import {getAuth,connectAuthEmulator,GoogleAuthProvider,signInWithCredential} from 'firebase/auth';
 import {connectFirestoreEmulator} from 'firebase/firestore';
 export * from './src/lib/storage';
+export * from './src/lib/accountState';
+import {connectState} from './src/lib/cloudState';
+export function connect(edition='sample'){
+ window.sessionSync=connectState(db,auth.currentUser.uid,edition,()=>{},s=>window.syncMessage=s,c=>window.conflict=c,()=>false);
+}
 
 export const auth=getAuth(app);
 connectAuthEmulator(auth,'http://127.0.0.1:9195',{disableWarnings:true});
@@ -132,6 +137,35 @@ try {
     }
     throw Error('No matching synced PNG in profile ' + pages.indexOf(p));
   };
+  await web.evaluate(async () => {
+    const guest = await test.commitStudioProject(
+      {
+        title: 'Synthetic guest',
+        category: 'Winter',
+        sourceType: 'blank',
+        stockPageId: '',
+        customLineArtDataUrl: '',
+        lineStyle: 'fine',
+        paintLayerDataUrl: 'synthetic',
+        thumbnailDataUrl: '',
+        fxLayerJson: '[]',
+      },
+      null,
+      1,
+      { undoSnapshots: ['first'], redoSnapshots: [], undoFxSnapshots: [], redoFxSnapshots: [] },
+    );
+    const copy = await test.copyGuestDrawing(guest, test.auth.currentUser.uid);
+    if (
+      copy.id === guest.id ||
+      copy.ownerId !== test.auth.currentUser.uid ||
+      (await test.resolveProject(guest)).ownerId !== 'local' ||
+      (await test.loadLocalProjectHistory(copy.id)).undoSnapshots[0] !== 'first'
+    )
+      throw Error('Guest copy failed');
+    if (!(await test.uploadCommittedProject(copy, test.auth.currentUser)))
+      throw Error('Guest upload failed');
+  });
+  console.log('PASS guest drawing copy, preserved original, history and cloud upload');
   await watch(safari);
   const first = await save(web, '#118833');
   await check(safari, first);
@@ -152,8 +186,65 @@ try {
     uid,
   );
   await check(installed, second);
-  await installed.evaluate(() => test.auth.signOut());
+  for (const page of pages) {
+    await page.evaluate(() => test.connect());
+    await page.waitForFunction(() => window.syncMessage?.includes('checked'));
+  }
+  await web.evaluate(() => {
+    test.writeSetting('cbn_filled_page__mp', '[2,3]');
+    test.writeSetting('mosaic_order_test', '[1,2,3]');
+    test.writeSetting('hearth_hue_theme_pref_v1', 'dark');
+    test.writeSetting('hearth_hue_a11y_v1', '{"calmMotion":true}');
+    test.writeSetting('["book-jackets-v1","sample","guest"]', '{"freehand":"draw/sample"}');
+    window.sessionSync.resume();
+  });
+  await installed.waitForFunction(
+    () =>
+      test.readSetting('cbn_filled_page__mp') === '[2,3]' &&
+      test.readSetting('mosaic_order_test') === '[1,2,3]' &&
+      test.readSetting('hearth_hue_theme_pref_v1') === 'dark' &&
+      JSON.parse(test.readSetting('hearth_hue_a11y_v1') || '{}').calmMotion &&
+      JSON.parse(test.readSetting('["book-jackets-v1","sample","guest"]') || '{}').freehand ===
+        'draw/sample',
+  );
+  await installed.evaluate(() => {
+    test.writeSetting('mosaic_order_test', '[1,2,3,4]');
+    window.sessionSync.resume();
+  });
+  await web.waitForFunction(() => test.readSetting('mosaic_order_test') === '[1,2,3,4]');
+  await safari.evaluate(() => {
+    localStorage.setItem('cbn_meta_guest', '{"totalCount":3,"filledCount":1}');
+    localStorage.setItem('cbn_filled_guest', '[1]');
+    if (window.sessionSync.importGuest() !== 1 || window.sessionSync.importGuest() !== 0)
+      throw Error('Guest import');
+  });
+  await installed.waitForFunction(() => test.readSetting('cbn_filled_guest') === '[1]');
+  await installed.context().setOffline(true);
+  await installed.evaluate(() => test.writeSetting('mosaic_order_test', '[1,2,3,4,5]'));
+  await web.evaluate(() => {
+    test.writeSetting('mosaic_order_test', '[1,2,3,4,6]');
+    window.sessionSync.resume();
+  });
+  await safari.waitForFunction(() => test.readSetting('mosaic_order_test') === '[1,2,3,4,6]');
+  await installed.context().setOffline(false);
+  await installed.waitForFunction(() => !!window.conflict, null, { timeout: 18000 });
+  await installed.evaluate(() => window.conflict.choose(false));
+  await web.waitForFunction(() => test.readSetting('mosaic_order_test') === '[1,2,3,4,5]');
+  console.log('PASS guest puzzle import, offline conflict detection and explicit resolution');
+  await installed.evaluate(() => {
+    window.sessionSync.close();
+    test.connect('other');
+  });
+  assert.equal(await installed.evaluate(() => test.readSetting('mosaic_order_test')), null);
+  await installed.evaluate(() => {
+    window.sessionSync.close();
+    return test.auth.signOut();
+  });
   assert.notEqual(await login(installed, id + 'other'), uid);
+  await installed.evaluate(() => test.connect());
+  await installed.waitForFunction(() => window.syncMessage?.includes('checked'));
+  assert.equal(await installed.evaluate(() => test.readSetting('mosaic_order_test')), null);
+  console.log('PASS puzzle, cover, comfort, theme, reverse update and account isolation');
   await watch(installed);
   await installed.waitForFunction(() => window.received === 0, null, { timeout: 10000 });
   console.log(

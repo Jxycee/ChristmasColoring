@@ -1,3 +1,4 @@
+import {readSetting,writeSetting} from './accountState';
 export type ThemePreference = 'system' | 'light' | 'dark';
 export type ResolvedTheme = 'light' | 'dark';
 
@@ -13,7 +14,7 @@ export function getSystemTheme(): ResolvedTheme {
 export function loadThemePreference(): ThemePreference {
   if (typeof window === 'undefined') return 'system';
   try {
-    const raw = window.localStorage.getItem(THEME_STORAGE_KEY);
+    const raw = readSetting(THEME_STORAGE_KEY);
     if (raw === 'light' || raw === 'dark' || raw === 'system') {
       return raw;
     }
@@ -26,7 +27,7 @@ export function loadThemePreference(): ThemePreference {
 export function saveThemePreference(pref: ThemePreference): void {
   if (typeof window === 'undefined') return;
   try {
-    window.localStorage.setItem(THEME_STORAGE_KEY, pref);
+    writeSetting(THEME_STORAGE_KEY, pref);
   } catch {
     // Ignore storage access errors
   }

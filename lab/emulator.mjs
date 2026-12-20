@@ -50,6 +50,19 @@ try {
   const db = client('alpha'),
     other = client('beta'),
     unverified = client('alpha', false);
+  const stateId='cbn_'+crypto.randomUUID();
+  const state = (client, key=stateId) => doc(client,'users','alpha','editions','sample','state',key);
+  const initial = {payload:'{}',version:1,updatedAt:serverTimestamp()};
+  await setDoc(state(db),initial);
+  await assertFails(getDocFromServer(state(other)));
+  await assertFails(getDocFromServer(state(unverified)));
+  await assertFails(setDoc(state(other),{...initial,version:2}));
+  await assertFails(setDoc(state(db),initial));
+  await assertFails(setDoc(state(db,'unknown'),initial));
+  await assertFails(setDoc(state(db,'covers'),{...initial, extra:true}));
+  await assertFails(deleteDoc(state(db)));
+  await setDoc(state(db),{...initial,version:2});
+  console.log('PASS scoped state, invalid schema, stale update and cross-account denial');
   const bundle = (entry) =>
     build({
       ...entry,
