@@ -81,7 +81,15 @@ try {
     await new Promise((ok, fail) => server.once('error', fail).listen(f.port, '127.0.0.1', ok));
     servers.push(server);
   }
-  for (const engine of ['chromium', 'webkit']) {
+  if (process.argv[3] === '--ipad') {
+    const { ipadCheck } = await import('./ipad-check.mjs');
+    const browser = await h.webkit.launch();
+    try {
+      await ipadCheck(browser, pair[0].origin);
+    } finally {
+      await browser.close();
+    }
+  } else for (const engine of ['chromium', 'webkit']) {
     online = true;
     const browser = await h[engine].launch();
     try {

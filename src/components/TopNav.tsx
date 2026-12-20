@@ -50,7 +50,7 @@ export const TopNav: React.FC<TopNavProps> = ({
         {/* Zone 2: Clean single-line typography nav links */}
         <nav
           aria-label="Primary"
-          className="hidden md:flex items-center gap-7 text-sm font-medium"
+          className="hidden min-[1160px]:flex items-center gap-7 text-sm font-medium"
         >
           {NAV_ITEMS.map((item) => {
             const isActive = activeView === item.id;
@@ -130,10 +130,10 @@ export const TopNav: React.FC<TopNavProps> = ({
         </div>
       </div>
 
-      {/* Compact touch nav strip strictly for narrow phones/portrait tablets (< md) */}
+      {/* Keep controls reachable when the full header cannot fit on one row. */}
       <nav
         aria-label="Mobile Navigation"
-        className="md:hidden border-t border-[#ECE8E0] dark:border-[#2C2926] px-2 py-1.5 flex items-center justify-start sm:justify-around gap-1 overflow-x-auto studio-scroll max-w-full"
+        className="min-[1160px]:hidden border-t border-[#ECE8E0] dark:border-[#2C2926] px-2 py-1.5 flex items-center justify-start sm:justify-around gap-1 overflow-x-auto studio-scroll max-w-full"
       >
         {NAV_ITEMS.map((item) => {
           const isActive = activeView === item.id;

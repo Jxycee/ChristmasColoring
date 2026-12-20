@@ -113,6 +113,7 @@ export const CustomArtView: React.FC<CustomArtViewProps> = ({
   // Re-run preparation automatically whenever image, mode, or line settings change
   useEffect(() => {
     if (!sourceImage) return;
+    setErrorMsg('');
     setProcessing(true);
     const timer = window.setTimeout(() => {
       try {
@@ -127,6 +128,8 @@ export const CustomArtView: React.FC<CustomArtViewProps> = ({
               );
         setResult(prepared);
       } catch (err) {
+        // Never enable Start or Download with a stale preview after a failed conversion.
+        setResult(null);
         setErrorMsg(
           err instanceof Error ? err.message : 'Unable to prepare image right now.'
         );

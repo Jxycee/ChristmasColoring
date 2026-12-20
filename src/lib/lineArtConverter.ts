@@ -21,6 +21,56 @@ export interface LineArtResult {
   height: number;
 }
 
+// Local linear regression against luminance. A sliding box keeps work independent of radius.
+// Work in-place on the converter's disposable channels, processing luminance last.
+function guidedSmooth(lum: Float32Array, rg: Float32Array, by: Float32Array,
+  w: number, h: number, r: number, sigma: number) {
+  const n = w * h,
+    scratch = new Float32Array(n);
+  function mean(src: Float32Array, dst: Float32Array) {
+    function pass(input: Float32Array, out: Float32Array, lines: number, len: number, step: number, pitch: number) {
+      for (let l = 0; l < lines; l++) {
+        const base = l * pitch;
+        let sum = 0;
+        for (let i = -r; i < len; i++) {
+          if (i + r < len) sum += input[base + (i + r) * step];
+          if (i > r) sum -= input[base + (i - r - 1) * step];
+          if (i >= 0) out[base + i * step] = sum / (1 + Math.min(i, r) + Math.min(len - 1 - i, r));
+        }
+      }
+    }
+    pass(src, scratch, h, w, 1, w);
+    pass(scratch, dst, w, h, w, 1);
+    return dst;
+  }
+  // The horizontal pass finishes in scratch before the vertical pass writes dst.
+  const ml = mean(lum, new Float32Array(n));
+  const variance = new Float32Array(n);
+  const slope = new Float32Array(n);
+  const offset = new Float32Array(n);
+  function cross(ch: Float32Array, dst: Float32Array) {
+    for (let i = 0; i < n; i++) dst[i] = ch[i] * lum[i];
+    mean(dst, dst);
+  }
+  cross(lum, variance);
+  for (let i = 0; i < n; i++) variance[i] = Math.max(0, variance[i] - ml[i] * ml[i]);
+  for (const ch of [rg, by, lum]) {
+    if (ch !== lum) {
+      mean(ch, offset);
+      cross(ch, slope);
+    }
+    for (let i = 0; i < n; i++) {
+      const mu = ch === lum ? ml[i] : offset[i];
+      const cov = ch === lum ? variance[i] : slope[i] - mu * ml[i];
+      slope[i] = cov / (variance[i] + sigma * sigma * 2);
+      offset[i] = mu - slope[i] * ml[i];
+    }
+    mean(slope, slope);
+    mean(offset, offset);
+    for (let i = 0; i < n; i++) ch[i] = slope[i] * lum[i] + offset[i];
+  }
+}
+
 /**
  * Fast separable edge-preserving bilateral filter on a single-channel Float32Array buffer.
  * Flattens skin, hair, fabric, and shadow noise without blurring crisp object contours.
@@ -729,18 +779,26 @@ export function convertImageToLineArt(
     const radius1 = preset === 'portrait' ? 5 : isBold ? 4 : 3;
     const sigmaS1 = preset === 'portrait' ? 3.8 : isBold ? 3.4 : 2.5;
 
-    let smoothL = bilateralFilterChannel(lum, lum, targetWidth, targetHeight, radius1, sigmaS1, sigmaRange);
-    smoothL = bilateralFilterChannel(
-      smoothL,
-      smoothL,
-      targetWidth,
-      targetHeight,
-      isBold ? 3 : 2,
-      isBold ? 2.8 : 2.0,
-      sigmaRange * 0.85
-    );
-    const smoothRG = bilateralFilterChannel(rg, smoothL, targetWidth, targetHeight, 3, 2.5, sigmaRange * 0.9);
-    const smoothBY = bilateralFilterChannel(by, smoothL, targetWidth, targetHeight, 3, 2.5, sigmaRange * 0.9);
+    let smoothL: Float32Array = lum;
+    let smoothRG: Float32Array = rg;
+    let smoothBY: Float32Array = by;
+    if (isBold && (preset === 'portrait' || preset === 'pets')) {
+      // Stronger regularization suppresses tiny fur contours. Fine retains its line detail.
+      guidedSmooth(lum, rg, by, targetWidth, targetHeight, radius1, sigmaRange * (preset === 'pets' ? 1.85 : 1));
+    } else {
+      smoothL = bilateralFilterChannel(lum, lum, targetWidth, targetHeight, radius1, sigmaS1, sigmaRange);
+      smoothL = bilateralFilterChannel(
+        smoothL,
+        smoothL,
+        targetWidth,
+        targetHeight,
+        isBold ? 3 : 2,
+        isBold ? 2.8 : 2.0,
+        sigmaRange * 0.85
+      );
+      smoothRG = bilateralFilterChannel(rg, smoothL, targetWidth, targetHeight, 3, 2.5, sigmaRange * 0.9);
+      smoothBY = bilateralFilterChannel(by, smoothL, targetWidth, targetHeight, 3, 2.5, sigmaRange * 0.9);
+    }
 
     // Step 2: Di Zenzo Multi-Channel Color Structure Gradients
     const { mag, gxArr, gyArr } = computeColorStructureGradients(

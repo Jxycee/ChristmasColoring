@@ -1,25 +1,16 @@
+import { execFileSync } from 'node:child_process';
 import { build } from 'esbuild';
 import { h } from './browser.mjs';
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { writeFileSync, mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { randomInt } from 'node:crypto';
 
-// Replace only the smoothing stage in an in-memory second copy of the current converter.
-const original = readFileSync('src/lib/lineArtConverter.ts', 'utf8');
-const start = original.indexOf('    let smoothL = bilateralFilterChannel');
-const end = original.indexOf('    // Step 2: Di Zenzo', start);
-if (start < 0 || end < start) throw Error('Review the conversion pipeline');
-const stock = original.slice(start, end);
-const trial =
-  original.slice(0, start) +
-  `
-    const [smoothL,smoothRG,smoothBY] = isBold && (preset==='pets'||preset==='portrait') ?
-      guided(lum,rg,by,targetWidth,targetHeight,radius1,sigmaRange*(preset==='pets'?1.85:1)) :
-      (()=>{${stock} return [smoothL,smoothRG,smoothBY];})();
-
-` +
-  original.slice(end) +
-  readFileSync('lab/p4-guided.js', 'utf8');
+// The reviewed pre-integration baseline is only bundled for local comparisons.
+const baseline = execFileSync(
+  'git',
+  ['show', '5dacf7b005598a83feb5078f37cf18bfb79c45c7:src/lib/lineArtConverter.ts'],
+  { encoding: 'utf8' },
+);
 const bundle = await build({
   entryPoints: ['lab/p4-browser.js'],
   write: false,
@@ -28,11 +19,11 @@ const bundle = await build({
   globalName: 'P4',
   plugins: [
     {
-      name: 'candidate',
+      name: 'baseline',
       setup(b) {
-        b.onResolve({ filter: /^candidate$/ }, () => ({ path: 'trial', namespace: 'p4' }));
+        b.onResolve({ filter: /^baseline$/ }, () => ({ path: 'trial', namespace: 'p4' }));
         b.onLoad({ filter: /.*/, namespace: 'p4' }, () => ({
-          contents: trial,
+          contents: baseline,
           loader: 'ts',
           resolveDir: resolve('src/lib'),
         }));
